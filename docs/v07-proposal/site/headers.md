@@ -138,6 +138,12 @@ All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ON
 ### Root `pyproject.toml` (Pure-MIT ~1–2 MB Default Wheel)
 
 ```toml
+[project]
+dependencies = ["numpy", "platformdirs", "typer-slim"]  # MIT/BSD; no rich, no pySmartDL; lazy import in _cli only
+
+[project.scripts]
+symusic = "symusic._cli:main"  # 0.7 AI-Native skill CLI (`symusic skill ...`, `version`); 0.8+ adds MIDI/render commands
+
 [project.optional-dependencies]
 fluidsynth  = ["symusic-fluidsynth>=0.7"]   # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
 prestosynth = ["prestosynth>=0.7"]          # MIT               (packages/prestosynth/)

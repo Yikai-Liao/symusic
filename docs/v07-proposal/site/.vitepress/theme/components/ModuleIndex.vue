@@ -43,11 +43,11 @@ const rows = [
   {
     nameEn: 'CLI',
     nameZh: 'CLI',
-    ver: '0.8+',
-    tone: 'amber',
+    ver: '0.7 / 0.8+',
+    tone: 'green',
     link: '/cli.html',
-    descEn: 'Command-line tool shipped on both PyPI (uvx symusic) and npm (npx/bunx symusic) for MIDI validation, clipping, and offline rendering.',
-    descZh: '同时通过 PyPI（uvx symusic）与 npm（npx/bunx symusic）分发的命令行工具，用于 MIDI 校验、裁剪与离线渲染。'
+    descEn: 'Minimal typer-slim CLI in 0.7 for AI-Native skill distribution (symusic skill show|path|install, version); expands in 0.8+ across PyPI & npm (@symusic/all) for MIDI validation, clipping, and offline rendering.',
+    descZh: '0.7 率先内置极简 typer-slim CLI 分发版本绑定的 Agent Skill（symusic skill show|path|install、version）；0.8+ 在 PyPI 与 npm（@symusic/all）扩展 MIDI 校验、裁剪与离线渲染。'
   }
 ]
 </script>

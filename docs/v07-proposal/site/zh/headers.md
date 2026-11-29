@@ -138,6 +138,12 @@ title: 头文件与规范
 ### 根 `pyproject.toml`（100% 纯 MIT 约 1–2 MB 默认 Wheel）
 
 ```toml
+[project]
+dependencies = ["numpy", "platformdirs", "typer-slim"]  # MIT/BSD；无 rich/pySmartDL；仅在 _cli 延迟导入
+
+[project.scripts]
+symusic = "symusic._cli:main"  # 0.7 AI-Native Skill CLI（symusic skill ...、version）；0.8+ 增量补齐 MIDI/渲染命令
+
 [project.optional-dependencies]
 fluidsynth  = ["symusic-fluidsynth>=0.7"]   # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
 prestosynth = ["prestosynth>=0.7"]          # MIT               (packages/prestosynth/)

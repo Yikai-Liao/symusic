@@ -40,7 +40,7 @@ export default defineConfig({
               { text: 'Bindings', link: '/bindings.html' },
               { text: 'pyvec', link: '/pyvec.html' },
               { text: 'minimidi', link: '/minimidi.html' },
-              { text: 'CLI (0.8+)', link: '/cli.html' }
+              { text: 'CLI (0.7 / 0.8+)', link: '/cli.html' }
             ]
           },
           {
@@ -84,7 +84,7 @@ export default defineConfig({
               { text: '语言绑定', link: '/zh/bindings.html' },
               { text: 'pyvec', link: '/zh/pyvec.html' },
               { text: 'minimidi', link: '/zh/minimidi.html' },
-              { text: 'CLI (0.8+)', link: '/zh/cli.html' }
+              { text: 'CLI (0.7 / 0.8+)', link: '/zh/cli.html' }
             ]
           },
           {

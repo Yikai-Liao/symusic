@@ -213,6 +213,12 @@ Never reinvent standard CMake controls or mutate global `CMAKE_CXX_FLAGS_*` insi
 **Root `pyproject.toml` wheel configuration (`scikit-build-core` — 100% pure MIT, ~1–2 MB default wheel):**
 
 ```toml
+[project]
+dependencies = ["numpy", "platformdirs", "typer-slim"]  # MIT/BSD; no rich, no pySmartDL; typer imported lazily in _cli only
+
+[project.scripts]
+symusic = "symusic._cli:main"  # 0.7 AI-Native skill CLI (`symusic skill ...`, `version`); 0.8+ adds MIDI/render commands
+
 [project.optional-dependencies]
 fluidsynth  = ["symusic-fluidsynth>=0.7"]   # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
 prestosynth = ["prestosynth>=0.7"]          # MIT               (packages/prestosynth/)
