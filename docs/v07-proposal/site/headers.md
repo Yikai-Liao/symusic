@@ -146,7 +146,7 @@ symusic = "symusic._cli:main"  # 0.7 AI-Native skill CLI (`symusic skill ...`, `
 
 [project.optional-dependencies]
 fluidsynth = ["symusic-fluidsynth>=0.7,<0.8"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-abc        = ["symusic-abc>=0.7"]              # GPL-2.0-or-later  (packages/symusic-abc/, MIDI-bytes subprocess)
+abc        = ["symusic-abc>=0.7"]              # GPL-2.0-or-later  (packages/symusic-abc/, zero-/tmp pipe subprocess)
 # Explicit opt-in mixed-license convenience bundle (MIT core + LGPL FluidSynth + GPL ABC)
 all        = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7"]
 
@@ -191,7 +191,7 @@ symusic/                              # 100% pure-MIT static core (root LICENSE 
     go/                               # [0.8+] Native Go structs + cgo over bindings/c/
   packages/                           # [NEW] Independently licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 promise)
     symusic-fluidsynth/               # [NEW] LGPL-2.1-or-later FluidSynth 2.6+ backend (C99 + Python via c_score_abi.h)
-    symusic-abc/                      # [NEW] GPL-2.0-or-later ABC backend (per-call subprocess on Python; WASI .wasm on JS)
+    symusic-abc/                      # [NEW] GPL-2.0-or-later ABC backend (zero-/tmp pipe subprocess + memfs overlay on Python; WASI .wasm on JS)
   assets/soundfonts.json              # [NEW] Shared declarative SoundFont manifest (IDs, URLs, SHA-384, licenses)
   conformance/ & testdata/            # [NEW] Shared semantic spec (conformance/semantics.md) & MIDI fixtures
   bench/                              # [MOVED] Microbenchmarks

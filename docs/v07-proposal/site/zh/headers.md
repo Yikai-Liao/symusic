@@ -146,7 +146,7 @@ symusic = "symusic._cli:main"  # 0.7 AI-Native Skill CLI（symusic skill ...、v
 
 [project.optional-dependencies]
 fluidsynth = ["symusic-fluidsynth>=0.7,<0.8"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-abc        = ["symusic-abc>=0.7"]              # GPL-2.0-or-later  (packages/symusic-abc/，子进程交换 MIDI 字节)
+abc        = ["symusic-abc>=0.7"]              # GPL-2.0-or-later  (packages/symusic-abc/，零 /tmp 管道子进程交换 MIDI 字节)
 # 显式按需安装的混合许可便捷包（MIT 核心 + LGPL FluidSynth + GPL ABC）
 all        = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7"]
 
@@ -191,7 +191,7 @@ symusic/                              # 100% 纯 MIT 静态核心（根 LICENSE 
     go/                               # [0.8+] 原生 Go 结构体 + cgo 对接 bindings/c/
   packages/                           # [新增] 独立许可证/版本的配套包（排除在 symusic sdist/CMake 与 0.7 稳定承诺之外）
     symusic-fluidsynth/               # [新增] LGPL-2.1-or-later FluidSynth 2.6+ 后端（C99 + Python，经 c_score_abi.h）
-    symusic-abc/                      # [新增] GPL-2.0-or-later ABC 后端（Python 独立子进程；JS 可用 WASI .wasm）
+    symusic-abc/                      # [新增] GPL-2.0-or-later ABC 后端（Python 零 /tmp 管道子进程 + memfs 覆层；JS 可用 WASI .wasm）
   assets/soundfonts.json              # [新增] 共享声明式 SoundFont 清单（ID、URL、SHA-384、许可证）
   conformance/ & testdata/            # [新增] 跨语言语义契约（conformance/semantics.md）与共享 MIDI 样本
   bench/                              # [迁移] 微基准测试

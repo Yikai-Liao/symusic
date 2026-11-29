@@ -123,7 +123,7 @@ bindings/
   go/                       # Native Go structs + Go-to-C bridge (cgo) over bindings/c (0.8+)
 packages/                   # Separately licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 promise)
   symusic-fluidsynth/       # LGPL-2.1-or-later FluidSynth 2.6+ backend (pip install "symusic[fluidsynth]", via c_score_abi.h)
-  symusic-abc/              # GPL-2.0-or-later ABC backend (pip install "symusic[abc]", subprocess on Python; WASI .wasm on JS)
+  symusic-abc/              # GPL-2.0-or-later ABC backend (pip install "symusic[abc]", zero-/tmp pipe subprocess + memfs overlay; WASI .wasm on JS)
 assets/soundfonts.json      # Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses; shared across synth backends)
 conformance/ & testdata/    # Cross-binding semantic spec (conformance/semantics.md) & shared MIDI fixtures
 bench/                      # Repeatable microbenchmarks
@@ -809,7 +809,8 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 <DetailBox title="Companion packages/ Isolation, SoundFont Manifest & Stability Boundary">
 
 - **100% pure-MIT static core**: Core `symusic` drops `dlopen`, `Threads`, FluidSynth, legacy `prestosynth`, and `abcmidi` completely—leaving only 7 core CMake options and a ~1–2 MB default Python wheel.
-- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam) and `packages/symusic-abc/` (GPL-2.0-or-later, per-call subprocess on Python / WASI `.wasm` on JS) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and interchange via `c_score_abi.h` copying snapshots or MIDI bytes. Legacy 0.6 `prestosynth` is removed from `symusic` in 0.7.
+- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam) and `packages/symusic-abc/` (GPL-2.0-or-later, zero-`/tmp` per-call subprocess over pipes on Python / WASI `.wasm` on JS) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and interchange via `c_score_abi.h` copying snapshots or MIDI bytes. Legacy 0.6 `prestosynth` is removed from `symusic` in 0.7.
+- **Zero-`/tmp`, zero-fork `packages/symusic-abc/` (subprocess isolation vs. pipe IPC + `memfs` overlay)**: Unmodified `3rdparty/abcmidi` holds 388 mutable static/global symbols in `abc2midi` and 143 in `midi2abc`, has 19 hard `exit()` calls, relies on OS teardown for unfreed heap memory, and sits on a GPL-2.0-or-later license boundary—so each conversion runs in a **short-lived subprocess** for fresh `.bss`/`.data`, crash/timeout containment, multi-thread parallelism, and GPL process isolation. To avoid `/tmp`/`%TEMP%` unreliability without patching or forking upstream, `packages/symusic-abc/` extends the existing `*_wrapper.c` + `abcmidi_compat.h` compile-time overlay (portable equivalent of `-include`/`/FI`) to remap `abcmidi`'s 11 stdio calls (`fopen`/`fclose`/`fseek`/`ftell`/`feof`/`getc`/`putc`/`fgets`/`fscanf`/`fprintf`/`printf`), `main`, and `exit` onto an in-memory VFS (`memfs`) fed over anonymous `stdin`/`stdout` pipes (packing host-validated `%%abc-include`/`ptstress` inputs into a length-prefixed `stdin` bundle, blocking host filesystem opens, routing diagnostics cleanly to `stderr`, and flushing complete virtual outputs on recoverable `exit(1)`).
 - **`assets/soundfonts.json`**: Keeps `libcurl` and HTTPS / Transport Layer Security (TLS) out of core; one declarative JSON manifest (preset ID, URL, SHA-384 digest, license) is shared across every SoundFont synth backend.
 
 </DetailBox>

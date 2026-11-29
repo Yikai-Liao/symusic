@@ -186,7 +186,7 @@ write_wav("out.wav", audio, 48000)  # 纯 MIT 内置 WAV；FLAC/MP3 直接交 so
 | `ttype` | 字符串 `"tick"`、`TimeUnit.tick` | 类型标记 `Tick` / `Quarter` / `Second`（`Score[Second]()` 抛 `TypeError`） |
 | 列表容器 | 24 个具体类（`NoteTickList` 等） | 泛型 `EventList[Note[Tick]]` + `TrackList[Tick]`（不与普通 `list` 相等） |
 | 对象模型 | 可继承、无弱引用 | 全部 `@final`（无 `__dict__`）；`Score` / `Track` 支持 `weakref`；`Tempo.__match_args__ == ("time", "qpm")`；`isinstance(x, Score[Tick])` 抛 `TypeError`（改用 `isinstance(x, Score) and x.ttype is Tick`） |
-| 格式读写与流 | `Score(path)`、`from_file()`、`dump_*()`、`dumps_*()` | 内存编解码 `from_midi`/`to_midi` 与文件/流读写 `read_midi`/`write_midi` 分离（二进制流，`overflow="raise" \| "clamp"` 仅适用于 MIDI；调用方关闭、处理 short write）。`from_abc`/`read_abc`/`to_abc`/`write_abc` 接收路径或 **UTF-8 文本流**（无 `overflow` 参数），懒加载独立打包的 GPL-2.0-or-later `symusic-abc`（`pip install "symusic[abc]"`，`>=0.7`，未安装抛 `ImportError`），主包 wheel 100% 纯 MIT |
+| 格式读写与流 | `Score(path)`、`from_file()`、`dump_*()`、`dumps_*()` | 内存编解码 `from_midi`/`to_midi` 与文件/流读写 `read_midi`/`write_midi` 分离（二进制流，`overflow="raise" \| "clamp"` 仅适用于 MIDI；调用方关闭、处理 short write）。`from_abc`/`read_abc`/`to_abc`/`write_abc` 接收路径或 **UTF-8 文本流**（无 `overflow` 参数），懒加载独立打包的 GPL-2.0-or-later `symusic-abc`（`pip install "symusic[abc]"`，`>=0.7`，基于原版 `abcmidi` 编译期 `memfs` 覆层与匿名管道短命子进程实现零 `/tmp` 转换，未安装抛 `ImportError`），主包 wheel 100% 纯 MIT |
 | 延音踏板 | 存储 `track.pedals` 列表 | 单一真相在 `track.controls` 中的 Control Change 64 (`CC64`)；`track.pedals() -> tuple[Pedal, ...]` 按需派生闭合区间（重复踩下合并、未闭合丢弃；`clip` 按时间戳筛选控制器） |
 | 第三方 C99 交换协议 | 无（此前须强绑 C++ ABI） | **0.7 实验性 `0.x` 拷贝快照** Arrow/DLPack 风格 `PyCapsule("symusic_c_score")`：`score.__symusic_c_score__(*, max_version=None)` + `Score.from_c_score(obj)`（兼容协议对象或裸 Capsule）+ `symusic.get_include()`（零依赖 `c_score_abi.h`） |
 

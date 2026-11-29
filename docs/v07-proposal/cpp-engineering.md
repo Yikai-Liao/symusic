@@ -109,7 +109,7 @@ symusic/
     go/                         # [0.8+] Native Go structs + cgo over bindings/c/
   packages/                     # [NEW] Independently licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 stability promise)
     symusic-fluidsynth/         # [NEW] LGPL-2.1-or-later FluidSynth 2.6+ backend (`pip install "symusic[fluidsynth]"`, via c_score_abi.h)
-    symusic-abc/                # [NEW] GPL-2.0-or-later ABC backend (`pip install "symusic[abc]"`, per-call subprocess on MIDI bytes; WASI .wasm on JS)
+    symusic-abc/                # [NEW] GPL-2.0-or-later ABC backend (`pip install "symusic[abc]"`, per-call zero-temp-file subprocess over pipes + memfs overlay; WASI .wasm on JS)
   assets/soundfonts.json        # [NEW] Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses; shared across synth backends)
   conformance/ & testdata/      # [NEW] Shared semantics spec (conformance/semantics.md) & MIDI fixtures
   bench/                        # [MOVED] Repeatable microbenchmarks

@@ -527,8 +527,8 @@
     "cat": "Constructors & I/O",
     "old": "Score.from_abc(...) / dump_abc(...) (default wheel)",
     "new": "pip install \"symusic[abc]\" (ImportError if absent)",
-    "note": "GPL-2.0-or-later ABC 移出纯 MIT 默认 wheel，独立打包为 symusic-abc（>=0.7，子进程交换 MIDI 字节）。未安装时调 Score.*_abc 抛 ImportError 并附安装命令；read_abc/write_abc 接受路径或 UTF-8 文本流且无 overflow 参数。",
-    "noteEn": "GPL-2.0-or-later ABC leaves the pure-MIT default wheel for separately packaged symusic-abc (>=0.7, exchanging MIDI bytes via subprocess). Calling Score.from_abc/read_abc/to_abc/write_abc without it raises ImportError with install hint; read_abc/write_abc accept paths or UTF-8 text streams and take no overflow option."
+    "note": "GPL-2.0-or-later ABC 移出纯 MIT 默认 wheel，独立打包为 symusic-abc（>=0.7，基于原版 abcmidi 编译期 memfs 覆层与匿名管道短命子进程实现零 /tmp 转换）。未安装时调 Score.*_abc 抛 ImportError 并附安装命令；read_abc/write_abc 接受路径或 UTF-8 文本流且无 overflow 参数。",
+    "noteEn": "GPL-2.0-or-later ABC leaves the pure-MIT default wheel for separately packaged symusic-abc (>=0.7, zero-/tmp per-call subprocesses over anonymous pipes via a compile-time memfs overlay on unmodified abcmidi). Calling Score.from_abc/read_abc/to_abc/write_abc without it raises ImportError with install hint; read_abc/write_abc accept paths or UTF-8 text streams and take no overflow option."
   },
   {
     "lang": "Python",

@@ -123,7 +123,7 @@ bindings/
   go/                       # 原生 Go 结构体 + Go-C 桥接（cgo）经 bindings/c (0.8+)
 packages/                   # 独立许可/独立演进的仓内分包（从主包 sdist/wheel/CMake 排除，不纳入核心 0.7 稳定承诺）
   symusic-fluidsynth/       # LGPL-2.1-or-later FluidSynth 2.6+ 后端（pip install "symusic[fluidsynth]"，走 c_score_abi.h）
-  symusic-abc/              # GPL-2.0-or-later ABC 后端（pip install "symusic[abc]"，Python 子进程 / JS WASI .wasm）
+  symusic-abc/              # GPL-2.0-or-later ABC 后端（pip install "symusic[abc]"，零 /tmp 管道子进程 + memfs 覆层 / JS WASI .wasm）
 assets/soundfonts.json      # 声明式 SoundFont 音源清单（ID、URL、SHA-384 校验和、许可证，各后端共享）
 conformance/ & testdata/    # 跨绑定共享语义契约（conformance/semantics.md）与 MIDI 测试夹具
 bench/                      # 可复现微基准
@@ -812,7 +812,8 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 <DetailBox title="仓内 packages/ 分包隔离、SoundFont 清单与稳定承诺边界">
 
 - **100% 纯 MIT 静态核心**：核心 `symusic` 彻底移除 `dlopen`、`Threads`、FluidSynth、旧版 `prestosynth` 与 `abcmidi`，根 CMake 仅保留 7 个规范入参，默认 Python wheel 缩至 ~1–2 MB。
-- **仓内独立分包 `packages/`（不纳入核心 0.7 稳定承诺）**：`packages/symusic-fluidsynth/`（LGPL-2.1-or-later，承接 PR #132 与 `fluidsynth.wasm` 接缝）与 `packages/symusic-abc/`（GPL-2.0-or-later，Python 独立子进程 / JS WASI `.wasm`）各自独立维护 `LICENSE` / `pyproject.toml` / `CMakeLists.txt`，通过 `c_score_abi.h` 拷贝快照或 MIDI 字节与核心交换数据；0.6 `prestosynth` 在 0.7 中从 `symusic` 移除。
+- **仓内独立分包 `packages/`（不纳入核心 0.7 稳定承诺）**：`packages/symusic-fluidsynth/`（LGPL-2.1-or-later，承接 PR #132 与 `fluidsynth.wasm` 接缝）与 `packages/symusic-abc/`（GPL-2.0-or-later，Python 零 `/tmp` 管道短命子进程 / JS WASI `.wasm`）各自独立维护 `LICENSE` / `pyproject.toml` / `CMakeLists.txt`，通过 `c_score_abi.h` 拷贝快照或 MIDI 字节与核心交换数据；0.6 `prestosynth` 在 0.7 中从 `symusic` 移除。
+- **零 `/tmp`、不改不 fork 上游的 `packages/symusic-abc/`（子进程隔离 + 管道 IPC + `memfs` 覆层）**：原版 `3rdparty/abcmidi` 中 `abc2midi` 含 388 个、`midi2abc` 含 143 个可变静态/全局符号，散布 19 处硬 `exit()` 且依赖进程退出回收内存，同时与纯 MIT 核心存在 GPL-2.0-or-later 许可边界，因此每次转换仍使用**短命独立子进程**（保证干净 `.bss`/`.data`、防崩溃/死循环杀宿主、真多线程并行与 GPL 隔离）。为摆脱容器/沙箱与部分 Windows 环境下 `/tmp`/`%TEMP%` 不可靠的问题且不魔改上游，复用现有 `*_wrapper.c` + `abcmidi_compat.h` 编译期前置覆层（跨编译器等价于 `-include`/`/FI`），仅重映射 `abcmidi` 实际用到的 11 个 stdio 调用（`fopen`/`fclose`/`fseek`/`ftell`/`feof`/`getc`/`putc`/`fgets`/`fscanf`/`fprintf`/`printf`）以及 `main` 与 `exit` 至子进程内内存虚拟文件系统（`memfs`），父子进程经匿名 `stdin`/`stdout` 管道纯内存传输（主输入与经宿主校验的 `%%abc-include`/`ptstress` 辅助文件打成长度前缀包走 `stdin`，拒绝虚拟命名空间外的宿主文件访问，诊断统一路由至 `stderr`，并在可恢复的 `exit(1)` 前刷出已闭合的完整虚拟输出）。
 - **`assets/soundfonts.json`**：C++ Core 不引入 `libcurl` 与 HTTPS / Transport Layer Security (TLS，传输层安全协议)；一份声明式 JSON 清单（ID、URL、SHA-384 校验和、许可证）供所有 SoundFont 合成后端共享。
 
 </DetailBox>
