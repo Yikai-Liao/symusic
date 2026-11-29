@@ -21,7 +21,7 @@ These apply in every layer and decide most of the questions below.
 |---|---|---|
 | Types, concepts, enums | `PascalCase` | `TimeSignature`, `TimeEvent`, `PianorollMode` |
 | Functions, variables, data members | `snake_case` | `shift_time`, `min_duration` |
-| Enumerators | `PascalCase` | `PianorollMode::Onset`, `DataFormat::ABC` |
+| Enumerators | `PascalCase` | `PianorollMode::Onset`, `ClipMode::Cut` |
 | Constants | `k` + `PascalCase` | `kSortDoc` |
 | Template parameters | `PascalCase`; `T` for the time unit | `template<TType T>`, `template<TimeEvent E>` |
 | Macros | `SYMUSIC_UPPER_CASE` | `SYMUSIC_COLD` |
@@ -118,7 +118,7 @@ Comments state invariants, units, ownership and the reason for a non-obvious cho
 These rules decide the Python surface of new APIs and the [0.7 API](../ROADMAP.md#07-api) changes.
 
 - **One name per thing.** No aliases (`ticks_per_quarter` for `tpq`), no alternative spellings, no second keyword for the same argument (`fmt` and `format`). A deprecated form is the only exception, and only for one release.
-- **Deprecation.** A removed form survives one minor release only when it is heavily used, maps one to one onto its replacement with the same result, and lives in one function or attribute. A value accepted across the API, such as a unit string, gets no shim, nor does a form whose 0.6 result 0.7 deliberately changes. Each call emits a `FutureWarning`, which Python shows by default where it hides `DeprecationWarning` raised in imported modules, with `stacklevel` pointing at the caller and a message naming the replacement and the release that removes it: `"Score(path) is deprecated and will be removed in 0.8; use Score.from_file(path)"`.
+- **Deprecation.** A removed form survives one minor release only when it is heavily used, maps one to one onto its replacement with the same result, and lives in one function or attribute. A value accepted across the API, such as a unit string, gets no shim, nor does a form whose 0.6 result 0.7 deliberately changes. Each call emits a `FutureWarning`, which Python shows by default where it hides `DeprecationWarning` raised in imported modules, with `stacklevel` pointing at the caller and a message naming the replacement and the release that removes it: `"Score(path) is deprecated and will be removed in 0.8; use Score.read_midi(path) or Score.read_abc(path)"`.
 - **Python protocols before custom methods.** Use `len`, iteration, `==`, `copy.copy`/`copy.deepcopy`, pickling and `repr` with their standard meaning; a `copy` method, where one exists, agrees with them: a list's `copy()` is shallow like `list.copy()`, and `copy()` on a score, track or event equals `copy.deepcopy`. A list type implements `collections.abc.MutableSequence`. A mutable type that compares by value is unhashable.
 - **Closed sets are typed.** A parameter that takes one of a fixed set of values (a time unit, a mode, a format) is an enum or a `Literal` in the stubs, and an unknown value raises `ValueError`.
 - **No `inplace` parameter.** Methods follow [one form per operation](#design-rules): a modifying domain method returns `None`, as `list.sort` does (while `MutableSequence` protocol methods such as `pop` and `__iadd__` keep their standard return values), and a producing method returns a new object. Domain methods never return `self` for chaining.

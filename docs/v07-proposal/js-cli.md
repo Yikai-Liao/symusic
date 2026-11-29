@@ -9,13 +9,13 @@ The target user writes code that produces a video, for example with Remotion, of
 
 ```ts
 import { readFile, writeFile } from "node:fs/promises";
-import { init } from "symusic";
+import { Score, init } from "symusic";
 import { downloadSoundfont } from "symusic/node";
 
-const sm = await init();
 const rate = 48000;
 
-using score = new sm.Score({
+// Pure TS Score / Track / Note objects: synchronous, GC-managed, native JS reference semantics
+const score = new Score({
   ttype: "second",
   tempos: [{ time: 0, qpm: 120 }],
   tracks: [{
@@ -27,6 +27,15 @@ using score = new sm.Score({
     ],
   }],
 });
+score.tracks[0].notes[1].pitch += 1; // native in-place edit; no Score.free() needed
+
+// Only native engines (MIDI/ABC I/O & FluidSynth synthesis) cross into N-API / WASM
+const sm = await init();
+
+// Reading & writing MIDI files: host reads/writes bytes (fs in Node/Bun, fetch in browser)
+const loaded = sm.fromMidi(await readFile("piece.mid"), { strict: false });
+loaded.tracks[0].notes[0].pitch += 2;
+await writeFile("out.mid", sm.toMidi(loaded));
 
 using synth = new sm.Synthesizer(await readFile(await downloadSoundfont()), { sampleRate: rate });
 const audio = await synth.render(score, { sampleFrames: 30 * rate }); // exactly 30 s
@@ -35,34 +44,36 @@ await writeFile("music.wav", audio.toWav());
 
 ## What the Core Provides
 
-The packages add no musical behaviour of their own. 0.7 already fixes what they need:
+The packages add no musical behaviour of their own: every rule that pure-TS Score/Track operations reproduce is specified once in [semantics.md](./semantics.md) and verified in CI by the shared `conformance/` test suite. 0.7 already fixes what the native N-API / WASM boundary needs:
 
 - `Second` scores render directly, and every rule a binding reproduces is in [semantics.md](./semantics.md), backed by the shared conformance cases.
 - [Rendering](./semantics.md#rendering) states the natural length, the exact length given by `sample_frames`, the block-boundary timing bound, the drum bank lock and GM preset fallback, cooperative `stop_token` cancellation, the error on negative times and the independence of renders.
 - [Audio buffers](./semantics.md#audio-buffers-and-wav) state the sample layout and the WAV encodings, which need no dependency.
-- `events_from_columns` and `EventColumns` validate and convert bulk columns in one C++ core authority.
+- `events_from_columns` and `EventColumns` validate and transfer bulk columns across the N-API / WASM boundary in one C++ core authority for MIDI/ABC I/O and synthesis.
 - The `Synthesizer` copies and owns the SoundFont bytes it is given and separates its FluidSynth function table from `dlopen` ([SoundFont and Synthesizer](./cpp-boundaries.md)), so a host without a file system can pass bytes and WASM builds need neither `Threads` nor `dlopen`.
-- Node and Bun link the `ValueStorage` C++ core directly via ABI-stable **Node-API (N-API v8+)**, avoiding an extra C-FFI hop.
+- Node and Bun link the C++ `ValueStorage` core directly via ABI-stable **Node-API (N-API v8+)** for MIDI/ABC wire codecs and FluidSynth synthesis, avoiding an extra C-FFI hop.
 
 ## Packages and Loading
 
 - One package, `symusic`, ships ESM and TypeScript declarations. Prebuilt native N-API addons per `(os, arch, libc)` (including `linux-x64-musl` and `linux-arm64-musl` for Alpine/Docker video workers) and the base MIT WASM build are its `optionalDependencies` / internal dependencies, not packages users choose. Both **Node.js and Bun** load the same N-API `.node` addon natively. There is no CommonJS entry, so one process never holds two incompatible copies of the classes.
-- `await init({ backend })` loads a core backend and returns a runtime whose members are the API (`sm.Score`, `sm.Track`, `sm.Synthesizer`). `backend` is `"auto"` (the default), `"native"` or `"wasm"`. `"auto"` picks the native N-API build when one exists for the platform and WASM otherwise; a native build that exists for the platform but fails to load raises instead of falling back silently. `libfluidsynth` is loaded lazily when `new sm.Synthesizer(...)` is called, so MIDI editing and conversion never fail `init()` on a machine without FluidSynth.
-- Two runtimes may coexist in one process, which lets conformance tests run every case on both `"native"` and `"wasm"`. An object belongs to the runtime that created it, and passing it to another raises `TypeError`.
+- `Score`, `Track`, and event classes (`Note`, `ControlChange`, `PitchBend`, `Tempo`, `TimeSignature`, `KeySignature`, `TextEvent`, `Pedal`) are **synchronous pure TypeScript classes** usable without calling `init()`.
+- `await init({ backend })` loads the native/WASM engine backend for MIDI/ABC codecs and FluidSynth synthesis and returns a runtime (`sm.fromMidi`, `sm.toMidi`, `sm.Synthesizer`, etc.). `backend` is `"auto"` (the default), `"native"` or `"wasm"`. `"auto"` picks the native N-API build when one exists for the platform and WASM otherwise; a native build that exists for the platform but fails to load raises instead of falling back silently. `libfluidsynth` is loaded lazily when `new sm.Synthesizer(...)` is called, so MIDI I/O never fails `init()` on a machine without FluidSynth.
+- Two runtimes may coexist in one process, which lets conformance tests run every case on both `"native"` and `"wasm"`. Because `Score` is a pure JS object, the same `Score` can be passed to either backend directly.
 - `sm.backend`, `sm.version` and `sm.capabilities` report what was loaded. The backend never changes the result of an operation; `capabilities` says which operations it offers.
-- The core takes and returns bytes (`Uint8Array`), never paths, URLs or `fetch`. Server/CLI code reads files with `node:fs/promises`. `symusic/node` uses only `node:fs/promises`, `node:path`, `node:os`, standard `fetch` and WebCrypto (`crypto.subtle`) to provide `downloadSoundfont()`, which caches and SHA-384-verifies presets from [`assets/soundfonts.json`](./cpp-boundaries.md) identically in **Node and Bun**; in a browser, the caller fetches the bytes directly.
+- The engine takes and returns bytes (`Uint8Array`), never paths, URLs or `fetch`. Server/CLI code reads files with `node:fs/promises`. `symusic/node` uses only `node:fs/promises`, `node:path`, `node:os`, standard `fetch` and WebCrypto (`crypto.subtle`) to provide `downloadSoundfont()`, which caches and SHA-384-verifies presets from [`assets/soundfonts.json`](./cpp-boundaries.md) identically in **Node and Bun**; in a browser, the caller fetches the bytes directly.
 
 ## Object Model
 
-Node, Bun and WASM share one object model. All use `ValueStorage` (`std::vector`), which moves elements when a list grows or is sorted, and because `FinalizationRegistry` runs non-deterministically, handing out per-event native handles would trade predictable memory bounds for per-note wrapper overhead ([anchorvec](./cpp-boundaries.md)). JS therefore deliberately chooses to read events as values and reach embedded tracks and lists through generation-checked views:
+Node, Bun and WASM share one idiomatic JavaScript object model. Because JS `Array.prototype.push` is strictly **pass-by-reference** for objects, JS lacks deterministic destructors (`FinalizationRegistry` runs unpredictably), and even targeting WebAssembly 3.0 GC a C++20 core still runs in linear memory without finalizers ([anchorvec](./cpp-boundaries.md)), JS keeps `Score`, `Track`, and events as **native TypeScript classes and JS arrays**—matching Go's split where data lives natively in the host language and native C++/WASM engines sit strictly at the MIDI/ABC/FluidSynth boundary:
 
-- **`Score`, detached `Track`, and `Synthesizer` are handles to native/WASM memory.** Release them with `using` (`Symbol.dispose`) or `free()`; `sm.dispose()` releases everything the runtime still holds. Detached `Track` handles come from `new sm.Track(...)`, `track.clone()`, `track.clip(...)` and `track.adjustTime(...)`. A `FinalizationRegistry` frees forgotten handles as a backstop, not as the contract (WASM linear memory never shrinks automatically). Any use of a released handle raises with code `DISPOSED`.
-- **Embedded tracks and event lists are checked views.** `score.tracks.at(0).notes.push(note)` edits the score in place on every backend, and calling `free()` on a borrowed view throws `TypeError` (`TYPE`). A view records its owner and a monotonic container/slot generation token; any structural or slot-rebinding change on its owner (`push`, `pop`, `splice`, `set`, `sort`, `reverse`, `clear`, `replaceColumns`, or reassigning the list) invalidates older views so they raise `DISPOSED` instead of silently pointing at a different track or stale vector. Assigning `score.tracks = score.tracks.filter(pred)` snapshots the selected tracks before replacing the list.
-- **Events are frozen values.** `notes.at(0)` returns a frozen plain object `{ time, duration, pitch, velocity }`. Assigning to a property throws `TypeError` in strict ESM code, so accidental in-place mutation never passes silently. Edit through the list (`notes.set(0, { ...note, pitch: 64 })`, `push`, `splice`), and `notes.filter(pred)` returns a plain JS `Array` of frozen event objects, just like `Array.prototype.filter`.
-- **Columns separate construction from in-place replacement.** `notes.toColumns()` returns typed arrays matching the stored types (`Int32Array` for `Tick` times, `Float32Array` for `Quarter` and `Second` times, `Int8Array` for `pitch`/`velocity`/`fifths`), copied out of native or WASM memory so they remain valid after edits or `free()`. Static `sm.EventList.fromColumns(kind, columns, { ttype })` builds a validated column snapshot for passing into `new sm.Track(...)` or `track.notes = ...`, while `notes.replaceColumns(columns)` replaces an existing list view's contents in place after validating every row in C++ (`events_from_columns`).
-- **Audio and pianorolls are ordinary JS memory.** `AudioBuffer` (`sampleRate`, `channels`, `sampleFrames`, interleaved `Float32Array`) and `pianoroll()` (`modes`, `pitchRange`, `shape`, row-major `Uint8Array`) own JS typed arrays directly and need no `free()`.
+- **`Score`, `Track`, and events are ordinary GC-managed JS objects.** No `using score`, no `score.free()`, and no `DISPOSED` errors on scores, tracks, or note lists. `score.tracks[1].notes[2].pitch += 1` mutates in place natively; `const n = new Note(...); track.notes.push(n); n.pitch = 64;` preserves object identity; `notes.sort()` keeps existing `Note` references bound to the same note; `notes.filter(pred)` returns a new array sharing the selected `Note` references (matching Python `filtered()`). Constructors and property setters enforce every domain invariant from [semantics.md](./semantics.md) (`0..127`, integer `Tick`, no NaN/Inf).
+- **Only `Synthesizer` holds a native/WASM engine handle.** Release it with `using` (`Symbol.dispose`) or `dispose()` (`sm.dispose()` releases any remaining runtimes/synthesizers). A `FinalizationRegistry` frees forgotten synthesizers as a backstop, not as the contract (WASM linear memory does not shrink page-by-page; Wasm 3.0 multi-memory can isolate transient allocations such as SoundFont buffers when needed). Calling `render()` on a disposed `Synthesizer` raises with code `DISPOSED`.
+- **Straightforward `Score`/`Track` operations run directly in TypeScript** (`start`, `end`, `isEmpty`, `noteCount`, `trackCount`, `pedals`, `sort`, `shiftTime`, `shiftPitch`, `shiftVelocity`, `clip`, `adjustTime`, `to`, `resample`, `beats`, `downbeats`, `pianoroll`) with zero FFI overhead, verified byte-for-byte / rule-for-rule against the shared `conformance/` test suite in CI.
+- **Native N-API / WASM boundary handles heavy codecs & synthesis.** `fromMidi` / `toMidi` (`minimidi` + `ScoreBuilder`), ABC (`symusic::abc`), and `Synthesizer.render()` (`FluidSynth`) pack/unpack event lists as bulk `EventColumns` `TypedArray`s in a single boundary crossing.
+- **Bulk column helpers match Python's `to_numpy` / `from_numpy`.** `notes.toColumns()` exports typed arrays (`Int32Array` for `Tick` times, `Float32Array` for `Quarter`/`Second` times, `Int8Array` for `pitch`/`velocity`/`fifths`), and `EventList.fromColumns(kind, columns, { ttype })` builds validated event lists from typed arrays for numeric/WebGL/ML pipelines.
+- **Audio and pianorolls are ordinary JS memory.** `AudioBuffer` (`sampleRate`, `channels`, `sampleFrames`, interleaved `Float32Array`) and `pianoroll()` (`modes`, `pitchRange`, `shape`, row-major `Uint8Array`) own JS typed arrays directly and need no `dispose()`.
 
-Domain mutators (`shiftTime`, `shiftPitch`, `shiftVelocity`, `replaceColumns`) return `undefined` and transforms return new objects; list container methods follow JS `Array` conventions where they match (`push` returns the new length, `pop` returns the removed value or `undefined`, `splice` returns the removed array, `sort` sorts in place and returns the view). Copies, value equality and the alias rules follow [copies and references](./semantics.md#copies-and-references).
+Domain mutators (`shiftTime`, `shiftPitch`, `shiftVelocity`) return `undefined` and transforms (`clip`, `adjustTime`, `to`, `resample`) return fresh objects; list container methods follow standard JS `Array` conventions (`push` returns the new length, `pop` returns the removed item, `splice` returns removed items, `sort` sorts in place and returns the array). Copies, value equality and alias preservation follow [copies and references](./semantics.md#copies-and-references).
 
 ## Names and Numbers
 
@@ -70,13 +81,13 @@ Names follow JS conventions; the meaning stays the Python one.
 
 | Python | JS |
 |---|---|
-| `Score.from_midi(data)`, `score.to_midi()` | `Score.fromMidi(bytes)`, `score.toMidi()` |
-| `Score.from_file(path)` | `Score.fromMidi(await readFile(path))`; the core takes no paths |
+| `Score.from_midi(data)`, `score.to_midi()` | `sm.fromMidi(bytes)`, `sm.toMidi(score)` |
+| `Score.read_midi(path)` | `sm.fromMidi(await readFile(path))`; the core takes no paths |
 | `shift_time`, `shift_pitch`, `adjust_time` | `shiftTime`, `shiftPitch`, `adjustTime` |
 | `is_empty()`, `note_count()` | `isEmpty()`, `noteCount()` |
-| `filtered(pred)` | `filter(pred)`, returning a JS `Array` (events) or cloned `Track[]` |
+| `filtered(pred)` | `filter(pred)`, returning a JS `Array` sharing the selected event/track objects |
 | `copy()` (deep) | `clone()` |
-| `to_numpy()`, `EventList.from_numpy(...)` | `notes.toColumns()`, `EventList.fromColumns(...)` (and in-place `notes.replaceColumns(...)`) |
+| `to_numpy()`, `EventList.from_numpy(...)` | `notes.toColumns()`, `EventList.fromColumns(...)` |
 | `pianoroll(...)` | `pianoroll(...)` returning `{ modes, pitchRange, shape, data: Uint8Array }` |
 | `ttype=Second` | `ttype: "second"`, typed as `"tick" \| "quarter" \| "second"` |
 | Keyword arguments | One options object in `lowerCamelCase`: `clip(start, end, { tail: "cut" })`, `render(score, { sampleFrames })` |
@@ -84,7 +95,7 @@ Names follow JS conventions; the meaning stays the Python one.
 
 `ttype` keeps its name as the domain term across bindings. A string union fits TypeScript narrowing and rejects unknown strings at run time.
 
-Numbers follow [numeric input](./semantics.md#numeric-input). A `Tick` time is a JS `number` that must be an integer within `i32`; a fraction, `NaN` or out-of-range value raises `TypeError` or `RangeError` without bitwise coercion. A `boolean` is not a number. A JS `number` is `f64`, so storing a `Quarter` or `Second` time rounds to `f32`, as in Python.
+Numbers follow [numeric input](./semantics.md#numeric-input). A `Tick` time is a JS `number` that must be an integer within `i32`; a fraction, `NaN` or out-of-range value raises `TypeError` or `RangeError` without bitwise coercion. A `boolean` is not a number. A JS `number` is `f64`, so storing a `Quarter` or `Second` time rounds to `f32` (`Math.fround`), as in Python.
 
 ## Errors
 
@@ -98,7 +109,7 @@ Errors are built-in JS classes (or `DOMException` for `AbortError`) with a stabl
 | Malformed MIDI | `SyntaxError` | `PARSE` |
 | File or network failure (`symusic/node` & CLI) | `Error`, with the system error as `cause` | `IO` |
 | Missing capability (no synthesis in this backend, no ABC tool) | `Error` | `UNSUPPORTED` |
-| Released handle or invalidated view | `Error` | `DISPOSED` |
+| Disposed `Synthesizer` handle | `Error` | `DISPOSED` |
 | Cancelled render (`AbortSignal`) | `DOMException` (`name: "AbortError"`) | `ABORT_ERR` |
 
 ## Rendering
@@ -149,7 +160,7 @@ symusic soundfont presets gm.sf3 --json
 | In place | Every writing command requires `-o`. A later `--in-place` gets its own definition. |
 | Time | Options that take times take `--unit` (`tick`, `quarter`, `second`), defaulting to the input score's `ttype` (`tick` for MIDI). Tick values use the input score's `tpq`; a quarter is a quarter note, not a beat of the time signature. |
 | Strictness | `strict` keeps the library's meaning and default; `--no-strict` clamps channel data bytes above 127. `validate` reports and never repairs. |
-| Validation | `validate` checks that the input decodes into a valid `Score` and satisfies render preconditions (`<= 256` note-bearing tracks, no negative event times, valid WAV/frame bounds, plus preset fallback diagnostics when `--soundfont` is passed). Separate raw-SMF vs `Score` wire reporting joins once `minimidi` Tier-2 `MidiFile` lands. |
+| Validation | `validate` checks that the input decodes into a valid `Score` and satisfies render preconditions (`<= 256` note-bearing tracks, no negative event times, valid WAV/frame bounds, plus preset fallback diagnostics when `--soundfont` is passed), alongside raw-SMF wire reporting backed by `minimidi` Tier-2 `MidiFile`. |
 | SoundFonts | `render` never downloads. It takes `--soundfont`; `soundfont download` is the explicit step. |
 | Length | `--sample-frames` gives the exact length; without it, the natural length and `--tail-seconds` apply. |
 | JSON output | `--json` output on `info`, `validate` and `soundfont presets` has `schemaVersion` and fixed fields; new fields may be added. With `--json`, errors on stderr are JSON objects with `code` and `message`. |
@@ -171,7 +182,7 @@ One soundtrack case, run on Node and Bun without an audio device and without Pyt
 - The output has exactly `1,440,000` sample frames, and every onset is within the block bound of [rendering](./semantics.md#rendering).
 - `Second` and `Quarter` checks of the cuts use the same tempo map.
 - Rendering twice gives the same output, and aborting an in-flight render via `AbortSignal` rejects with `AbortError` at the next block boundary without leaking state.
-- Node, Bun and WASM give the same objects, view invalidation errors and results for the same input and edits.
+- Node, Bun and WASM give the same objects, MIDI round-trip, and render results for the same input and edits.
 
 ## Open Questions
 

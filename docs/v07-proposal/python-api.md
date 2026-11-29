@@ -10,6 +10,8 @@ Every change in [RFC #136](https://github.com/Yikai-Liao/symusic/issues/136) rem
 | Time units | Free-form `"tick"` / `"second"`, `TimeUnit.tick` | `ttype` accepts non-instantiable marker **class objects** (`type[Tick] \| type[Quarter] \| type[Second]`); `Score[Second]()` raises `TypeError` |
 | Containers | `NoteTickList`, `TempoTickList`, `TextMetaTickList`, … | Single generic `EventList[Note[Tick]]` + `TrackList[Tick]`, built as `EventList(Note, items=(), *, ttype=Tick)` and `TrackList(items=(), *, ttype=Tick)`; `ttype` is never guessed from the items, and an item of another unit raises `TypeError`. Both are `MutableSequence`s. Their equality also compares the event type and unit, so by symusic's choice a list never equals a plain `list`: write `list(notes) == expected`, and `not notes` for emptiness |
 | Events & audio | `TextMeta`, `Soundfont`, `BuiltInSF2`/`BuiltInSF3`, `dump_wav()` | `TextEvent`, `Synthesizer`, `write_wav()` (zero-dep WAV; use `soundfile` for multi-format), and `download_soundfont(name="musescore_general_sf3", *, cache_dir=None, force=False) -> Path` |
+| Format I/O | `Score(path)`, `Score.from_file()`, `dump_midi()`, `dumps_midi()`, `dump_abc()`, `dumps_abc()` | Split pure in-memory codecs (`Score.from_midi`/`to_midi`, `Score.from_abc`/`to_abc`) from per-format file and stream I/O (`Score.read_midi`/`write_midi`, `Score.read_abc`/`write_abc`). No unified `from_file`/`to_file`, so each format owns its own typed options without `format=` dispatch or `str` path/content ambiguity |
+| Third-party C99 interchange | None (required C++ ABI coupling or MIDI byte round-trip) | Arrow/DLPack-style `PyCapsule("symusic_c_score")` protocol in **0.7**: `score.__symusic_c_score__()` exports a self-contained C99 `SymusicCScore` with `release()` callback; `Score.from_capsule(obj)` validates and constructs a `symusic.Score` from any producer (e.g., out-of-tree Rust/C++ `symusic-musicxml` or GPU renderers); `symusic.get_include()` provides the zero-dependency `c_score_abi.h` header |
 | Tracks | Tracks hold times in their unit | Unchanged. A `Track` has no `tpq` or tempo map: its times are coordinates in its unit, and converting a track to another unit goes through a `Score` |
 
 ## 2. Strict CQS Mutability, Copy & Reference Semantics
@@ -23,7 +25,7 @@ No `inplace=` flags anywhere. Operations are grouped explicitly by receiver muta
 
 ### Copies and References
 
-Copy constructors (`Score(other)`, `Note(other)`) are removed. A list copy is shallow, as `list.copy()` is. The `copy()` method of a score, track or event is deep and equals `copy.deepcopy`: the standard library defines no such method, and symusic makes it deep because a score copy that shares its tracks is rarely what a caller wants. `copy.copy` and `copy.deepcopy` keep their standard meaning. This matrix is the Python spelling of [copies and references](./semantics.md#copies-and-references); `ValueStorage` bindings (C++, C ABI, Go, WASM) copy by value and have no shallow container sharing or memo graphs.
+Copy constructors (`Score(other)`, `Note(other)`) are removed. A list copy is shallow, as `list.copy()` is. The `copy()` method of a score, track or event is deep and equals `copy.deepcopy`: the standard library defines no such method, and symusic makes it deep because a score copy that shares its tracks is rarely what a caller wants. `copy.copy` and `copy.deepcopy` keep their standard meaning. This matrix is the Python spelling of [copies and references](./semantics.md#copies-and-references); value-semantic bindings (C++, C ABI, Go) copy by value without shallow container sharing, while JS/TS follows native JS object reference semantics.
 
 | Copy Operation | Semantics |
 |---|---|
@@ -76,8 +78,8 @@ track.controls (CC64 >= 64 press / < 64 release)
 ```python
 from symusic import Score, Second
 
-score = Score.from_file("piece.mid")
-dirty = Score.from_file("raw.mid", format="midi", strict=False)
+score = Score.read_midi("piece.mid")
+dirty = Score.read_midi("raw.mid", strict=False)
 
 sec: Score[Second] = score.to(Second)
 resampled = sec.resample(480, min_duration=1)  # single-step quantization
@@ -85,7 +87,7 @@ resampled = sec.resample(480, min_duration=1)  # single-step quantization
 if not resampled.is_empty():
     beats = resampled.beats(start=0)
     print(resampled.tpq, resampled.note_count())
-    resampled.to_file("out.mid")
+    resampled.write_midi("out.mid")
 ```
 
 **0.6 (Before)**
@@ -209,7 +211,7 @@ rebuilt = Note.from_numpy(arr["time"], arr["duration"], arr["pitch"], arr["veloc
 from symusic import Score, Synthesizer, download_soundfont, write_wav
 
 rate = 48000
-score = Score.from_file("piece.mid")
+score = Score.read_midi("piece.mid")
 # Cached, SHA-384-verified SoundFont preset (default: "musescore_general_sf3")
 synth = Synthesizer(download_soundfont(), sample_rate=rate)
 
@@ -256,7 +258,7 @@ symusic.dump_wav("out.wav", audio, 44100)
 | Resolution | `tpq` is read-only after construction. Assigning it would reinterpret every tick, while `resample(tpq)` keeps musical positions; only the second is offered (reading `ticks_per_quarter` is deprecated in 0.7 and removed in 0.8) |
 | Numeric domains & MIDI wire | [Numeric input](./semantics.md#numeric-input): `Tick` takes integers only (`1.0` and `True` raise `TypeError`), float units reject NaN and infinity, and every field validates its musical range (`0..127`, `tpq >= 1`). MIDI export additionally enforces SMF limits (`tpq` in `1..32767`) and skips silent notes (`velocity == 0` or `duration == 0`, [MIDI export](./semantics.md#midi-export)) |
 | Strict MIDI & ABC | Rejects 7-bit MIDI channel data bytes `> 127` by default (`strict=False` clamps channel data bytes only); ABC converter warnings emit public `ABCConversionWarning` |
-| Binary streams | Require explicit `format`, remain caller-closed, handle short writes, typed with structural protocols |
+| Binary streams | Accepted directly by `Score.read_midi`/`write_midi` and `Score.read_abc`/`write_abc` with no `format=` parameter; remain caller-closed, handle short writes, typed with structural protocols |
 | Concurrency & reentrancy | Targets standard GIL CPython (free-threaded `3.13t`/`3.14t` deferred until per-container locking). The binding holds the GIL whenever it touches shared storage; `render()` copies the score's events under the GIL and releases it while synthesizing, so other threads run and may even edit the score. `sort(key=...)` and Python callbacks enforce a reentrancy guard (`ValueError` on structural mutation during callback). An exception from a callback aborts symusic's container operation (`sort` does not reorder, `filtered` returns nothing); direct mutations that the callback itself already performed on event fields or external state are not rolled back |
 | Python data model | Equality is by value and requires the same `ttype` (`Score[Tick] == Score[Quarter]` is always `False`); mutable types are unhashable (`__hash__ = None`); `__eq__` returns `NotImplemented` for unknown types; `Tempo.__match_args__ == ("time", "qpm")`; escaped round-trippable `repr()`; `pianoroll()` is `Tick`-only. Public classes are final (subclassing raises `TypeError`) and their instances have no `__dict__`; `Score` and `Track` support weak references. `Score[Tick]` exists for annotations only: `isinstance(x, Score[Tick])` raises `TypeError`, so test `isinstance(x, Score) and x.ttype is Tick` |
 | Arrays | `to_numpy()` returns a dict of fresh 1-D columns named after the fields: `time` and `duration` are `int32` for `Tick` and `float32` otherwise; `pitch`, `velocity` and `fifths` are `int8`; `number`, `value` (controls), `numerator` and `denominator` are `uint8`; `value` (pitch bends) and `mspq` are `int32`; `minor` is `bool`. `TextEvent` lists have no array form (`TypeError`). `from_numpy()` needs every column, 1-D and of equal length, follows the [numeric input](./semantics.md#numeric-input) rules and copies. `pianoroll()` returns a new C-contiguous `uint8` array ([pianoroll](./semantics.md#pianoroll)); `render()` returns a new C-contiguous `float32` array of shape `(sample_frames, channels)` ([rendering](./semantics.md#rendering)) |
