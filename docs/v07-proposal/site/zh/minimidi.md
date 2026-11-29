@@ -74,7 +74,7 @@ struct ChannelPressure { std::uint8_t pressure = 0;            bool operator==(c
 struct PitchBend {
     std::uint8_t lsb = 0, msb = 64; // 中位 = 0（8192 -> lsb=0, msb=64）
     [[nodiscard]] std::int16_t     value() const noexcept;          // 读写对称 14-bit 解码（-8192..8191）
-    [[nodiscard]] static PitchBend from_value(std::int16_t value);  // 仅 PitchBend 暴露弯音值编解码
+    [[nodiscard]] static PitchBend from_value(std::int32_t value);  // 宽入参强校验编码（-8192..8191，防止检查前窄化）
     bool                           operator==(const PitchBend&) const = default;
 };
 
@@ -133,7 +133,7 @@ public:
     // 按文件顺序流式回调 Event（游标驻留寄存器）；fn 返回 false 立即早停。
     // 读到 End-of-Track 时返回 eot_delta，提前停止或缺少 EOT 时返回 std::nullopt。
     template<typename Fn>
-        requires(std::invocable<Fn&, const Event&>)
+        requires(std::predicate<Fn&, const Event&>)
     [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 
@@ -153,33 +153,35 @@ public:
     [[nodiscard]] std::default_sentinel_t end() const noexcept;
 };
 
-// 仅在 MidiFileWriter::write_track 作用域内有效的不可拷贝写出句柄
+// 仅在 MidiFileWriter::write_track 作用域内有效的不可拷贝写出句柄（宽 uint64_t delta 校验 < 2^28）
 class MidiTrackWriter {
 public:
     MidiTrackWriter(const MidiTrackWriter&)            = delete;
     MidiTrackWriter& operator=(const MidiTrackWriter&) = delete;
 
-    void write(std::uint32_t delta, ChannelMessage msg);
-    void write(std::uint32_t delta, Meta msg);
-    void write(std::uint32_t delta, SysEx msg);
-    void write(std::uint32_t delta, const EventBody& body);
-    void write_tempo(std::uint32_t delta, std::uint32_t mspq);
-    void write_time_signature(std::uint32_t delta, const TimeSignatureData& ts);
-    void write_key_signature(std::uint32_t delta, const KeySignatureData& ks);
-    void write_text(std::uint32_t delta, MetaType type, std::string_view text);
+    void write(std::uint64_t delta, ChannelMessage msg);
+    void write(std::uint64_t delta, Meta msg);
+    void write(std::uint64_t delta, SysEx msg);
+    void write(std::uint64_t delta, const EventBody& body);
+    void write_tempo(std::uint64_t delta, std::uint32_t mspq);
+    void write_time_signature(std::uint64_t delta, const TimeSignatureData& ts);
+    void write_key_signature(std::uint64_t delta, const KeySignatureData& ks);
+    void write_text(std::uint64_t delta, MetaType type, std::string_view text);
 };
 
-// 内存无 seek 强校验写出器：校验数据字节 <= 127、tpq 1..32767、mspq <= 16777215、delta < 2^28
+// 内存无 seek 强校验写出器：校验 format 0..2（Format 0 <= 1 轨）、ntrks <= 65535、
+// 数据字节 <= 127、tpq 1..32767、mspq <= 16777215、delta 与 Meta/SysEx VLQ < 2^28、MTrk <= UINT32_MAX
 class MidiFileWriter {
 public:
-    MidiFileWriter(std::uint16_t format, Division division);
-    MidiFileWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
+    MidiFileWriter(std::uint32_t format, Division division);
+    MidiFileWriter(std::uint32_t format, std::uint32_t ticks_per_quarter);
 
     // 作用域写轨：退出自动写 EOT 并回填 MTrk 块长；lambda 抛异常时原子回滚本轨字节
     template<typename Fn>
         requires(std::invocable<Fn&, MidiTrackWriter&>)
-    void write_track(Fn&& fn, std::uint32_t eot_delta = 0);
+    void write_track(Fn&& fn, std::uint64_t eot_delta = 0);
 
+    // 终结并消费 writer（之后再次调用 write_track / finish / write_file 抛 std::logic_error）
     [[nodiscard]] std::vector<std::uint8_t> finish();
     void                                    write_file(const std::filesystem::path& path); // 循环处理 short write
 };
@@ -212,13 +214,13 @@ public:
     void push(std::uint64_t tick, ChannelMessage msg);
     void push(std::uint64_t tick, Meta msg);
     void push(std::uint64_t tick, SysEx msg);
-    void push(const Event& ev);
+    void push(const Event& ev); // 自引用安全：若 Meta/SysEx 指向自身 bytes_ 则先暂存再扩容
     void push_tempo(std::uint64_t tick, std::uint32_t mspq);
     void push_time_signature(std::uint64_t tick, const TimeSignatureData& ts);
     void push_key_signature(std::uint64_t tick, const KeySignatureData& ks);
     void push_text(std::uint64_t tick, MetaType type, std::string_view text);
 
-    void replace(std::size_t i, const Event& ev); // 替换第 i 条事件（变长载荷追加至 bytes_ arena）
+    void replace(std::size_t i, const Event& ev); // 替换第 i 条事件（自引用安全，变长载荷追加至 bytes_ arena）
     void erase(std::size_t i);                    // 删除第 i 条记录（可用 compact() 回收残留 arena 字节）
     void sort();    // 仅对 24 B POD 记录按 tick 稳定排序（不触碰 bytes_ arena）
     void clear() noexcept;
@@ -238,11 +240,11 @@ struct MidiFile {
 
     void sort(); // 对全部轨道按 tick 稳定排序
 
-    // 严格校验写出（走 MidiFileWriter，按 tick 以 O(1) 现算 delta，永不失步）
+    // 严格校验写出（走 MidiFileWriter，无符号减法前先校验 tick 非递减，未排序抛 std::invalid_argument）
     [[nodiscard]] std::vector<std::uint8_t> to_bytes() const;
     void                                    write_file(const std::filesystem::path& path) const;
 
-    // 独立原始负载回放（保留精确 tick、消息顺序、含 >127 字节在内的原始负载与 EOT delta；
+    // 独立原始负载回放（同样先校验 tick 非递减；保留精确 tick、消息顺序、含 >127 字节在内的原始负载与 EOT delta；
     // 状态字节允许确定性重编码，不承诺对 running status 原样逐字节一致）
     [[nodiscard]] std::vector<std::uint8_t> to_bytes_raw() const;
     void                                    write_file_raw(const std::filesystem::path& path) const;
@@ -256,9 +258,10 @@ struct MidiFile {
 
 | 维度 | 契约（仅覆盖 MIDI 1.0 SMF；未来 MIDI 2.0 Universal MIDI Packet (UMP) 单独建类型） |
 |---|---|
-| **输入与生命周期** | 单段只读 `ByteSpan`，流式读取成功路径零堆分配。`MidiTrackReader::for_each` 期间 `Meta::data`/`SysEx::data` 直指输入缓冲（`ChannelMessage` 为 4 B 按值传递）。`MidiTrack` 返回 `const Event` 借用轨内 `bytes_` arena 直至轨道变更或销毁（编译期拦截 `track[0] = ev`）。 |
-| **文件头与时间** | 支持 Format 0 / 1 / 2 与 `Division`（`TpqDivision` / `SmpteDivision`），超出 6 字节的 Header 扩展跳过；`MidiFileReader::from_bytes()` O(1) 读头。单一时间真相源 `u64 tick`（delta 由 `ev.tick - prev_tick` 无损算出）；超过 4 字节的 Variable-Length Quantity (VLQ，变长整数) 报错。 |
-| **轨拉取与错误** | `for (MidiTrackReader t : reader)` 惰性产出 `MTrk` 切片（支持 O(1) 跳轨与并行解析）；`t.for_each(fn)` 返回 `std::optional<std::uint32_t>`（读到 EOT 返回 `eot_delta`，早停或缺失 EOT 返回 `std::nullopt`），`fn` 返回 `false` 立即早停，异常原样传播；结构错误抛 `ParseError(byte_offset, track_index, event_index)`。 |
+| **输入与生命周期** | 单段只读 `ByteSpan`，流式读取成功路径零堆分配。`MidiTrackReader::for_each` 期间 `Meta::data`/`SysEx::data` 直指输入缓冲（`ChannelMessage` 为 4 B 按值传递）。`MidiTrack` 返回 `const Event` 借用轨内 `bytes_` arena 直至轨道变更或销毁（编译期拦截 `track[0] = ev`；`push(track[0])` 与 `replace(i, track[j])` 先暂存自引用载荷，扩容绝不悬垂）。 |
+| **文件头与时间** | 支持 Format 0 / 1 / 2 与 `Division`（`TpqDivision` / `SmpteDivision`），超出 6 字节的 Header 扩展跳过；`MidiFileReader::from_bytes()` O(1) 读头。单一时间真相源 `u64 tick`（delta 由 `ev.tick - prev_tick` 无损算出；`to_bytes()` / `to_bytes_raw()` 在无符号减法前校验非递减，未排序抛 `std::invalid_argument`）；超过 4 字节的 Variable-Length Quantity (VLQ，变长整数) 报错。 |
+| **轨拉取与错误** | `for (MidiTrackReader t : reader)` 惰性产出 `MTrk` 切片（支持 O(1) 跳轨与并行解析）；`t.for_each(fn)` 约束 `std::predicate<Fn&, const Event&>`，返回 `std::optional<std::uint32_t>`（读到 EOT 返回 `eot_delta`，早停或缺失 EOT 返回 `std::nullopt`），`fn` 返回 `false` 立即早停，异常原样传播；结构错误抛 `ParseError(byte_offset, track_index, event_index)`。 |
+| **写出与宽度检查** | 宽入参（`int32_t` 弯音、`uint32_t` format/tpq、`uint64_t` delta/eot_delta）防止检查前截断；强制校验 Format 0 至多 1 轨、`ntrks <= 65535`（`uint16_t`）、数据字节 `<= 127`、`tpq 1..32767`、`mspq <= 16777215`、delta 与 Meta/SysEx VLQ `< 2^28` 及单轨 `MTrk <= UINT32_MAX`；`finish()` / `write_file()` 消费终结 writer（之后再写或重复调用抛 `std::logic_error`）。 |
 | **SMF 边界细节** | End-of-Track (EOT，轨末标记) 的 delta 计入轨道长度并由 `for_each` 返回，EOT 后尾随字节及未知 chunk 按声明长度跳过；`0xF0`/`0xF7` 均带 VLQ 长度；兼容真实文件跨 Meta / SysEx 复用 Running Status。 |
 | **三档保真度** | **消息语义**（`symusic::Score` 往返）· **原始负载**（流式 `Event` 原样字节）· **原始负载回放**（`MidiFile::to_bytes_raw()` / `write_file_raw()`，精确保留 tick、轨序与消息序、含 `>127` 字节在内的原始负载、未知 Meta/SysEx 与 EOT delta，允许按确定性规则重编码状态字节）。 |
 

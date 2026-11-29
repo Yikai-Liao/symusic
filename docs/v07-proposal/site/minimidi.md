@@ -74,7 +74,7 @@ struct ChannelPressure { std::uint8_t pressure = 0;            bool operator==(c
 struct PitchBend {
     std::uint8_t lsb = 0, msb = 64; // center = 0 (8192 -> lsb=0, msb=64)
     [[nodiscard]] std::int16_t     value() const noexcept;          // symmetric 14-bit decode (-8192..8191)
-    [[nodiscard]] static PitchBend from_value(std::int16_t value);  // symmetric encode (only on PitchBend)
+    [[nodiscard]] static PitchBend from_value(std::int32_t value);  // wide checked encode (-8192..8191; no pre-check narrowing)
     bool                           operator==(const PitchBend&) const = default;
 };
 
@@ -133,7 +133,7 @@ public:
     // Streams Events in file order keeping cursor in registers; stops early if fn returns false.
     // Returns eot_delta when End-of-Track is reached, or std::nullopt on early stop / missing EOT.
     template<typename Fn>
-        requires(std::invocable<Fn&, const Event&>)
+        requires(std::predicate<Fn&, const Event&>)
     [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 
@@ -153,33 +153,35 @@ public:
     [[nodiscard]] std::default_sentinel_t end() const noexcept;
 };
 
-// Scoped non-copyable track writer passed into MidiFileWriter::write_track
+// Scoped non-copyable track writer passed into MidiFileWriter::write_track (wide uint64_t delta checked < 2^28)
 class MidiTrackWriter {
 public:
     MidiTrackWriter(const MidiTrackWriter&)            = delete;
     MidiTrackWriter& operator=(const MidiTrackWriter&) = delete;
 
-    void write(std::uint32_t delta, ChannelMessage msg);
-    void write(std::uint32_t delta, Meta msg);
-    void write(std::uint32_t delta, SysEx msg);
-    void write(std::uint32_t delta, const EventBody& body);
-    void write_tempo(std::uint32_t delta, std::uint32_t mspq);
-    void write_time_signature(std::uint32_t delta, const TimeSignatureData& ts);
-    void write_key_signature(std::uint32_t delta, const KeySignatureData& ks);
-    void write_text(std::uint32_t delta, MetaType type, std::string_view text);
+    void write(std::uint64_t delta, ChannelMessage msg);
+    void write(std::uint64_t delta, Meta msg);
+    void write(std::uint64_t delta, SysEx msg);
+    void write(std::uint64_t delta, const EventBody& body);
+    void write_tempo(std::uint64_t delta, std::uint32_t mspq);
+    void write_time_signature(std::uint64_t delta, const TimeSignatureData& ts);
+    void write_key_signature(std::uint64_t delta, const KeySignatureData& ks);
+    void write_text(std::uint64_t delta, MetaType type, std::string_view text);
 };
 
-// In-memory non-seeking checked writer: validates data <= 127, tpq 1..32767, mspq <= 16777215, delta < 2^28
+// In-memory non-seeking checked writer: validates format 0..2 (Format 0 <= 1 track), ntrks <= 65535,
+// data <= 127, tpq 1..32767, mspq <= 16777215, delta & Meta/SysEx VLQ < 2^28, MTrk <= UINT32_MAX
 class MidiFileWriter {
 public:
-    MidiFileWriter(std::uint16_t format, Division division);
-    MidiFileWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
+    MidiFileWriter(std::uint32_t format, Division division);
+    MidiFileWriter(std::uint32_t format, std::uint32_t ticks_per_quarter);
 
     // Scoped track write: auto-writes EOT, backfills MTrk length, rolls back atomically on throw
     template<typename Fn>
         requires(std::invocable<Fn&, MidiTrackWriter&>)
-    void write_track(Fn&& fn, std::uint32_t eot_delta = 0);
+    void write_track(Fn&& fn, std::uint64_t eot_delta = 0);
 
+    // Finalizes and consumes writer (subsequent write_track / finish / write_file throw std::logic_error)
     [[nodiscard]] std::vector<std::uint8_t> finish();
     void                                    write_file(const std::filesystem::path& path); // Handles short writes
 };
@@ -212,13 +214,13 @@ public:
     void push(std::uint64_t tick, ChannelMessage msg);
     void push(std::uint64_t tick, Meta msg);
     void push(std::uint64_t tick, SysEx msg);
-    void push(const Event& ev);
+    void push(const Event& ev); // Self-alias safe: stages Meta/SysEx spans from bytes_ before realloc
     void push_tempo(std::uint64_t tick, std::uint32_t mspq);
     void push_time_signature(std::uint64_t tick, const TimeSignatureData& ts);
     void push_key_signature(std::uint64_t tick, const KeySignatureData& ks);
     void push_text(std::uint64_t tick, MetaType type, std::string_view text);
 
-    void replace(std::size_t i, const Event& ev); // In-place edit (appends new Meta/SysEx payload to bytes_)
+    void replace(std::size_t i, const Event& ev); // In-place edit (self-alias safe; appends payload to bytes_)
     void erase(std::size_t i);                    // Removes record i (reclaim unused bytes_ via compact())
     void sort();    // Stable sort on 24 B POD records by tick (never touches bytes_ arena)
     void clear() noexcept;
@@ -238,11 +240,11 @@ struct MidiFile {
 
     void sort(); // Stable sort every track by tick
 
-    // Checked write via MidiFileWriter (enforces all SMF wire limits; computes O(1) deltas from tick)
+    // Checked write via MidiFileWriter (enforces SMF limits; rejects unsorted ticks before subtraction)
     [[nodiscard]] std::vector<std::uint8_t> to_bytes() const;
     void                                    write_file(const std::filesystem::path& path) const;
 
-    // Separate raw payload replay (preserves exact ticks, order, raw payloads incl. >127 bytes, EOT delta;
+    // Separate raw payload replay (rejects unsorted ticks; preserves exact ticks, order, raw payloads incl. >127 bytes, EOT delta;
     // status bytes may be re-encoded deterministically rather than preserving original running status)
     [[nodiscard]] std::vector<std::uint8_t> to_bytes_raw() const;
     void                                    write_file_raw(const std::filesystem::path& path) const;
@@ -256,9 +258,10 @@ struct MidiFile {
 
 | Area | Contract (MIDI 1.0 SMF only; MIDI 2.0 Universal MIDI Packet (UMP) gets its own types later) |
 |---|---|
-| **Input & Lifetime** | Single read-only `ByteSpan`; streaming reads allocate nothing on success. During `MidiTrackReader::for_each`, `Meta::data`/`SysEx::data` point into the caller's input buffer (`ChannelMessage` is 4 B by value). On `MidiTrack`, `const Event` spans borrow from `bytes_` until the track is mutated or destroyed (blocking `track[0] = ev` at compile time). |
-| **Header & Time** | Formats 0, 1, 2; `Division` (`TpqDivision` or `SmpteDivision`); header bytes beyond 6 skipped. `MidiFileReader::from_bytes()` reads the header in O(1). Single time authority `u64 tick` (delta computed O(1) as `ev.tick - prev_tick`); Variable-Length Quantity (VLQ) `> 4` bytes is an error. |
-| **Pull Tracks & Errors** | `for (MidiTrackReader t : reader)` yields `MTrk` chunks lazily (enabling O(1) skip & parallel parsing); `t.for_each(fn)` returns `std::optional<std::uint32_t>` (`eot_delta` when EOT is reached, `std::nullopt` on early stop / missing EOT), stops early if `fn` returns `false`, and propagates exceptions unchanged. Structural errors throw `ParseError(byte_offset, track_index, event_index)`. |
+| **Input & Lifetime** | Single read-only `ByteSpan`; streaming reads allocate nothing on success. During `MidiTrackReader::for_each`, `Meta::data`/`SysEx::data` point into the caller's input buffer (`ChannelMessage` is 4 B by value). On `MidiTrack`, `const Event` spans borrow from `bytes_` until the track is mutated or destroyed (blocking `track[0] = ev` at compile time; `push(track[0])` and `replace(i, track[j])` stage self-aliased spans before reallocating). |
+| **Header & Time** | Formats 0, 1, 2; `Division` (`TpqDivision` or `SmpteDivision`); header bytes beyond 6 skipped. `MidiFileReader::from_bytes()` reads the header in O(1). Single time authority `u64 tick` (delta computed O(1) as `ev.tick - prev_tick`; `to_bytes()` / `to_bytes_raw()` reject unsorted ticks with `std::invalid_argument` before unsigned subtraction); Variable-Length Quantity (VLQ) `> 4` bytes is an error. |
+| **Pull Tracks & Errors** | `for (MidiTrackReader t : reader)` yields `MTrk` chunks lazily (enabling O(1) skip & parallel parsing); `t.for_each(fn)` requires `std::predicate<Fn&, const Event&>`, returns `std::optional<std::uint32_t>` (`eot_delta` when EOT is reached, `std::nullopt` on early stop / missing EOT), stops early if `fn` returns `false`, and propagates exceptions unchanged. Structural errors throw `ParseError(byte_offset, track_index, event_index)`. |
+| **Writer & Width Checks** | Wide parameter types (`int32_t` pitch-bend value, `uint32_t` format/tpq, `uint64_t` delta/eot_delta) prevent narrowing before validation. Enforces Format 0 `<= 1` track, `ntrks <= 65535` (`uint16_t`), data `<= 127`, `tpq 1..32767`, `mspq <= 16777215`, delta & Meta/SysEx VLQ `< 2^28`, and `MTrk <= UINT32_MAX`. `finish()` / `write_file()` consume the writer (`std::logic_error` on repeat calls or writes after finish). |
 | **SMF Edge Rules** | End-of-Track (EOT) delta counts toward track length; trailing bytes after EOT and unknown chunks skip by declared length; `0xF0`/`0xF7` carry VLQ lengths; running status carries across Meta/SysEx for real-world files. |
 | **3 Fidelity Levels** | **Message semantics** (`symusic::Score` round-trip) · **Raw payload** (streaming `Event` bytes as written) · **Raw payload replay** (`MidiFile::to_bytes_raw()` / `write_file_raw()`, preserving exact ticks, order, raw payloads incl. `>127` bytes, unknown Meta/SysEx, and EOT delta while re-encoding status bytes deterministically). |
 

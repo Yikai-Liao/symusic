@@ -33,7 +33,7 @@
     "old": "Score(path)\nScore(path, Second)",
     "new": "Score.read_midi(path)\nScore.read_midi(path, ttype=Second)",
     "note": "0.7 保留运行并抛 FutureWarning，0.8 移除：按格式拆分文件读写，请改用 Score.read_midi(path) 或 Score.read_abc(path)。",
-    "noteEn": "Deprecated, removed in 0.8: Score(path) and Score(path, ttype) still read the file by extension with a FutureWarning naming Score.read_midi / Score.read_abc; ttype must be a marker class, since unit strings get no shim, and any other argument raises TypeError. The stub marks this overload with @deprecated (PEP 702), so type checkers warn rather than fail. From 0.8 the constructor takes only keywords, which ends the guessing between a file path, a resolution and a score to copy or convert."
+    "noteEn": "Deprecated, removed in 0.8: Score(path) and Score(path, ttype) still read the file by extension with a FutureWarning naming Score.read_midi / Score.read_abc; ttype must be a marker class, since unit strings get no shim, and any other argument raises TypeError. The .pyi stub marks this overload with typing_extensions.deprecated (PEP 702, typeshed-bundled with zero runtime dependency on Python 3.10-3.12), so type checkers warn rather than fail. From 0.8 the constructor takes only keywords, which ends the guessing between a file path, a resolution and a score to copy or convert."
   },
   {
     "lang": "Python",
@@ -246,10 +246,19 @@
     "lang": "Python",
     "sev": "Deprecated",
     "cat": "Events & Pedals",
-    "old": "Note.start / Pedal.start\nnote.ent_time()",
-    "new": "note.time / pedal.time\nnote.end",
-    "note": "0.7 保留运行并抛 FutureWarning，0.8 移除：删除重复别名 .start 与拼写错误的 ent_time()，保留 .time 与 .end。",
-    "noteEn": "Deprecated, removed in 0.8: reading and assigning start, and calling ent_time(), still work with a FutureWarning. Removes the duplicate start alias of time and the misspelled ent_time() method; the end property stays."
+    "old": "Note.start / Pedal.start",
+    "new": "note.time / pedal.time",
+    "note": "0.7 保留运行并抛 FutureWarning，0.8 移除：删除重复别名 .start，保留 .time 与只读 .end。",
+    "noteEn": "Deprecated, removed in 0.8: reading and assigning start still works with a FutureWarning. Removes the duplicate start alias of time; the read-only end property stays."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Events & Pedals",
+    "old": "note.ent_time()",
+    "new": "note.end",
+    "note": "0.7 直接移除、不留兼容 shim：删除 0.6 拼写错误的 ent_time() 方法，请使用只读属性 note.end。",
+    "noteEn": "Removed directly in 0.7 with no deprecation shim: drops the misspelled 0.6 ent_time() method; use the read-only note.end property."
   },
   {
     "lang": "Python",
@@ -291,10 +300,10 @@
     "lang": "Python",
     "sev": "Breaking",
     "cat": "Synthesis & SoundFont",
-    "old": "Synthesizer(sf_path=None, quality=...)",
+    "old": "Synthesizer(sf_path=p, quality=...)",
     "new": "FluidSynth(download_soundfont(), interpolation=\"highest\")",
-    "note": "合成后端剥离至独立分包 packages/symusic-fluidsynth（LGPL，pip install \"symusic[fluidsynth]\"），顶层懒导入 FluidSynth，symusic.Synthesizer 改为 Protocol（packages/* 不在核心 0.7 稳定承诺内）；0.6 内置 prestosynth 从 symusic 移除。",
-    "noteEn": "Synthesis leaves the pure-MIT default wheel for independently packaged packages/symusic-fluidsynth/ (pip install \"symusic[fluidsynth]\", LGPL-2.1-or-later), exposed via lazy top-level import FluidSynth while symusic.Synthesizer becomes a typing.Protocol (packages/* are excluded from core 0.7 stability; legacy 0.6 prestosynth is removed from symusic)."
+    "note": "合成后端剥离至独立分包 packages/symusic-fluidsynth（LGPL，pip install \"symusic[fluidsynth]\"，>=0.7,<0.8），顶层懒导入 FluidSynth（在 __init__.pyi 通过 try/except ImportError 提供类型），symusic.Synthesizer 改为 Protocol（packages/* 不在核心 0.7 稳定承诺内）；0.6 内置 prestosynth 从 symusic 移除。",
+    "noteEn": "Synthesis leaves the pure-MIT default wheel for independently packaged packages/symusic-fluidsynth/ (pip install \"symusic[fluidsynth]\", LGPL-2.1-or-later, >=0.7,<0.8), exposed via lazy top-level import FluidSynth (typed via try/except ImportError in symusic/__init__.pyi) while symusic.Synthesizer becomes a typing.Protocol (packages/* are excluded from core 0.7 stability; legacy 0.6 prestosynth is removed from symusic)."
   },
   {
     "lang": "Python",
@@ -527,8 +536,8 @@
     "cat": "Constructors & I/O",
     "old": "Score.from_abc(...) / dump_abc(...) (default wheel)",
     "new": "pip install \"symusic[abc]\" (ImportError if absent)",
-    "note": "GPL-2.0-or-later ABC 移出纯 MIT 默认 wheel，独立打包为 symusic-abc（>=0.7，基于原版 abcmidi 编译期 memfs 覆层与匿名管道短命子进程实现零 /tmp 转换）。未安装时调 Score.*_abc 抛 ImportError 并附安装命令；read_abc/write_abc 接受路径或 UTF-8 文本流且无 overflow 参数。",
-    "noteEn": "GPL-2.0-or-later ABC leaves the pure-MIT default wheel for separately packaged symusic-abc (>=0.7, zero-/tmp per-call subprocesses over anonymous pipes via a compile-time memfs overlay on unmodified abcmidi). Calling Score.from_abc/read_abc/to_abc/write_abc without it raises ImportError with install hint; read_abc/write_abc accept paths or UTF-8 text streams and take no overflow option."
+    "note": "GPL-2.0-or-later ABC 移出纯 MIT 默认 wheel，独立打包为 symusic-abc（>=0.7,<0.8，基于原版 abcmidi 编译期 memfs 覆层与匿名管道短命子进程实现零 /tmp 转换）。未安装时调 Score.*_abc 抛 ImportError 并附安装命令；from_abc/read_abc(stream) 禁用一切宿主文件 include，read_abc(path) 仅允许 path.parent 内的规范相对路径且无 overflow 参数。",
+    "noteEn": "GPL-2.0-or-later ABC leaves the pure-MIT default wheel for separately packaged symusic-abc (>=0.7,<0.8, zero-/tmp per-call subprocesses over anonymous pipes via a compile-time memfs overlay on unmodified abcmidi). Calling Score.from_abc/read_abc/to_abc/write_abc without it raises ImportError with install hint; from_abc(text) and read_abc(stream) forbid all host-file includes, read_abc(path) restricts auxiliary includes to canonical relative paths inside path.parent, and ABC readers take no overflow option."
   },
   {
     "lang": "Python",
@@ -562,9 +571,9 @@
     "sev": "Silent trap",
     "cat": "Synthesis & SoundFont",
     "old": "track.pianoroll() / synth.render(score) with late markers",
-    "new": "Last-note-end horizon",
-    "note": "pianoroll() 时间轴改为音域内 velocity > 0 音符的 last_note_end + 1（忽略晚到非音符事件、velocity-0 与音域外音符），自然 render() 时长改为 last_audible_note_end + tail_seconds。",
-    "noteEn": "pianoroll() sizes its time axis to last_note_end + 1 (ignoring late non-note events as well as velocity-0 and out-of-pitch_range notes) and natural render() sizes to last_audible_note_end + tail_seconds, preventing late markers/lyrics/signatures from inflating outputs with trailing zeros or dead silence."
+    "new": "Effective-note-end horizon (CC64-aware for render)",
+    "note": "pianoroll() 时间轴改为音域内 velocity > 0 音符的 last_note_end + 1（忽略晚到非音符事件、velocity-0 与音域外音符），自然 render() 时长改为考虑 CC64 延音释放后的 last_effective_note_off + tail_seconds（未抬踏板仍以 note.end + tail_seconds 截断）。",
+    "noteEn": "pianoroll() sizes its time axis to last_note_end + 1 (ignoring late non-note events as well as velocity-0 and out-of-pitch_range notes) and natural render() sizes to last_effective_note_off + tail_seconds (extending sustained notes to their CC64 < 64 release while bounding unclosed pedals to note.end + tail_seconds), preventing late markers/lyrics/signatures from inflating outputs."
   },
   {
     "lang": "Python",
@@ -574,6 +583,15 @@
     "new": "note.duration = 960 - note.time",
     "note": "Note.end 与 Pedal.end 改为只读属性（赋值抛 AttributeError）；0.6 曾提供可写 setter 自动改写 duration = end - time。",
     "noteEn": "Note.end and Pedal.end are read-only properties (AttributeError on assignment); 0.6 exposed read-write setters that updated duration = new_end - time."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Imports & Types",
+    "old": "Python 3.9 (requires-python = \">=3.9\")",
+    "new": "Python 3.10+ (requires-python = \">=3.10\")",
+    "note": "Python 3.9 已停止维护，0.7 起最低支持 Python 3.10+（3.12+ 提供 cp312-abi3 通用 wheel）及 PyPy 3.11。",
+    "noteEn": "Python 3.9 reached EOL and is dropped in 0.7; wheels target CPython 3.10+ (using cp312-abi3 from 3.12 onward) and PyPy 3.11."
   },
   {
     "lang": "C++",
@@ -689,8 +707,8 @@
     "cat": "C++ Core & Storage",
     "old": "Synthesizer(soundfont, sample_rate, quality)\n-> psynth::AudioData",
     "new": "// Core: AudioBuffer / RenderOptions / to_wav / write_wav\n// FluidSynth: packages/symusic-fluidsynth/",
-    "note": "纯 MIT 静态核心只保留零依赖 AudioBuffer、RenderOptions 与 to_wav/write_wav（audio.h）；FluidSynth 2.6+ 迁至独立分包 packages/symusic-fluidsynth/，经实验性 0.x c_score_abi.h 拷贝快照渲染（不纳入核心 0.7 稳定承诺）；0.6 prestosynth 从 symusic 移除。",
-    "noteEn": "Pure-MIT static symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). FluidSynth moves to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+) consuming SymusicCScore copying snapshots via experimental 0.x c_score_abi.h (outside core 0.7 stability promise); legacy 0.6 prestosynth is removed from symusic."
+    "note": "纯 MIT 静态核心只保留零依赖 AudioBuffer、RenderOptions 与 to_wav/write_wav（audio.h）；FluidSynth 2.6+ 迁至独立分包 packages/symusic-fluidsynth/，经冻结 v1 c_score_abi.h 拷贝快照渲染（不纳入核心 0.7 稳定承诺）；0.6 prestosynth 从 symusic 移除。",
+    "noteEn": "Pure-MIT static symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). FluidSynth moves to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+) consuming SymusicCScore copying snapshots via frozen v1 c_score_abi.h (outside core 0.7 stability promise); legacy 0.6 prestosynth is removed from symusic."
   },
   {
     "lang": "C++",
@@ -750,10 +768,10 @@
     "lang": "C++",
     "sev": "C++ Core",
     "cat": "C++ Core & Storage",
-    "old": "CMake 3.15+ & SYMUSIC_ENABLE_LTO / FAST_BUILD / SANITIZE / WARN_ON_LEAKS",
+    "old": "CMake 3.20+ & BUILD_SYMUSIC_* / ENABLE_LTO / SYMUSIC_FAST_BUILD / VTUNE / MEM_LEAK_WARNING / ENABLE_COVERAGE",
     "new": "CMake 3.21+, static symusic::symusic, 7 SYMUSIC_* options & CMakePresets.json",
-    "note": "最低 CMake 升至 3.21+；symusic::symusic 改为纯静态库（无 DLL 导出宏）；退休旧选项，统一使用标准 CMAKE_INTERPROCEDURAL_OPTIMIZATION 与 CMakePresets.json。",
-    "noteEn": "Minimum CMake bumped to 3.21+; symusic::symusic is static-only (zero DLL export macro sprawl); legacy flags retired in favor of standard CMAKE_INTERPROCEDURAL_OPTIMIZATION and CMakePresets.json (dev, debug, asan-ubsan, coverage, release, wasm)."
+    "note": "最低 CMake 从 3.20 升至 3.21+；symusic::symusic 改为纯静态库（无 DLL 导出宏）；退休 v0.6.0 旧选项与 0.6.1 过渡别名，统一使用标准 CMAKE_INTERPROCEDURAL_OPTIMIZATION 与 CMakePresets.json。",
+    "noteEn": "Minimum CMake bumped from 3.20 to 3.21+; symusic::symusic is static-only (zero DLL export macro sprawl); v0.6.0 options (BUILD_SYMUSIC_*, ENABLE_LTO, SYMUSIC_FAST_BUILD, VTUNE, MEM_LEAK_WARNING, ENABLE_COVERAGE) and post-0.6.0 aliases (SYMUSIC_ENABLE_LTO, SYMUSIC_SANITIZE, SYMUSIC_WARN_ON_LEAKS) are retired in favor of standard CMAKE_INTERPROCEDURAL_OPTIMIZATION and CMakePresets.json (dev, debug, asan-ubsan, coverage, release, wasm)."
   },
   {
     "lang": "C++",
@@ -799,5 +817,14 @@
     "new": "Member methods (score.clip, score.adjust_time, ...)\nFree symusic::sort_tracks / sort_events / is_sorted / convert_time / convert_times",
     "note": "移除 symusic::ops 子命名空间与 convert_time_events，统一为 Score/Track 成员函数与 symusic:: 顶层自由函数。",
     "noteEn": "Removes the symusic::ops sub-namespace and convert_time_events helper in favor of direct Score/Track members and top-level symusic:: free functions."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "macOS 11.0 (CMAKE_OSX_DEPLOYMENT_TARGET 11.0)",
+    "new": "macOS 13.0+ (CMAKE_OSX_DEPLOYMENT_TARGET 13.0)",
+    "note": "C++ 构建与 Python wheel 最低 macOS 部署目标从 11.0 升至 13.0，移除 macOS 11 与 12 支持。",
+    "noteEn": "Minimum supported macOS deployment target for C++ builds and Python wheels moves from macOS 11 (Big Sur) to macOS 13 (Ventura), dropping macOS 11 and 12 support."
   }
 ]

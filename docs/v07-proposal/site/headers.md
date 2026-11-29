@@ -26,14 +26,14 @@ title: Headers & Spec
     {
       title: 'symusic (include/symusic/)',
       items: [
-        { id: 'symusic-mtype', label: 'mtype.h · time_unit.h', path: 'include/symusic/mtype.h & time_unit.h', badge: '0.7', tone: 'green', summary: 'Aliases (u8..f64, vec), Tick/Quarter/Second units, closed C++20 concepts, ParseError/CancelledError, ByteOverflow/enums, and options structs.' },
+        { id: 'symusic-mtype', label: 'mtype.h · time_unit.h', path: 'include/symusic/mtype.h & time_unit.h', badge: '0.7', tone: 'green', summary: 'Aliases (u8..f64, vec), Tick/Quarter/Second units, closed C++20 concepts, ParseError, ByteOverflow/enums, and options structs.' },
         { id: 'symusic-event', label: 'event.h', path: 'include/symusic/event.h', badge: '0.7', tone: 'green', summary: 'Empty TimeStamp<T> tag + explicit first-field time on all 8 events (standard-layout), range-checked native i64/f64 inputs.' },
         { id: 'symusic-track', label: 'track.h', path: 'include/symusic/track.h', badge: '0.7', tone: 'green', summary: 'Public single-parameter using Track<T = Tick> over ValueStorage, derived CC64 pedals(), strict Command-Query Separation (CQS).' },
         { id: 'symusic-score', label: 'score.h', path: 'include/symusic/score.h', badge: '0.7', tone: 'green', summary: 'Public single-parameter class Score<T = Tick>, read-only tpq(), from_midi/read_midi/to_midi/write_midi, clip/adjust_time/to/resample/pianoroll.' },
         { id: 'symusic-ops',   label: 'ops.h · conversion.h', path: 'include/symusic/ops.h & conversion.h', badge: '0.7', tone: 'green', summary: 'Free ValueStorage helpers: sort_tracks, sort_events, is_sorted, convert_time, and batch convert_times.' },
         { id: 'symusic-soa',   label: 'soa.h · pianoroll.h', path: 'include/symusic/soa.h & pianoroll.h', badge: '0.7', tone: 'green', summary: 'Pure header-only EventColumns<E> + events_from_columns (replacing 8 *Arr structs), and copyable vec<u8>-backed TrackPianoroll / ScorePianoroll with O(1) take().' },
         { id: 'symusic-audio', label: 'audio.h', path: 'include/symusic/audio.h', badge: '0.7 MIT', tone: 'green', summary: 'Zero-dependency pure-MIT AudioBuffer, RenderOptions, and to_wav()/write_wav() shared across companion synth packages (FluidSynth lives in packages/symusic-fluidsynth/).' },
-        { id: 'symusic-c-abi', label: 'c_score_abi.h · c_score.h', path: 'include/symusic/c_score_abi.h (0.x C99 ABI) & c_score.h (C++20 RAII)', badge: '0.7 ABI', tone: 'blue', summary: 'Experimental 0.x pure-C99 copying AoS snapshot with real typed pointers + stateless inline helpers in c_score_abi.h, paired with minimal C++20 RAII OwnedCScore / to_c_score in c_score.h and Python Score.from_c_score.' }
+        { id: 'symusic-c-abi', label: 'c_score_abi.h · c_score.h', path: 'include/symusic/c_score_abi.h (Frozen v1 C99 ABI) & c_score.h (C++20 RAII)', badge: 'v1 ABI', tone: 'blue', summary: 'Frozen v1 pure-C99 copying AoS snapshot with real typed pointers, borrowed/owned states, and stateless inline helpers in c_score_abi.h, paired with minimal C++20 RAII OwnedCScore / to_c_score in c_score.h and Python Score.from_c_score.' }
       ]
     },
     {
@@ -71,7 +71,7 @@ title: Headers & Spec
 
 ### 2. Architecture, Comments & Documentation Meta-Rules
 
-- **Architecture**: Unidirectional dependency Directed Acyclic Graph (DAG) (`bindings/*` → pure-MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`; companion `packages/*` over `c_score_abi.h` / MIDI); single authority per rule; boundary validation; strict CQS + strong exception guarantee; values own / views borrow (`span`/`string_view` never stored); fixed 8-class error taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `CancelledError`, `runtime_error`, implicit `bad_alloc`; ban `range_error`, `length_error`, `ios_base::failure`); zero mutable globals, zero RTTI/`dynamic_cast`, zero `<iostream>` in core headers.
+- **Architecture**: Unidirectional dependency Directed Acyclic Graph (DAG) (`bindings/*` → pure-MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`; companion `packages/*` over frozen `v1` `c_score_abi.h` / MIDI); single authority per rule; boundary validation; strict CQS + strong exception guarantee; values own / views borrow (`span`/`string_view` never stored); fixed 7-class error taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `runtime_error`, implicit `bad_alloc`; ban `range_error`, `length_error`, `ios_base::failure`); zero mutable globals, zero RTTI/`dynamic_cast`, zero `<iostream>` in core headers.
 - **Comments**: English-only; write interface comment first (what it hides, contract, units, errors); inline comments explain invariants, units, ownership, and alignment/aliasing—never restate signatures, narrate edit history, or keep commented-out code; every `TODO` cites `ROADMAP.md`. Python docstrings live at the binding site (`kNameDoc`) and generate `_core.pyi`.
 - **Docs (`tessera-order` single-owner rule)**: Each fact lives in one owning doc (`conformance/semantics.md`, `docs/design/architecture.md`, `docs/design/evidence.md`, `docs/development/conventions.md`, `docs/development/ci.md`, `ROADMAP.md`, `AGENTS.md`). `skills/symusic/` uses plain CommonMark + GitHub tables only (zero Sphinx/MyST directives) and runs every example in CI.
 
@@ -90,7 +90,7 @@ Use standard existing tooling (`clice`, `ruff`, `mypy`, `pyright`, Catch2, CMake
 |---|---|---|
 | **Formatting & C++20 lint** | `prek run` (`clice format`, `ruff format --check`) + `clice lint` (`.clang-tidy` w/ `readability-identifier-naming`, `modernize-use-nodiscard`, `bugprone-exception-escape`) | Required on all 3 repos |
 | **Stdlib-only headers** | Dedicated CMake compile-test target including every `include/symusic/*.h` **without** linking `fmt`/`minimidi`/`pyvec`/`zpp_bits` under `-std=c++20 -pedantic-errors -Wall -Wextra -Werror` | Required `header-audit` job (Linux/macOS/Windows) |
-| **C99 ABI (`0.x` experimental)** | CMake compile & runtime test compiling `c_score_abi.h` (no `-lm`) with `gcc -std=c99 -pedantic-errors -Wall -Wextra -Werror` + `symusic_c_score_move` & `release()` round-trip assertions | Required `c-abi` job |
+| **C99 ABI (frozen `v1`)** | CMake compile & runtime test compiling `c_score_abi.h` (no `-lm`) with `gcc -std=c99 -pedantic-errors -Wall -Wextra -Werror` + alignment, UTF-8, `symusic_c_score_move` & `release()` round-trip assertions | Required `c-abi` job |
 | **CMake consumers (static)** | `cmake --preset dev && ctest --preset dev` | GCC/Clang/MSVC static `consumer_submodule`, `consumer_fetchcontent`, clean `consumer_find_package`, `consumer_host_fmt`, WASM, CMake `3.21` floor |
 | **Sanitizers** | `cmake --preset asan-ubsan && ctest --preset asan-ubsan` | Required AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) on all 3 repos |
 | **Python typing & docs** | `ruff check`, `pytest tests/typecheck` (`mypy` & `pyright`; `ty` advisory) + `pytest tests/test_docs_examples.py` + `sphinx -W` | Required `python-typing` & `docs` jobs (`sphinx -W` + `linkcheck`) |
@@ -146,9 +146,9 @@ symusic = "symusic._cli:main"  # 0.7 AI-Native skill CLI (`symusic skill ...`, `
 
 [project.optional-dependencies]
 fluidsynth = ["symusic-fluidsynth>=0.7,<0.8"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-abc        = ["symusic-abc>=0.7"]              # GPL-2.0-or-later  (packages/symusic-abc/, zero-/tmp pipe subprocess)
+abc        = ["symusic-abc>=0.7,<0.8"]         # GPL-2.0-or-later  (packages/symusic-abc/, zero-/tmp memfs subprocess)
 # Explicit opt-in mixed-license convenience bundle (MIT core + LGPL FluidSynth + GPL ABC)
-all        = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7"]
+all        = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7,<0.8"]
 
 [tool.scikit-build.sdist]
 exclude = ["packages/**", "3rdparty/abcmidi/**"]
@@ -177,7 +177,7 @@ symusic/                              # 100% pure-MIT static core (root LICENSE 
       soa.h                           # Pure header-only ColumnEvent + EventColumns<E> + events_from_columns
       pianoroll.h                     # Copyable TrackPianoroll / ScorePianoroll (vec<u8>, O(1) take())
       audio.h                         # [NEW] Pure-MIT AudioBuffer, RenderOptions, to_wav/write_wav
-      c_score_abi.h                   # [NEW] Experimental 0.x pure-C99 copying AoS snapshot ABI
+      c_score_abi.h                   # [NEW] Frozen v1 pure-C99 copying AoS snapshot ABI
       c_score.h                       # [NEW] Minimal C++20 RAII bridge (OwnedCScore / to_c_score) over c_score_abi.h
       detail/                         # Internal stdlib-only storage.h helper required by public declarations only
   src/                                # Pure-MIT static C++20 sources + repo-private *_impl.h
@@ -287,10 +287,6 @@ class ParseError : public std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
-class CancelledError : public std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
-
 enum class SortOrder : u8 { Ascending, Descending };
 enum class ByteOverflow : u8 { Raise, Clamp };
 enum class ClipMode : u8 { Keep, Drop, Cut };
@@ -333,7 +329,7 @@ struct PianorollOptions {
 namespace symusic {
 
 // Every numeric event inherits empty TimeStamp<T> and declares `time` as its first member,
-// keeping std::is_standard_layout_v & std::is_trivially_copyable_v true (layout-identical to c_score_abi.h).
+// keeping std::is_standard_layout_v & std::is_trivially_copyable_v true.
 template<TType T = Tick>
 struct Note : TimeStamp<T> {
     typename T::unit time{0};
@@ -812,7 +808,6 @@ public:
 #include <filesystem>
 #include <optional>
 #include <span>
-#include <stop_token>
 
 #include "symusic/mtype.h"
 
@@ -823,7 +818,6 @@ struct RenderOptions {
     AudioChannels              channels      = AudioChannels::Stereo;
     std::optional<std::size_t> sample_frames = {}; // empty => natural length
     f64                        tail_seconds  = 1.0;
-    std::stop_token            stop_token    = {}; // throws CancelledError when requested
 };
 
 struct AudioBuffer {
@@ -859,13 +853,13 @@ void write_wav(
 ```
 
 **Companion Synth Backend (separately packaged under `packages/`, bounded `>=0.7,<0.8`, backend options excluded from core 0.7 stability promise):**
-- `packages/symusic-fluidsynth/` (`LGPL-2.1-or-later`, `pip install "symusic[fluidsynth]"`, `from symusic import FluidSynth`) — consumes `SymusicCScore` copying snapshots via experimental `0.x` `c_score_abi.h`. (Legacy 0.6 `prestosynth` is removed from `symusic` in 0.7.)
+- `packages/symusic-fluidsynth/` (`LGPL-2.1-or-later`, `pip install "symusic[fluidsynth]"`, `from symusic import FluidSynth`) — consumes `SymusicCScore` copying snapshots via frozen `v1` `c_score_abi.h`. (Legacy 0.6 `prestosynth` is removed from `symusic` in 0.7.)
 
 </template>
 
 <template #symusic-c-abi>
 
-### C99 Zero-Dependency Interchange Header (`include/symusic/c_score_abi.h`, Experimental `0.x`)
+### C99 Zero-Dependency Interchange Header (`include/symusic/c_score_abi.h`, Frozen `v1` in 0.7)
 
 ```c
 #ifndef SYMUSIC_C_SCORE_ABI_H
@@ -879,7 +873,8 @@ void write_wav(
 extern "C" {
 #endif
 
-/* Experimental 0.x layout in symusic 0.7; freezes as v1 in 0.8+ once bindings/c/ & Go exercise it. */
+/* Frozen v1 interchange layout in symusic 0.7 (never modified across 0.7.x / 1.x;
+ * future breaking extensions ship as v2 negotiated via max_version). */
 #define SYMUSIC_C_ABI_VERSION 1u
 #define SYMUSIC_TTYPE_TICK 0u
 #define SYMUSIC_TTYPE_QUARTER 1u
@@ -1002,17 +997,23 @@ typedef struct SymusicCScore {
     const SymusicCKeySignature*  key_signatures;
     size_t                       key_signature_count;
     SymusicCTexts                markers;
-    /* Frees private_data only (never free(self)) and sets release = NULL; transfer via symusic_c_score_move */
+    /* Owned snapshot: release != NULL (frees private_data only, never free(self), sets both NULL).
+     * Borrowed synchronous view: release == NULL && private_data == NULL. */
     void (*release)(struct SymusicCScore* self);
     void* private_data;
 } SymusicCScore;
 
 /* Arrow-style ownership transfer: moves *src to *dst (caller ensures *dst holds no unreleased score)
- * and zero-fills *src completely so moved-from structs never retain valid headers or dangling pointers. */
+ * and zero-initializes *src via struct assignment (ISO C99 null-pointer safe, never memset). */
 static inline void symusic_c_score_move(SymusicCScore* dst, SymusicCScore* src) {
     if (dst == src) return;
     *dst = *src;
-    memset(src, 0, sizeof(*src));
+#ifdef __cplusplus
+    SymusicCScore empty{};
+#else
+    SymusicCScore empty = {0};
+#endif
+    *src = empty;
 }
 
 /* Pure C99 stateless domain helpers (zero linking, no <math.h> / -lm required) */
@@ -1041,7 +1042,11 @@ static inline uint8_t symusic_key_tonic(int8_t fifths, uint8_t minor) {
     return (uint8_t)(r < 0 ? r + 12 : r);
 }
 
-static inline double symusic_mspq_to_qpm(int32_t mspq) { return 60000000.0 / (double)mspq; }
+/* Returns 0.0 if mspq <= 0 (symmetric with symusic_qpm_to_mspq returning 0 on invalid qpm). */
+static inline double symusic_mspq_to_qpm(int32_t mspq) {
+    if (mspq <= 0) return 0.0;
+    return 60000000.0 / (double)mspq;
+}
 
 /* Bit-exact round half away from zero; returns 0 if qpm <= 0, NaN/Inf, or out of 1..INT32_MAX */
 static inline int32_t symusic_qpm_to_mspq(double qpm) {
@@ -1130,10 +1135,9 @@ extern "C" {
 #define SYMUSIC_OVERFLOW 3
 #define SYMUSIC_OUT_OF_RANGE 4
 #define SYMUSIC_IO_ERROR 5
-#define SYMUSIC_CANCELLED 6
-#define SYMUSIC_RUNTIME_ERROR 7
-#define SYMUSIC_BAD_ALLOC 8
-#define SYMUSIC_UNKNOWN_ERROR 9
+#define SYMUSIC_RUNTIME_ERROR 6
+#define SYMUSIC_BAD_ALLOC 7
+#define SYMUSIC_UNKNOWN_ERROR 8
 
 #define SYMUSIC_BYTE_OVERFLOW_RAISE 0u
 #define SYMUSIC_BYTE_OVERFLOW_CLAMP 1u
@@ -1413,7 +1417,7 @@ struct PitchBend {
     std::uint8_t msb = 64; // center = 0 (8192 -> lsb=0, msb=64)
 
     [[nodiscard]] std::int16_t     value() const noexcept;
-    [[nodiscard]] static PitchBend from_value(std::int16_t value);
+    [[nodiscard]] static PitchBend from_value(std::int32_t value); // wide checked encode (-8192..8191)
     bool                           operator==(const PitchBend&) const = default;
 };
 
@@ -1474,7 +1478,7 @@ public:
     // Streams Events in file order; stops early if fn returns false.
     // Returns eot_delta on End-of-Track, or std::nullopt on early stop / missing EOT.
     template<typename Fn>
-        requires(std::invocable<Fn&, const Event&>)
+        requires(std::predicate<Fn&, const Event&>)
     [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 
@@ -1498,25 +1502,26 @@ public:
     MidiTrackWriter(const MidiTrackWriter&)            = delete;
     MidiTrackWriter& operator=(const MidiTrackWriter&) = delete;
 
-    void write(std::uint32_t delta, ChannelMessage msg);
-    void write(std::uint32_t delta, Meta msg);
-    void write(std::uint32_t delta, SysEx msg);
-    void write(std::uint32_t delta, const EventBody& body);
-    void write_tempo(std::uint32_t delta, std::uint32_t mspq);
-    void write_time_signature(std::uint32_t delta, const TimeSignatureData& ts);
-    void write_key_signature(std::uint32_t delta, const KeySignatureData& ks);
-    void write_text(std::uint32_t delta, MetaType type, std::string_view text);
+    void write(std::uint64_t delta, ChannelMessage msg);
+    void write(std::uint64_t delta, Meta msg);
+    void write(std::uint64_t delta, SysEx msg);
+    void write(std::uint64_t delta, const EventBody& body);
+    void write_tempo(std::uint64_t delta, std::uint32_t mspq);
+    void write_time_signature(std::uint64_t delta, const TimeSignatureData& ts);
+    void write_key_signature(std::uint64_t delta, const KeySignatureData& ks);
+    void write_text(std::uint64_t delta, MetaType type, std::string_view text);
 };
 
 class MidiFileWriter {
 public:
-    MidiFileWriter(std::uint16_t format, Division division);
-    MidiFileWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
+    MidiFileWriter(std::uint32_t format, Division division);
+    MidiFileWriter(std::uint32_t format, std::uint32_t ticks_per_quarter);
 
     template<typename Fn>
         requires(std::invocable<Fn&, MidiTrackWriter&>)
-    void write_track(Fn&& fn, std::uint32_t eot_delta = 0);
+    void write_track(Fn&& fn, std::uint64_t eot_delta = 0);
 
+    // Finalizes and consumes writer (subsequent write_track / finish / write_file throw std::logic_error)
     [[nodiscard]] std::vector<std::uint8_t> finish();
     void                                    write_file(const std::filesystem::path& path);
 };
@@ -1551,13 +1556,13 @@ public:
     void push(std::uint64_t tick, ChannelMessage msg);
     void push(std::uint64_t tick, Meta msg);
     void push(std::uint64_t tick, SysEx msg);
-    void push(const Event& ev);
+    void push(const Event& ev); // Self-alias safe: stages Meta/SysEx spans from bytes_ before realloc
     void push_tempo(std::uint64_t tick, std::uint32_t mspq);
     void push_time_signature(std::uint64_t tick, const TimeSignatureData& ts);
     void push_key_signature(std::uint64_t tick, const KeySignatureData& ks);
     void push_text(std::uint64_t tick, MetaType type, std::string_view text);
 
-    void replace(std::size_t i, const Event& ev);
+    void replace(std::size_t i, const Event& ev); // Self-alias safe
     void erase(std::size_t i);
     void sort(); // Stable sort on 24 B POD records by tick
     void clear() noexcept;
@@ -1594,11 +1599,11 @@ struct MidiFile {
 
     void sort();
 
-    // Checked SMF writer (enforces all wire limits; computes O(1) deltas from tick)
+    // Checked SMF writer (enforces wire limits; rejects unsorted ticks before unsigned subtraction)
     [[nodiscard]] std::vector<std::uint8_t> to_bytes() const;
     void                                    write_file(const std::filesystem::path& path) const;
 
-    // Separate raw payload replay (preserves exact ticks, order, raw payloads incl. >127 bytes, EOT delta;
+    // Separate raw payload replay (rejects unsorted ticks; preserves exact ticks, order, raw payloads incl. >127 bytes, EOT delta;
     // status bytes may be re-encoded deterministically rather than preserving original running status)
     [[nodiscard]] std::vector<std::uint8_t> to_bytes_raw() const;
     void                                    write_file_raw(const std::filesystem::path& path) const;

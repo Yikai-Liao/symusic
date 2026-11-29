@@ -26,14 +26,14 @@ title: 头文件与规范
     {
       title: 'symusic (include/symusic/)',
       items: [
-        { id: 'symusic-mtype', label: 'mtype.h · time_unit.h', path: 'include/symusic/mtype.h 与 time_unit.h', badge: '0.7', tone: 'green', summary: '别名（u8..f64、vec）、Tick/Quarter/Second 单位、封闭 C++20 概念、ParseError/CancelledError、ByteOverflow/枚举与选项结构体。' },
+        { id: 'symusic-mtype', label: 'mtype.h · time_unit.h', path: 'include/symusic/mtype.h 与 time_unit.h', badge: '0.7', tone: 'green', summary: '别名（u8..f64、vec）、Tick/Quarter/Second 单位、封闭 C++20 概念、ParseError、ByteOverflow/枚举与选项结构体。' },
         { id: 'symusic-event', label: 'event.h', path: 'include/symusic/event.h', badge: '0.7', tone: 'green', summary: '空标签基类 TimeStamp<T> + 全 8 个事件显式首字段 time（标准布局）、原生宽 i64/f64 范围校验入参。' },
         { id: 'symusic-track', label: 'track.h', path: 'include/symusic/track.h', badge: '0.7', tone: 'green', summary: '公开单参数 using Track<T = Tick>（ValueStorage）、按需派生 CC64 pedals()、严格命令查询分离（Command-Query Separation, CQS）。' },
         { id: 'symusic-score', label: 'score.h', path: 'include/symusic/score.h', badge: '0.7', tone: 'green', summary: '公开单参数 Score<T = Tick>、只读 tpq()、from_midi/read_midi/to_midi/write_midi 与 clip/adjust_time/to/resample/pianoroll。' },
         { id: 'symusic-ops',   label: 'ops.h · conversion.h', path: 'include/symusic/ops.h 与 conversion.h', badge: '0.7', tone: 'green', summary: '面向 ValueStorage 的自由辅助函数：sort_tracks、sort_events、is_sorted、convert_time 与批量 convert_times。' },
         { id: 'symusic-soa',   label: 'soa.h · pianoroll.h', path: 'include/symusic/soa.h 与 pianoroll.h', badge: '0.7', tone: 'green', summary: '纯头文件内联 EventColumns<E> + events_from_columns（取代 8 个 *Arr 结构体），以及可拷贝 vec<u8> 支撑的 TrackPianoroll / ScorePianoroll（O(1) take()）。' },
         { id: 'symusic-audio', label: 'audio.h', path: 'include/symusic/audio.h', badge: '0.7 MIT', tone: 'green', summary: '零依赖纯 MIT 的 AudioBuffer、RenderOptions 与 to_wav()/write_wav()，供配套合成包共享（FluidSynth 位于 packages/symusic-fluidsynth/）。' },
-        { id: 'symusic-c-abi', label: 'c_score_abi.h · c_score.h', path: 'include/symusic/c_score_abi.h（0.x 纯 C99 ABI）与 c_score.h（C++20 RAII）', badge: '0.7 ABI', tone: 'blue', summary: '实验性 0.x 纯 C99 拷贝型结构体数组（AoS）快照（真实类型指针）+ 无状态内联函数（c_score_abi.h），配极简 C++20 RAII 桥接（OwnedCScore / to_c_score）与 Python Score.from_c_score。' }
+        { id: 'symusic-c-abi', label: 'c_score_abi.h · c_score.h', path: 'include/symusic/c_score_abi.h（永久冻结 v1 纯 C99 ABI）与 c_score.h（C++20 RAII）', badge: 'v1 ABI', tone: 'blue', summary: '永久冻结 v1 纯 C99 拷贝型结构体数组（AoS）快照（真实类型指针、借用/拥有状态）+ 无状态内联函数（c_score_abi.h），配极简 C++20 RAII 桥接（OwnedCScore / to_c_score）与 Python Score.from_c_score。' }
       ]
     },
     {
@@ -71,7 +71,7 @@ title: 头文件与规范
 
 ### 2. 架构、注释与文档元规范
 
-- **架构铁律**：单向依赖有向无环图（Directed Acyclic Graph, DAG：`bindings/*` → 纯 MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`；配套 `packages/*` 仅走 `c_score_abi.h` / MIDI）；每条规则单一权威实现；边界校验；严格命令查询分离（Command-Query Separation, CQS）+ 强异常安全；值类型拥有、视图类型借用（绝不持久存储 `span`/`string_view`）；固定 8 类错误体系（`invalid_argument`、`ParseError`、`overflow_error`、`out_of_range`、`filesystem_error`、`CancelledError`、`runtime_error` 及隐式 `bad_alloc`；禁用 `range_error`、`length_error`、`ios_base::failure`）；零可变全局状态、零 RTTI/`dynamic_cast`、核心头文件禁 `<iostream>`。
+- **架构铁律**：单向依赖有向无环图（Directed Acyclic Graph, DAG：`bindings/*` → 纯 MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`；配套 `packages/*` 仅走冻结 `v1` `c_score_abi.h` / MIDI）；每条规则单一权威实现；边界校验；严格命令查询分离（Command-Query Separation, CQS）+ 强异常安全；值类型拥有、视图类型借用（绝不持久存储 `span`/`string_view`）；固定 7 类错误体系（`invalid_argument`、`ParseError`、`overflow_error`、`out_of_range`、`filesystem_error`、`runtime_error` 及隐式 `bad_alloc`；禁用 `range_error`、`length_error`、`ios_base::failure`）；零可变全局状态、零 RTTI/`dynamic_cast`、核心头文件禁 `<iostream>`。
 - **注释规范**：全英文；先写接口注释（隐藏了什么、契约、单位、异常）；行内注释只解释不变量、单位、所有权与对齐/别名假设，绝不复述签名、记录编辑历史或保留注释掉的死代码；每条 `TODO` 必须引用 `ROADMAP.md`。Python 文档字符串全部留在绑定处（`kNameDoc`）并生成 `_core.pyi`。
 - **文档规范（`tessera-order` 单一归属原则）**：每条事实只在一份权威文档定义（`conformance/semantics.md`、`docs/design/architecture.md`、`docs/design/evidence.md`、`docs/development/conventions.md`、`docs/development/ci.md`、`ROADMAP.md`、`AGENTS.md`）。`skills/symusic/` 只用纯 CommonMark 与 GitHub 表格（禁止 Sphinx/MyST 指令），且所有示例在 CI 中实际执行。
 
@@ -90,7 +90,7 @@ title: 头文件与规范
 |---|---|---|
 | **代码格式与 C++20 静态检查** | `prek run`（`clice format`、`ruff format --check`）+ `clice lint`（`.clang-tidy` 含 `readability-identifier-naming`、`modernize-use-nodiscard`、`bugprone-exception-escape`） | 三仓全量必过 |
 | **头文件纯标准库审计** | 独立 CMake 编译测试目标（**不链接** `fmt`/`minimidi`/`pyvec`/`zpp_bits`，以 `-std=c++20 -pedantic-errors -Wall -Wextra -Werror` 包含全部 `include/symusic/*.h`） | `header-audit`（Linux / macOS / Windows） |
-| **C99 ABI（`0.x` 实验性）** | CMake 编译与运行测试：`gcc -std=c99 -pedantic-errors -Wall -Wextra -Werror`（不链 `-lm`）验证 `c_score_abi.h`、`symusic_c_score_move` 与 `release()` 往返 | `c-abi` 必过 |
+| **C99 ABI（永久冻结 `v1`）** | CMake 编译与运行测试：`gcc -std=c99 -pedantic-errors -Wall -Wextra -Werror`（不链 `-lm`）验证 `c_score_abi.h`、对齐、UTF-8、`symusic_c_score_move` 与 `release()` 往返 | `c-abi` 必过 |
 | **CMake 静态消费端矩阵** | `cmake --preset dev && ctest --preset dev` | GCC/Clang/MSVC 静态 `consumer_submodule`、`consumer_fetchcontent`、干净 `consumer_find_package`、`consumer_host_fmt`、WASM、CMake `3.21` 下限 |
 | **Sanitizer** | `cmake --preset asan-ubsan && ctest --preset asan-ubsan` | 三仓必跑 AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) |
 | **Python 类型检查与文档门禁** | `ruff check`、`pytest tests/typecheck`（`mypy` 与 `pyright`；`ty` 观察运行）+ `pytest tests/test_docs_examples.py` + `sphinx -W` | `python-typing` 与 `docs`（`sphinx -W` + `linkcheck`） |
@@ -146,9 +146,9 @@ symusic = "symusic._cli:main"  # 0.7 AI-Native Skill CLI（symusic skill ...、v
 
 [project.optional-dependencies]
 fluidsynth = ["symusic-fluidsynth>=0.7,<0.8"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-abc        = ["symusic-abc>=0.7"]              # GPL-2.0-or-later  (packages/symusic-abc/，零 /tmp 管道子进程交换 MIDI 字节)
+abc        = ["symusic-abc>=0.7,<0.8"]         # GPL-2.0-or-later  (packages/symusic-abc/，零 /tmp memfs 管道子进程)
 # 显式按需安装的混合许可便捷包（MIT 核心 + LGPL FluidSynth + GPL ABC）
-all        = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7"]
+all        = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7,<0.8"]
 
 [tool.scikit-build.sdist]
 exclude = ["packages/**", "3rdparty/abcmidi/**"]
@@ -177,7 +177,7 @@ symusic/                              # 100% 纯 MIT 静态核心（根 LICENSE 
       soa.h                           # 纯头文件内联 ColumnEvent + EventColumns<E> + events_from_columns
       pianoroll.h                     # 可拷贝 TrackPianoroll / ScorePianoroll（vec<u8>，O(1) take()）
       audio.h                         # [新增] 纯 MIT AudioBuffer、RenderOptions、to_wav/write_wav
-      c_score_abi.h                   # [新增] 实验性 0.x 纯 C99 拷贝型 AoS 快照 ABI
+      c_score_abi.h                   # [新增] 永久冻结 v1 纯 C99 拷贝型 AoS 快照 ABI
       c_score.h                       # [新增] 极简 C++20 RAII 桥接（OwnedCScore / to_c_score）
       detail/                         # 仅供公开声明所需的纯标准库 storage.h 内部辅助
   src/                                # 纯 MIT 静态 C++20 源码 + 仓内私有 *_impl.h
@@ -287,10 +287,6 @@ class ParseError : public std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
-class CancelledError : public std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
-
 enum class SortOrder : u8 { Ascending, Descending };
 enum class ByteOverflow : u8 { Raise, Clamp };
 enum class ClipMode : u8 { Keep, Drop, Cut };
@@ -333,7 +329,7 @@ struct PianorollOptions {
 namespace symusic {
 
 // 所有数值事件继承空标签 TimeStamp<T> 并以 `time` 为首字段，
-// 保持 std::is_standard_layout_v 与 std::is_trivially_copyable_v 为真（与 c_score_abi.h 布局一致）。
+// 保持 std::is_standard_layout_v 与 std::is_trivially_copyable_v 为真。
 template<TType T = Tick>
 struct Note : TimeStamp<T> {
     typename T::unit time{0};
@@ -810,7 +806,6 @@ public:
 #include <filesystem>
 #include <optional>
 #include <span>
-#include <stop_token>
 
 #include "symusic/mtype.h"
 
@@ -821,7 +816,6 @@ struct RenderOptions {
     AudioChannels              channels      = AudioChannels::Stereo;
     std::optional<std::size_t> sample_frames = {}; // 空 => 渲染至自然长度
     f64                        tail_seconds  = 1.0;
-    std::stop_token            stop_token    = {}; // 请求取消时抛 CancelledError
 };
 
 struct AudioBuffer {
@@ -857,13 +851,13 @@ void write_wav(
 ```
 
 **配套合成后端**（独立打包在 `packages/` 下，双向锁 `>=0.7,<0.8`，后端选项排除在核心 0.7 稳定承诺之外）：
-- `packages/symusic-fluidsynth/`（`LGPL-2.1-or-later`，`pip install "symusic[fluidsynth]"`，`from symusic import FluidSynth`）— 通过实验性 `0.x` `c_score_abi.h` 消费 `SymusicCScore` 拷贝快照。（0.6 `prestosynth` 在 0.7 中从 `symusic` 移除。）
+- `packages/symusic-fluidsynth/`（`LGPL-2.1-or-later`，`pip install "symusic[fluidsynth]"`，`from symusic import FluidSynth`）— 通过冻结 `v1` `c_score_abi.h` 消费 `SymusicCScore` 拷贝快照。（0.6 `prestosynth` 在 0.7 中从 `symusic` 移除。）
 
 </template>
 
 <template #symusic-c-abi>
 
-### C99 零依赖跨语言互通单头（`include/symusic/c_score_abi.h`，实验性 `0.x`）
+### C99 零依赖跨语言互通单头（`include/symusic/c_score_abi.h`，0.7 永久冻结 `v1`）
 
 ```c
 #ifndef SYMUSIC_C_SCORE_ABI_H
@@ -877,7 +871,8 @@ void write_wav(
 extern "C" {
 #endif
 
-/* symusic 0.7 中标记为实验性 0.x 布局；0.8+ 经 bindings/c/ 与 Go 实战后冻结为 v1。 */
+/* 在 symusic 0.7 永久冻结为 ABI v1（0.7.x / 1.x 绝不修改布局；
+ * 未来若需不兼容扩展则发 v2 并经 max_version 协商）。 */
 #define SYMUSIC_C_ABI_VERSION 1u
 #define SYMUSIC_TTYPE_TICK 0u
 #define SYMUSIC_TTYPE_QUARTER 1u
@@ -1000,17 +995,23 @@ typedef struct SymusicCScore {
     const SymusicCKeySignature*  key_signatures;
     size_t                       key_signature_count;
     SymusicCTexts                markers;
-    /* 只释放 private_data（绝不 free(self)）并置 release = NULL；经 symusic_c_score_move 转移 */
+    /* 拥有型快照：release != NULL（只释放 private_data，绝不 free(self)，两者置 NULL）。
+     * 同步借用视图：release == NULL && private_data == NULL。 */
     void (*release)(struct SymusicCScore* self);
     void* private_data;
 } SymusicCScore;
 
 /* Arrow 风格所有权转移：移动 *src 到 *dst（调用方确保 *dst 不持有未释放乐谱），
- * 并整块清零 *src，避免已移出结构体保留合法头或悬垂指针。 */
+ * 并用零初始化结构体赋值清零 *src（严格符合 ISO C99 空函数指针语义，禁用 memset）。 */
 static inline void symusic_c_score_move(SymusicCScore* dst, SymusicCScore* src) {
     if (dst == src) return;
     *dst = *src;
-    memset(src, 0, sizeof(*src));
+#ifdef __cplusplus
+    SymusicCScore empty{};
+#else
+    SymusicCScore empty = {0};
+#endif
+    *src = empty;
 }
 
 /* 纯 C99 无状态领域小函数（零链接，不依赖 <math.h> / -lm） */
@@ -1039,7 +1040,11 @@ static inline uint8_t symusic_key_tonic(int8_t fifths, uint8_t minor) {
     return (uint8_t)(r < 0 ? r + 12 : r);
 }
 
-static inline double symusic_mspq_to_qpm(int32_t mspq) { return 60000000.0 / (double)mspq; }
+/* mspq <= 0 时返回 0.0（与 symusic_qpm_to_mspq 非法返回 0 对称，杜绝除零）。 */
+static inline double symusic_mspq_to_qpm(int32_t mspq) {
+    if (mspq <= 0) return 0.0;
+    return 60000000.0 / (double)mspq;
+}
 
 /* 严格按远离零半舍五入（位级等价 std::round）；非法或越出 1..INT32_MAX 返回 0 */
 static inline int32_t symusic_qpm_to_mspq(double qpm) {
@@ -1127,10 +1132,9 @@ extern "C" {
 #define SYMUSIC_OVERFLOW 3
 #define SYMUSIC_OUT_OF_RANGE 4
 #define SYMUSIC_IO_ERROR 5
-#define SYMUSIC_CANCELLED 6
-#define SYMUSIC_RUNTIME_ERROR 7
-#define SYMUSIC_BAD_ALLOC 8
-#define SYMUSIC_UNKNOWN_ERROR 9
+#define SYMUSIC_RUNTIME_ERROR 6
+#define SYMUSIC_BAD_ALLOC 7
+#define SYMUSIC_UNKNOWN_ERROR 8
 
 #define SYMUSIC_BYTE_OVERFLOW_RAISE 0u
 #define SYMUSIC_BYTE_OVERFLOW_CLAMP 1u
@@ -1409,7 +1413,7 @@ struct PitchBend {
     std::uint8_t msb = 64; // 中位 = 0（8192 -> lsb=0, msb=64）
 
     [[nodiscard]] std::int16_t     value() const noexcept;
-    [[nodiscard]] static PitchBend from_value(std::int16_t value);
+    [[nodiscard]] static PitchBend from_value(std::int32_t value); // 宽入参强校验（-8192..8191）
     bool                           operator==(const PitchBend&) const = default;
 };
 
@@ -1470,7 +1474,7 @@ public:
     // 按文件顺序流式回调 Event；fn 返回 false 立即早停。
     // 读到 End-of-Track 时返回 eot_delta，提前停止或缺少 EOT 时返回 std::nullopt。
     template<typename Fn>
-        requires(std::invocable<Fn&, const Event&>)
+        requires(std::predicate<Fn&, const Event&>)
     [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 
@@ -1494,25 +1498,26 @@ public:
     MidiTrackWriter(const MidiTrackWriter&)            = delete;
     MidiTrackWriter& operator=(const MidiTrackWriter&) = delete;
 
-    void write(std::uint32_t delta, ChannelMessage msg);
-    void write(std::uint32_t delta, Meta msg);
-    void write(std::uint32_t delta, SysEx msg);
-    void write(std::uint32_t delta, const EventBody& body);
-    void write_tempo(std::uint32_t delta, std::uint32_t mspq);
-    void write_time_signature(std::uint32_t delta, const TimeSignatureData& ts);
-    void write_key_signature(std::uint32_t delta, const KeySignatureData& ks);
-    void write_text(std::uint32_t delta, MetaType type, std::string_view text);
+    void write(std::uint64_t delta, ChannelMessage msg);
+    void write(std::uint64_t delta, Meta msg);
+    void write(std::uint64_t delta, SysEx msg);
+    void write(std::uint64_t delta, const EventBody& body);
+    void write_tempo(std::uint64_t delta, std::uint32_t mspq);
+    void write_time_signature(std::uint64_t delta, const TimeSignatureData& ts);
+    void write_key_signature(std::uint64_t delta, const KeySignatureData& ks);
+    void write_text(std::uint64_t delta, MetaType type, std::string_view text);
 };
 
 class MidiFileWriter {
 public:
-    MidiFileWriter(std::uint16_t format, Division division);
-    MidiFileWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
+    MidiFileWriter(std::uint32_t format, Division division);
+    MidiFileWriter(std::uint32_t format, std::uint32_t ticks_per_quarter);
 
     template<typename Fn>
         requires(std::invocable<Fn&, MidiTrackWriter&>)
-    void write_track(Fn&& fn, std::uint32_t eot_delta = 0);
+    void write_track(Fn&& fn, std::uint64_t eot_delta = 0);
 
+    // 终结并消费 writer（之后再次调用 write_track / finish / write_file 抛 std::logic_error）
     [[nodiscard]] std::vector<std::uint8_t> finish();
     void                                    write_file(const std::filesystem::path& path);
 };
@@ -1547,13 +1552,13 @@ public:
     void push(std::uint64_t tick, ChannelMessage msg);
     void push(std::uint64_t tick, Meta msg);
     void push(std::uint64_t tick, SysEx msg);
-    void push(const Event& ev);
+    void push(const Event& ev); // 自引用安全：若 Meta/SysEx 指向自身 bytes_ 则先暂存再扩容
     void push_tempo(std::uint64_t tick, std::uint32_t mspq);
     void push_time_signature(std::uint64_t tick, const TimeSignatureData& ts);
     void push_key_signature(std::uint64_t tick, const KeySignatureData& ks);
     void push_text(std::uint64_t tick, MetaType type, std::string_view text);
 
-    void replace(std::size_t i, const Event& ev);
+    void replace(std::size_t i, const Event& ev); // 自引用安全
     void erase(std::size_t i);
     void sort(); // 仅对 24 B POD 记录按 tick 稳定排序
     void clear() noexcept;
@@ -1590,11 +1595,11 @@ struct MidiFile {
 
     void sort();
 
-    // 强校验 SMF 写出（严格检查字节流上限，按 tick O(1) 现算 delta）
+    // 强校验 SMF 写出（校验所有线格式上限；无符号减法前先检验 tick 非递减，未排序抛 std::invalid_argument）
     [[nodiscard]] std::vector<std::uint8_t> to_bytes() const;
     void                                    write_file(const std::filesystem::path& path) const;
 
-    // 独立原始负载回放（保留精确 tick、顺序、含 >127 字节在内的原始负载与 EOT delta；
+    // 独立原始负载回放（同样拒绝未排序 tick；保留精确 tick、顺序、含 >127 字节在内的原始负载与 EOT delta；
     // 状态字节允许确定性重编码，不承诺对 running status 原样逐字节一致）
     [[nodiscard]] std::vector<std::uint8_t> to_bytes_raw() const;
     void                                    write_file_raw(const std::filesystem::path& path) const;

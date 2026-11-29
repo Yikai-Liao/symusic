@@ -11,7 +11,7 @@ bindings/js (TS model + Wasm MIDI I/O on all JS hosts)   bindings/c & bindings/g
         └─────────────────────────────┬─────────────────────────────┴─────────────────────────┘
                                       ▼
        symusic::symusic  (100% Pure MIT Static C++20 Core · ValueStorage · Stdlib-Only Headers · 0 GPL/LGPL)
-             Score<T> · Track · Event · EventColumns<E> · Pianoroll · AudioBuffer/WAV · c_score_abi.h (0.x)
+             Score<T> · Track · Event · EventColumns<E> · Pianoroll · AudioBuffer/WAV · c_score_abi.h (v1)
         ┌─────────────────────────────┴─────────────────────────────┐
         ▼                                                           ▼
   minimidi + fmt                                       packages/* (c_score_abi.h snapshot / MIDI)
@@ -29,7 +29,7 @@ Reconciling `origin/07/pr6-api` headers with the proposed Python 0.7 surface ([R
 | `Tempo` construction | `Tempo::from_qpm(t, 120.0)` exists, but brace initialization `Tempo<Tick>{0, 120}` silently means `120 µs/quarter` (500,000 QPM) | `Tempo` has no two-number constructor, so `Tempo<Tick>{0, 120}` no longer compiles. Every construction names its unit: `Tempo::from_qpm(t, 120.0)` or `Tempo::from_mspq(t, 500000)` (`mspq` = microseconds per quarter); static converters `qpm_to_mspq` / `mspq_to_qpm` |
 | `clip`/`trim` & `adjust_time` | `clip(start, end, bool clip_end)`; `trim(start, end, min_overlap, start_mode, end_mode)` with string modes; mutating free `void ops::adjust_time` | `clip(start, end, const ClipOptions& = {})`; `ClipOptions` holds `head` (default `ClipMode::Drop`) and `tail` (default `ClipMode::Keep`) of `enum class ClipMode { Keep, Drop, Cut }`; `trim`, `min_overlap` and mutating `ops::*` helpers go; returning `score.adjust_time(orig, target)` taking `span`. Both follow [clip](./semantics.md#clip) and [adjust_time](./semantics.md#warping-time) |
 | File I/O, free helpers & members | Free `read_file`/`write_file`, `read_score(path, format, decode_abc)` and `read_score_file(path)` returning bytes; free `convert` / `resample` / `pianoroll`; public `repr.h` pulling `<fmt/...>` | Minimal public header surface splitting pure in-memory codecs (`from_*`/`to_*`) from file I/O (`read_*`/`write_*`), with no generic `from_file`/`to_file` or `DataFormat` enum: core MIDI lives on `Score` as `Score::from_midi(bytes, opts)` / `to_midi()` and `Score::read_midi(path, opts)` / `write_midi(path)` (raw `read_file`/`write_file`, `read_score`, `serialize`/`deserialize`, and `<fmt/...>` leave public headers; GPL ABC leaves `symusic` completely for standalone `symusic-abc`, [boundaries](./cpp-boundaries.md)). Members `to<To>()` (explicitly instantiated for all `3 × 3` unit pairs), single-step `resample()`, `Tick`-only `pianoroll()`; free `sort_tracks`, `sort_events`, `is_sorted`, `convert_time`, `convert_times`, and `events_from_columns` serve `std::vector`/`std::span` |
-| `Pianoroll` & Audio / Synth | `operator()` returns `T*`, non-`const get()`, `release()` hands out a raw `uint8_t*` for `delete[]`; no score-level declaration; `Synthesizer` hard-links `prestosynth` | Backed by `vec<pianoroll_t>`: `operator()` returns `T&` (+ `const`, bounds-checked), `span` view, O(1) `take() &&`, `ScorePianoroll` declared in full, `std::overflow_error` on volume overflow. Core keeps only zero-dep pure-MIT `AudioBuffer`, `RenderOptions` (`channels`, `sample_frames`, `tail_seconds`, `stop_token`), and `to_wav()` / `write_wav()` (`include/symusic/audio.h`), while FluidSynth lives in separately packaged `packages/symusic-fluidsynth/` consuming `SymusicCScore` copying snapshots via experimental `0.x` `c_score_abi.h` (independently versioned, outside core 0.7 stability promise; 0.6 `prestosynth` is removed from `symusic`) |
+| `Pianoroll` & Audio / Synth | `operator()` returns `T*`, non-`const get()`, `release()` hands out a raw `uint8_t*` for `delete[]`; no score-level declaration; `Synthesizer` hard-links `prestosynth` | Backed by `vec<pianoroll_t>`: `operator()` returns `T&` (+ `const`, bounds-checked), `span` view, O(1) `take() &&`, `ScorePianoroll` declared in full, `std::overflow_error` on volume overflow. Core keeps only zero-dep pure-MIT `AudioBuffer`, `RenderOptions` (`channels`, `sample_frames`, `tail_seconds`), and `to_wav()` / `write_wav()` (`include/symusic/audio.h`), while FluidSynth lives in separately packaged `packages/symusic-fluidsynth/` consuming `SymusicCScore` copying snapshots via frozen `v1` `c_score_abi.h` (independently versioned, outside core 0.7 stability promise; 0.6 `prestosynth` is removed from `symusic`) |
 | Emptiness idiom | `Score::empty()`, `Track::empty()`, `Note::empty()` | Uniform `is_*` predicates in C++ and Python: `Score::is_empty()`, `Track::is_empty()`, `Note::is_silent()` ([emptiness](./semantics.md#bounds-and-emptiness); only STL sequence containers like `std::vector` / `pyvec` keep `.empty()`). Later bindings follow their host's predicate spelling |
 | Sorting | `sort(bool reverse = false)` | `sort(SortOrder order = SortOrder::Ascending)`, because a setting is never a `bool` parameter ([conventions](../development/conventions.md#language-rules)); Python keeps `reverse=` as `list.sort` does. Stable, with the keys in [sort keys](./semantics.md#sort-keys) |
 | Copies | A `copy()` member on every event, track and score | No `copy()` member: value types copy with their copy constructor (`auto y = x;`), which with `ValueStorage` shares nothing. Python keeps `copy()` |
@@ -77,8 +77,7 @@ concept TType = std::same_as<T, Tick> || std::same_as<T, Quarter> || std::same_a
 template<TType T>
 using time_input_t = std::conditional_t<std::same_as<T, Tick>, i64, f64>;
 
-class ParseError     : public std::runtime_error { using std::runtime_error::runtime_error; };
-class CancelledError : public std::runtime_error { using std::runtime_error::runtime_error; };
+class ParseError : public std::runtime_error { using std::runtime_error::runtime_error; };
 
 enum class ByteOverflow : u8 { Raise, Clamp }; // 7-bit MIDI channel data byte > 127 handling
 struct MidiReadOptions {
@@ -108,7 +107,6 @@ struct RenderOptions {
     AudioChannels              channels      = AudioChannels::Stereo;
     std::optional<std::size_t> sample_frames = {};  // exact output length; empty => natural length
     f64                        tail_seconds  = 1.0; // >= 0, finite; part of the natural length, ignored with sample_frames
-    std::stop_token            stop_token    = {};  // checked at each render block; throws CancelledError when requested
 };
 
 } // namespace symusic
@@ -116,13 +114,13 @@ struct RenderOptions {
 
 ### Events (`event.h`)
 
-All events inherit the empty tag `TimeStamp<T>` (`using ttype = T; using unit = typename T::unit;`) and declare `typename T::unit time{0};` directly as their first field—keeping every numeric event `std::is_standard_layout` and `std::is_trivially_copyable` (`sizeof` and `offsetof` `static_assert`-verified against `c_score_abi.h` for zero-copy AoS export). Events default to `T = Tick`, and are structs with public fields and checked constructors. Constructors take native wide inputs (`time_input_t<T>` = `i64` for `Tick` or `f64` for `Quarter`/`Second`, and `i64` for musical integers) and range-check before narrowing to storage fields: `Tick` times/durations outside `i32` throw `std::overflow_error`; `Quarter`/`Second` times/durations throw `std::invalid_argument` on NaN/Inf and `std::overflow_error` outside finite `f32`; musical integers outside their musical domain or durations `< 0` throw `std::invalid_argument` (callers wanting warnings on C++ implicit numeric conversions enable `-Wconversion`). Assigning a field directly is unchecked: keeping it valid is the caller's precondition for correct results, never for memory safety, and encoders check every value they write ([conventions](../development/conventions.md#design-rules)). Events compare by value (`operator==`), stream with `operator<<` (`<iosfwd>` in header, no `<fmt/...>` leak), copy by value (no `copy()` member), and drop `serialize()`/`deserialize()`, `operator->`/`operator*`, and redundant `start()`.
+All events inherit the empty tag `TimeStamp<T>` (`using ttype = T; using unit = typename T::unit;`) and declare `typename T::unit time{0};` directly as their first field—keeping every numeric event `std::is_standard_layout` and `std::is_trivially_copyable` for compact storage and fast linear copies into NumPy and copying `SymusicCScore` snapshots (`c_score_abi.h` copies field-by-field with zero-initialized `_pad` bytes and does not rely on zero-copy struct reinterpretation). Events default to `T = Tick`, and are structs with public fields and checked constructors. Constructors take native wide inputs (`time_input_t<T>` = `i64` for `Tick` or `f64` for `Quarter`/`Second`, and `i64` for musical integers) and range-check before narrowing to storage fields: `Tick` times/durations outside `i32` throw `std::overflow_error`; `Quarter`/`Second` times/durations throw `std::invalid_argument` on NaN/Inf and `std::overflow_error` outside finite `f32`; musical integers outside their musical domain or durations `< 0` throw `std::invalid_argument` (callers wanting warnings on C++ implicit numeric conversions enable `-Wconversion`). Assigning a field directly is unchecked: keeping it valid is the caller's precondition for correct results, never for memory safety, and encoders check every value they write ([conventions](../development/conventions.md#design-rules)). Events compare by value (`operator==`), stream with `operator<<` (`<iosfwd>` in header, no `<fmt/...>` leak), copy by value (no `copy()` member), and drop `serialize()`/`deserialize()`, `operator->`/`operator*`, and redundant `start()`.
 
 ```cpp
 namespace symusic {
 
 // Empty tag base (zero data members) so every numeric event stays std::is_standard_layout
-// and byte-identical to SymusicC* in c_score_abi.h.
+// and std::is_trivially_copyable.
 template<TType T>
 struct TimeStamp {
     using ttype = T;
@@ -417,7 +415,7 @@ Because `ValueStorage` uses plain `std::vector`, track-list sorting, event-span 
 
 A pianoroll stores one dense `vec<pianoroll_t>` (`u8`) array in row-major order, so `std::move(roll).take()` moves the vector out in O(1) without copying, and volume overflow throws `std::overflow_error`. Pointers, references and spans from `data()`, `span()` and `operator()` stay valid until the roll is destroyed, moved from or taken; `clear()` zeroes the values and keeps them valid. After move or `take()`, every dimension is `0` and `span()` is empty.
 
-`render()`, `AudioBuffer`, `to_wav()` and `write_wav()` follow [rendering](./semantics.md#rendering) and [audio buffers and WAV](./semantics.md#audio-buffers-and-wav); their `ValueError` is `std::invalid_argument`, `OverflowError` is `std::overflow_error`, cancellation throws `CancelledError`, and file errors are `std::filesystem::filesystem_error`.
+`render()`, `AudioBuffer`, `to_wav()` and `write_wav()` follow [rendering](./semantics.md#rendering) and [audio buffers and WAV](./semantics.md#audio-buffers-and-wav); their `ValueError` is `std::invalid_argument`, `OverflowError` is `std::overflow_error`, and file errors are `std::filesystem::filesystem_error`.
 
 ```cpp
 namespace symusic {
@@ -457,7 +455,7 @@ public:
 template<ColumnEvent E, typename... T>
 [[nodiscard]] vec<E> events_from_columns(std::span<const T>... columns);
 
-// 0.7 experimental (0.x, unfrozen until 0.8+) copying C99 snapshot bridge (include/symusic/c_score.h).
+// Frozen v1 copying C99 snapshot bridge (include/symusic/c_score.h).
 // Keeps c_score_abi.h 100% pure C99; always owns a self-contained copying snapshot (never borrows or dangles).
 class OwnedCScore { // move-only RAII owner; safe across threads and PyCapsule hand-off
 public:
@@ -553,9 +551,9 @@ void write_wav(
 );
 
 // Concrete synth engines live in separately packaged, independently versioned companion packages
-// (not covered by core 0.7 stability promise) and consume SymusicCScore copying snapshots via c_score_abi.h (0.x):
+// (not covered by core 0.7 stability promise) and consume SymusicCScore copying snapshots via frozen v1 c_score_abi.h:
 //   - packages/symusic-fluidsynth/  (LGPL-2.1-or-later: FluidSynthSettings, FluidSynth)
-// Third-party backends (such as a standalone PrestoSynth package) can target c_score_abi.h directly.
+// Third-party backends (such as a standalone PrestoSynth package) can target frozen v1 c_score_abi.h directly.
 
 } // namespace symusic
 ```

@@ -7,7 +7,7 @@ title: C++ Core
   version="0.7 · C++20"
   versionTone="green"
   title="C++ Core"
-  summary="100% pure-MIT static-only stdlib-only C++20 public headers (zero GPL/LGPL, zero dlopen/Threads), ValueStorage (std::vector), strict Command-Query Separation (CQS), and companion packages/* over experimental 0.x c_score_abi.h."
+  summary="100% pure-MIT static-only stdlib-only C++20 public headers (zero GPL/LGPL, zero dlopen/Threads), ValueStorage (std::vector), strict Command-Query Separation (CQS), and companion packages/* over frozen v1 c_score_abi.h."
 />
 
 <div class="rev-strip">
@@ -53,7 +53,6 @@ title: C++ Core
 #include <optional>
 #include <span>
 #include <stdexcept>
-#include <stop_token>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -114,7 +113,7 @@ using Score = detail::BasicScore<T, detail::ValueStorage>;
 ### Repository Layout & Legacy Cleanup (`symusic`)
 
 ```text
-include/symusic/            # Pure-MIT public C++20 declarations (stdlib-only) + experimental 0.x C99 c_score_abi.h & c_score.h (0.7)
+include/symusic/            # Pure-MIT public C++20 declarations (stdlib-only) + frozen v1 C99 c_score_abi.h & c_score.h (0.7)
 src/                        # Pure-MIT static C++20 sources + repo-private *_impl.h + private MIDI wire unit (0 GPL/LGPL/dlopen)
 bindings/
   python/                   # nanobind + pyvec v0.2 SharedStorage + private zpp_bits SYMZ v2 pickle; PEP 562 lazy exports for packages/*
@@ -142,7 +141,7 @@ CMakePresets.json & cmake/  # Standard presets (dev/debug/asan-ubsan/coverage/re
 | **Naming** | `PascalCase` types, `snake_case` functions/members, trailing `_` on private `class` members (`tpq_`), `kPascalCase` constants; no `get_` prefix; uniform `is_empty()` / `is_silent()` / `is_sorted()` (STL `.empty()` on sequence containers only). |
 | **Headers** | Public `include/symusic/` uses C++20 stdlib only (`<iosfwd>` in headers, `<ostream>` in `.cpp`); heavy `*_impl.h` and `shift_time` live in repo-private `src/` while `EventColumns<E>` and `events_from_columns` stay header-only inline; no `using namespace` in headers; strict include-what-you-use. |
 | **Ownership** | Pure `ValueStorage` (`std::vector`) by default; non-owning `std::span` / `std::string_view`, explicit `const std::filesystem::path&`, aggregate `*Options` structs (never bool flag chains). |
-| **Errors** | 8-class taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `CancelledError`, `runtime_error`, implicit `bad_alloc`); bans `range_error`, `length_error`, `ios_base::failure`. |
+| **Errors** | 7-class taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `runtime_error`, implicit `bad_alloc`); bans `range_error`, `length_error`, `ios_base::failure`. |
 | **Safety** | `[[nodiscard]]`, `const`-correctness, `noexcept` where non-throwing, `std::uninitialized_copy` + `std::launder`, zero union or `reinterpret_cast` type punning, checked wide narrowing. |
 | **Integers** | Standalone `minimidi` and `pyvec` use `std::uint*_t` / `std::int*_t`; `symusic` keeps `u8..f64` inside `namespace symusic` and drops `using size_t` pollution. |
 | **Tooling & CI** | Identical `.clang-format` / `.clang-tidy`; `-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`; `clice` + `ruff` + `mypy`/`pyright` + CMake stdlib-only header compile test + AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) + 4 static consumer tests (`submodule`, `FetchContent`, clean `find_package`, host `fmt`). |
@@ -551,8 +550,7 @@ template<typename E> concept TimeEvent = requires { typename E::ttype; } && TTyp
     || std::same_as<E, PitchBend<typename E::ttype>> || std::same_as<E, TextEvent<typename E::ttype>>);
 template<typename T> concept HasDuration = TimeEvent<T> && requires(T t) { { t.duration } -> std::convertible_to<typename T::unit>; };
 
-class ParseError     : public std::runtime_error { using std::runtime_error::runtime_error; };
-class CancelledError : public std::runtime_error { using std::runtime_error::runtime_error; };
+class ParseError : public std::runtime_error { using std::runtime_error::runtime_error; };
 
 enum class SortOrder     : u8 { Ascending, Descending };
 enum class ByteOverflow  : u8 { Raise, Clamp };
@@ -683,7 +681,7 @@ public:
 template<ColumnEvent E, typename... T>
 [[nodiscard]] vec<E> events_from_columns(std::span<const T>... columns);
 
-// 0.7 C++20 RAII bridge over experimental 0.x C99 include/symusic/c_score_abi.h (lives in include/symusic/c_score.h)
+// 0.7 C++20 RAII bridge over frozen v1 C99 include/symusic/c_score_abi.h (lives in include/symusic/c_score.h)
 class OwnedCScore { // move-only Resource Acquisition Is Initialization (RAII) owner; safe across threads & PyCapsule
 public:
     OwnedCScore() noexcept = default;
@@ -752,7 +750,7 @@ public:
 <SideBySide
   oldLabel="0.6 synth.h (hard-linked prestosynth)"
   newLabel="0.7 audio.h (pure-MIT WAV & RenderOptions)"
-  summary="Core stays 100% pure MIT with zero-dep WAV (16-bit Pulse-Code Modulation (PCM) default) and shared RenderOptions; FluidSynth moves to packages/symusic-fluidsynth/ over experimental 0.x c_score_abi.h (0.6 prestosynth removed)."
+  summary="Core stays 100% pure MIT with zero-dep WAV (16-bit Pulse-Code Modulation (PCM) default) and shared RenderOptions; FluidSynth moves to packages/symusic-fluidsynth/ over frozen v1 c_score_abi.h (0.6 prestosynth removed)."
 >
 <template #old>
 
@@ -779,7 +777,6 @@ struct RenderOptions {
     AudioChannels         channels      = AudioChannels::Stereo;
     std::optional<size_t> sample_frames = {}; // exact frame length
     f64                   tail_seconds  = 1.0;
-    std::stop_token       stop_token    = {}; // CancelledError
 };
 
 struct AudioBuffer {
@@ -800,7 +797,7 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 
 // Concrete synth backends live in independently versioned companion packages (outside 0.7 core promise):
 //   packages/symusic-fluidsynth/  (LGPL-2.1-or-later, consumes SymusicCScore copying snapshots)
-// Third-party renderers can target experimental 0.x c_score_abi.h directly.
+// Third-party renderers can target frozen v1 c_score_abi.h directly.
 ```
 
 </template>
@@ -809,8 +806,8 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 <DetailBox title="Companion packages/ Isolation, SoundFont Manifest & Stability Boundary">
 
 - **100% pure-MIT static core**: Core `symusic` drops `dlopen`, `Threads`, FluidSynth, legacy `prestosynth`, and `abcmidi` completely—leaving only 7 core CMake options and a ~1–2 MB default Python wheel.
-- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam) and `packages/symusic-abc/` (GPL-2.0-or-later, zero-`/tmp` per-call subprocess over pipes on Python / WASI `.wasm` on JS) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and interchange via `c_score_abi.h` copying snapshots or MIDI bytes. Legacy 0.6 `prestosynth` is removed from `symusic` in 0.7.
-- **Zero-`/tmp`, zero-fork `packages/symusic-abc/` (subprocess isolation vs. pipe IPC + `memfs` overlay)**: Unmodified `3rdparty/abcmidi` holds 388 mutable static/global symbols in `abc2midi` and 143 in `midi2abc`, has 19 hard `exit()` calls, relies on OS teardown for unfreed heap memory, and sits on a GPL-2.0-or-later license boundary—so each conversion runs in a **short-lived subprocess** for fresh `.bss`/`.data`, crash/timeout containment, multi-thread parallelism, and GPL process isolation. To avoid `/tmp`/`%TEMP%` unreliability without patching or forking upstream, `packages/symusic-abc/` extends the existing `*_wrapper.c` + `abcmidi_compat.h` compile-time overlay (portable equivalent of `-include`/`/FI`) to remap `abcmidi`'s 11 stdio calls (`fopen`/`fclose`/`fseek`/`ftell`/`feof`/`getc`/`putc`/`fgets`/`fscanf`/`fprintf`/`printf`), `main`, and `exit` onto an in-memory VFS (`memfs`) fed over anonymous `stdin`/`stdout` pipes (packing host-validated `%%abc-include`/`ptstress` inputs into a length-prefixed `stdin` bundle, blocking host filesystem opens, routing diagnostics cleanly to `stderr`, and flushing complete virtual outputs on recoverable `exit(1)`).
+- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam, `>=0.7,<0.8`) and `packages/symusic-abc/` (GPL-2.0-or-later, zero-`/tmp` per-call subprocess over pipes on Python / WASI `.wasm` on JS, `>=0.7,<0.8`, fixed 2-function Python bridge) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and interchange via frozen `v1` `c_score_abi.h` copying snapshots or MIDI bytes. Legacy 0.6 `prestosynth` is removed from `symusic` in 0.7.
+- **Zero-`/tmp`, zero-fork `packages/symusic-abc/` (subprocess isolation vs. pipe IPC + `memfs` overlay)**: Unmodified `3rdparty/abcmidi` holds 388 mutable static/global symbols in `abc2midi` and 143 in `midi2abc`, has 19 hard `exit()` calls, relies on OS teardown for unfreed heap memory, and sits on a GPL-2.0-or-later license boundary—so each conversion runs in a **short-lived subprocess** for fresh `.bss`/`.data`, crash/timeout containment, multi-thread parallelism, and GPL process isolation. To avoid `/tmp`/`%TEMP%` unreliability without patching or forking upstream, `packages/symusic-abc/` extends the existing `*_wrapper.c` + `abcmidi_compat.h` compile-time overlay (portable equivalent of `-include`/`/FI`) to remap `abcmidi`'s 11 stdio calls (`fopen`/`fclose`/`fseek`/`ftell`/`feof`/`getc`/`putc`/`fgets`/`fscanf`/`fprintf`/`printf`), `main`, and `exit` onto an in-memory VFS (`memfs`) fed over anonymous `stdin`/`stdout` pipes: `from_abc(text)` and `read_abc(stream)` reject all host-file includes (`read_abc(path)` allows only canonical relative paths inside `path.parent`, blocking `..`, absolute paths, and symlink escapes); diagnostics route strictly to `stderr`; `stdout` carries a binary frame with an `output_closed` flag set only on clean `fclose` (recovering `exit(1)` into `ABCConversionWarning` only when `output_closed == 1` and `minimidi` validates a complete SMF with `EndOfTrack`); Windows switches `stdin`/`stdout` via `_setmode(..., _O_BINARY)` before I/O, and hard caps bound file count, input/output/`stderr` bytes, and wall-clock timeout.
 - **`assets/soundfonts.json`**: Keeps `libcurl` and HTTPS / Transport Layer Security (TLS) out of core; one declarative JSON manifest (preset ID, URL, SHA-384 digest, license) is shared across every SoundFont synth backend.
 
 </DetailBox>
