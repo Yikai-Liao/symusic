@@ -1,0 +1,659 @@
+[
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Imports & Types",
+    "old": "from symusic.core import NoteTick",
+    "new": "from symusic import EventList, Note, Tick",
+    "note": "symusic.core / factory / types 移除，统一从顶层 symusic 导入并用 EventList[Note[Tick]] 标注。",
+    "noteEn": "symusic.core becomes private symusic._core; symusic.factory and symusic.types are removed. Annotate with Note[Tick] and EventList[Note[Tick]]."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Imports & Types",
+    "old": "ttype=\"tick\"\nTimeUnit.tick / TimeUnit.from_str(s)",
+    "new": "ttype=Tick",
+    "note": "ttype 改为关键字参数，仅接受类型标记类 Tick / Quarter / Second；Score[Second]() 抛 TypeError。",
+    "noteEn": "ttype is keyword-only and takes non-instantiable marker classes Tick, Quarter, or Second. Map config strings via {\"tick\": Tick, \"quarter\": Quarter, \"second\": Second}[s]. Calling Score[Second]() raises TypeError."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Constructors & I/O",
+    "old": "Score(960)\nScore.from_tpq(960)",
+    "new": "Score(tpq=960)",
+    "note": "Score(...) 仅做纯内存关键字构造（默认 tpq=960, ttype=Tick），不再混用位置分辨率或路径。",
+    "noteEn": "Score(...) constructs purely in memory with keyword-only arguments (defaults to tpq=960, ttype=Tick)."
+  },
+  {
+    "lang": "Python",
+    "sev": "Deprecated",
+    "cat": "Constructors & I/O",
+    "old": "Score(path)\nScore(path, Second)",
+    "new": "Score.read_midi(path)\nScore.read_midi(path, ttype=Second)",
+    "note": "0.7 保留运行并抛 FutureWarning，0.8 移除：按格式拆分文件读写，请改用 Score.read_midi(path) 或 Score.read_abc(path)。",
+    "noteEn": "Deprecated, removed in 0.8: Score(path) and Score(path, ttype) still read the file by extension with a FutureWarning naming Score.read_midi / Score.read_abc; ttype must be a marker class, since unit strings get no shim, and any other argument raises TypeError. The stub marks this overload with @deprecated (PEP 702), so type checkers warn rather than fail. From 0.8 the constructor takes only keywords, which ends the guessing between a file path, a resolution and a score to copy or convert."
+  },
+  {
+    "lang": "Python",
+    "sev": "Deprecated",
+    "cat": "Constructors & I/O",
+    "old": "Score.from_file(path, fmt=..., sanitize_data=True)",
+    "new": "Score.read_midi(path, strict=False)\nScore.read_abc(path)",
+    "note": "拆分内存编解码（from_*/to_*）与文件/流读写（read_*/write_*），移除大一统 from_file/to_file 以携带各自格式专属参数；0.7 仅保留 Score.from_file(path) 过渡并抛 FutureWarning（0.8 移除），流不再需要 format= 参数，默认 strict=True。",
+    "noteEn": "Pure in-memory codecs (from_*/to_*) are split from per-format file and stream I/O (read_*/write_*), removing the unified from_file/to_file dispatcher so each format owns its own typed options without format= dispatch or str path/content ambiguity. Deprecated, removed in 0.8: Score.from_file(path) (and ttype= with a marker class) still dispatches by extension in 0.7 with a FutureWarning; fmt and sanitize_data are removed. strict=True (default) rejects MIDI data bytes > 127, while strict=False clamps them to 127. Binary streams go directly to read_midi/read_abc with no format= argument."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Constructors & I/O",
+    "old": "Score(other)\nScore.from_other(other, ttype)",
+    "new": "other.to(Tick)  # or other.copy()\nother.to(ttype)",
+    "note": "静默陷阱：0.6 Score(other) 会静默把 Quarter/Second 转成 Tick；0.7 移除拷贝构造，显式调 .to(ttype) 或 .copy()。",
+    "noteEn": "Silent 0.6 quirk: Score(other) converted Quarter/Second scores to Tick by default. Use other.to(ttype) to convert or other.copy() to preserve ttype."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Constructors & I/O",
+    "old": "Score.from_midi(data, sanitize_data=True)\nScore.from_abc(abc=text)",
+    "new": "Score.from_midi(data, strict=False)\nScore.from_abc(text)",
+    "note": "纯内存解码入口（文件与流请用 read_midi / read_abc）；所有读取入口默认 strict=True，Score.from_abc 首参位置传入文本。",
+    "noteEn": "Pure in-memory decoders; file and stream I/O use Score.read_midi / Score.read_abc. All MIDI/ABC readers (read_midi, read_abc, from_midi, from_abc) take strict=True by default; pass strict=False to clamp out-of-range MIDI data bytes."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Constructors & I/O",
+    "old": "score.dumps_midi()\nscore.dumps_abc()",
+    "new": "score.to_midi()\nscore.to_abc()",
+    "note": "纯内存编码入口，由 dumps_midi / dumps_abc 重命名为与 from_* 对称的 to_midi / to_abc。",
+    "noteEn": "Pure in-memory encoders symmetric with Score.from_midi() and Score.from_abc()."
+  },
+  {
+    "lang": "Python",
+    "sev": "Deprecated",
+    "cat": "Constructors & I/O",
+    "old": "score.dump_midi(path)\nscore.dump_abc(path)",
+    "new": "score.write_midi(path)\nscore.write_abc(path)",
+    "note": "0.7 保留运行并抛 FutureWarning，0.8 移除：文件与流写出按格式分别改用 score.write_midi(path) 与 score.write_abc(path)，无需 format= 参数。",
+    "noteEn": "Deprecated, removed in 0.8: both still write their own format with a FutureWarning; dump_abc no longer takes warn. write_midi and write_abc accept paths and streams directly with no format= argument, carry format-specific options cleanly, remain caller-closed on streams, and handle short writes."
+  },
+  {
+    "lang": "Python",
+    "sev": "Deprecated",
+    "cat": "Constructors & I/O",
+    "old": "score.ticks_per_quarter\nscore.tpq = 480",
+    "new": "score.tpq\nscore = score.resample(480)",
+    "note": "0.7 读取 ticks_per_quarter 抛 FutureWarning，赋值直接抛 AttributeError：分辨率构造后只读，缩放请调 resample(480)。",
+    "noteEn": "Deprecated, removed in 0.8: reading score.ticks_per_quarter still works with a FutureWarning; tpq is the single canonical resolution name. Assigning either name raises AttributeError already in 0.7, since the resolution is read-only after construction. Use resample(480) to change resolution while preserving musical positions (rescaling tick times), or build Score(tpq=480, tracks=score.tracks, ...) when deliberately reinterpreting raw tick coordinates without scaling. Retained on Quarter/Second scores as metadata for .to(Tick) and MIDI export (1..32767)."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Events & Pedals",
+    "old": "score.note_num()\ntrack.note_num()",
+    "new": "score.note_count()\nlen(track.notes)",
+    "note": "Score 拼全为 note_count()；Track 移除 note_num()，直接用标准 len(track.notes)。",
+    "noteEn": "Track drops note_num() in favor of standard len(track.notes); Score spells it out as note_count()."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Operations & Mutability",
+    "old": "score.get_beats(start_time=0)\nscore.get_downbeats(start_time=0)",
+    "new": "score.beats(start=0)\nscore.downbeats(start=0)",
+    "note": "移除冗余 get_ 前缀，参数名 start_time 精简为 start。",
+    "noteEn": "Drops redundant get_ prefix and shortens start_time to start."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Events & Pedals",
+    "old": "x.empty()",
+    "new": "x.is_empty()",
+    "note": "静默陷阱：统一改为 is_empty()；且 0.7 Score.is_empty() 忽略无事件空轨（判无轨道请用 not score.tracks）。",
+    "noteEn": "Consistent predicate naming across Score, Track, and EventList. For lists, not notes also works. Silent change: 0.6 Score.empty() was false for a score holding a track without events, while 0.7 is_empty() ignores such tracks. Test not score.tracks for a score with no tracks."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Operations & Mutability",
+    "old": "score.to(ttype, min_dur=...)",
+    "new": "score.to(ttype, min_duration=...)",
+    "note": "min_dur 拼全为关键字参数 min_duration；传负数直接抛 ValueError（0.6 曾静默当作 0）。",
+    "noteEn": "min_duration is spelled out and keyword-only. A negative value raises ValueError; 0.6 to() treated it as 0."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Operations & Mutability",
+    "old": "score.resample(tpq=480, min_dur=...)",
+    "new": "score.resample(480, min_duration=...)",
+    "note": "单步直接从原单位量化到目标 Tick 网格（消除 Quarter/Second 二次舍入）；min_duration 为关键字参数。",
+    "noteEn": "Returns Score[Tick] quantized directly to the target grid in one step (avoiding double rounding on Quarter/Second scores); min_duration is keyword-only."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Operations & Mutability",
+    "old": "notes.sort(key, True)",
+    "new": "notes.sort(key=key, reverse=True)",
+    "note": "列表 sort 的 key 与 reverse 改为关键字参数；Score/Track.sort() 稳定排序所有事件列表并保持轨道原顺序。",
+    "noteEn": "key and reverse are keyword-only on lists. Score.sort() and Track.sort() sort all contained event lists by default keys while keeping Score.tracks in order."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "y = x.shift_pitch(2)\nx.shift_time(d, inplace=False)",
+    "new": "y = x.copy(); y.shift_pitch(2)\ny = x.copy(); y.shift_time(d)",
+    "note": "静默陷阱：sort / shift_* 改为原地修改并返回 None！旧代码 y = x.shift_pitch(2) 会原地修改 x 且令 y 变为 None。",
+    "noteEn": "Silent trap: sort, shift_time, shift_pitch, and shift_velocity now mutate in place and return None. Writing y = x.shift_pitch(2) mutates x and sets y = None!"
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "x.clip(..., inplace=True)\nx.adjust_time(...)",
+    "new": "x = x.clip(...)\nx = x.adjust_time(...)",
+    "note": "静默陷阱：clip / adjust_time / filtered 始终返回新对象且不改原对象；忽略返回值将变成无操作。",
+    "noteEn": "Element-dropping transforms (clip, adjust_time, filtered) always return a new object and leave the source unchanged; the list filtered returns holds the source's elements. Ignoring the return value is a silent no-op."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Operations & Mutability",
+    "old": "x.clip(start, end, clip_end=True)",
+    "new": "x.clip(start, end, tail=\"drop\")",
+    "note": "clip_end=True 改为 tail='drop'；半开区间 [start, end) 下恰在 end 处的零时长音符现统一丢弃。",
+    "noteEn": "head and tail decide what happens to a note extending before start or after end: \"drop\", \"cut\", or \"keep\". Defaults (head=\"drop\", tail=\"keep\") preserve 0.6 clip(start, end). With tail=\"drop\", a zero-duration note starting exactly at end is now dropped because the window is half-open [start, end). start and end may also be passed by keyword."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Operations & Mutability",
+    "old": "track.trim(start, end)\ntrack.trim(start, end, end_mode=\"truncate\")\ntrack.trim(start, end, start_mode=\"truncate\", end_mode=\"truncate\")",
+    "new": "track.clip(start, end, tail=\"drop\")\ntrack.clip(start, end, tail=\"cut\")\ntrack.clip(start, end, head=\"cut\", tail=\"cut\")",
+    "note": "trim 合并进 clip(start, end, head=..., tail=...)（drop/cut/keep），移除 min_overlap；Score 同步支持。",
+    "noteEn": "trim merges into clip: start_mode becomes head and end_mode becomes tail, with \"remove\", \"truncate\" and \"retain\" renamed to \"drop\", \"cut\" and \"keep\". The defaults differ: trim dropped at both ends, clip keeps tails. min_overlap is removed. With head=\"cut\", tail=\"cut\" every kept duration is the note's overlap with the window, so filter the result by duration; for modes that keep a side, filter the source by overlap first, as in src.notes = src.notes.filtered(lambda n: min(n.end, end) - max(n.time, start) >= k) on a copy src. A note starting exactly at end is now always dropped, which end_mode=\"retain\" kept. clip also exists on Score, where 0.6 trim was not bound."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Operations & Mutability",
+    "old": "notes.filter(f)\ntracks.filter(f, inplace=True)",
+    "new": "track.notes = track.notes.filtered(f)\nscore.tracks = score.tracks.filtered(f)",
+    "note": "filter 改名 filtered(f)，返回持有原元素引用的新列表；原地修改并保留已有引用请写 notes[:] = notes.filtered(f)。",
+    "noteEn": "Renamed to filtered(f) on EventList and TrackList. It returns a new list holding the same elements that f accepts, like [n for n in notes if f(n)]; the elements are not copied. To mutate in place through aliases, use notes[:] = notes.filtered(f)."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Operations & Mutability",
+    "old": "x.copy(deep=False)\nnotes.copy()",
+    "new": "copy.copy(x)\nnotes.copy()",
+    "note": "列表 .copy() 为浅拷贝（同 list）；Score/Track/Note.copy() 为深拷贝（同 deepcopy），移除 deep= 参数。",
+    "noteEn": "A list's copy() is shallow, as list.copy() is. score.copy(), track.copy() and note.copy() are deep and equal copy.deepcopy(x), which keeps aliases inside the copied graph ([n, n] copies to [m, m]). The deep= argument is removed; copy.copy(x) gives a shallow copy. Copy constructors (Score(other), Note(other)) are removed."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "copy.copy(notes)\ncopy.deepcopy([score, track])",
+    "new": "copy.deepcopy(notes)\ncopy.deepcopy([score, track])",
+    "note": "静默陷阱：copy.copy(notes) 现为浅拷贝（改元素会影响原表）；copy.deepcopy 现透传 memo 保持父子对象引用一致。",
+    "noteEn": "0.6 copy.copy of an EventList or TrackList copied its elements; 0.7 makes it shallow, as for list, so editing an element of the copy edits the source. Use copy.deepcopy for independent elements. copy.deepcopy now uses the caller's memo: when track belongs to score, the copied list holds the copied score and that score's own copied track, where 0.6 made two unrelated copies."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Events & Pedals",
+    "old": "Track.empty(ttype)\nTrack(..., pedals=...)",
+    "new": "Track(ttype=Tick, controls=[...])",
+    "note": "移除 Track.empty() 与存储字段 pedals；延音统一编码为 controls 中的 CC64 对。",
+    "noteEn": "Track(...) replaces Track.empty(). Stored pedals are removed; encode sustain as CC64 ControlChange pairs in controls."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Events & Pedals",
+    "old": "track.pedals",
+    "new": "track.pedals()",
+    "note": "静默陷阱：track.pedals 改为方法 track.pedals()，按需从 CC64 派生只读元组；clip 按时间戳筛控制器可能切开跨界踏板。",
+    "noteEn": "Changed from a stored list to a method returning a detached tuple derived from Control Change 64 (CC64) in track.controls. Watch out: clip selects controls by timestamp, which can split boundary pedals."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Events & Pedals",
+    "old": "NoteTick(t, d, p)",
+    "new": "Note(t, d, p)  # velocity=64",
+    "note": "静默陷阱：Note(t, d, p) 省略 velocity 时默认改为 64 (0x40)，取代旧核心绑定默认的静默值 0。",
+    "noteEn": "Silent behavior change from old core bindings: omitted velocity now defaults to 64 (MIDI 1.0 recommended default 0x40, matching mido and muspy) instead of 0."
+  },
+  {
+    "lang": "Python",
+    "sev": "Deprecated",
+    "cat": "Events & Pedals",
+    "old": "Note.start / Pedal.start\nnote.ent_time()",
+    "new": "note.time / pedal.time\nnote.end",
+    "note": "0.7 保留运行并抛 FutureWarning，0.8 移除：删除重复别名 .start 与拼写错误的 ent_time()，保留 .time 与 .end。",
+    "noteEn": "Deprecated, removed in 0.8: reading and assigning start, and calling ent_time(), still work with a FutureWarning. Removes the duplicate start alias of time and the misspelled ent_time() method; the end property stays."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Events & Pedals",
+    "old": "TextMeta(time, text)",
+    "new": "TextEvent(time, text)",
+    "note": "TextMeta 改名 TextEvent；对其列表调 to_numpy() 抛 TypeError。",
+    "noteEn": "Renamed for clarity across lyrics and markers. Calling to_numpy() on EventList[TextEvent[T]] raises TypeError."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Events & Pedals",
+    "old": "tempo.tempo\nTempo(t, qpm, mspq)",
+    "new": "tempo.qpm\nTempo(t, qpm)  # or mspq=...",
+    "note": "删除重复属性 .tempo，统一用 .qpm 与 .mspq；同时传 qpm 与 mspq 抛 ValueError（0.6 曾静默忽略 mspq）。",
+    "noteEn": "Removes the duplicate .tempo alias in favor of .qpm; .mspq (microseconds per quarter, default 500_000) stays unchanged. Passing both qpm and mspq raises ValueError; 0.6 used qpm and ignored mspq. Tempo.__match_args__ is (\"time\", \"qpm\")."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Events & Pedals",
+    "old": "KeySignature(t, key, tonality)\nks.key / ks.tonality",
+    "new": "KeySignature(t, fifths, minor)\nks.fifths / ks.minor: bool",
+    "note": "key 改名 fifths (-7..7)，数值 tonality 改为布尔 minor，新增只读主音音级 ks.tonic (0..11)。",
+    "noteEn": "key held the number of sharps (positive) or flats (negative), -7..7; it is renamed fifths, as in MusicXML and muspy. Numeric tonality (0/1) becomes the boolean minor. The new read-only ks.tonic gives the tonic pitch class 0..11; ks.tonic + 12 * ks.minor gives a 24-key index."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "NumPy & Columns",
+    "old": "notes.numpy()\nNote.from_numpy(...)",
+    "new": "notes.to_numpy()\nEventList.from_numpy(Note, **cols)",
+    "note": "numpy() 改名 to_numpy()，列构建统一为 EventList.from_numpy(Note, **cols)；列名同步 fifths / minor。",
+    "noteEn": "Numeric column dtypes are unchanged (pitch and velocity stay int8, so np.diff of 0..127 values cannot wrap); tonality (uint8) becomes minor (bool). Columns renamed: key -> fifths, tonality -> minor (mspq stays unchanged)."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Synthesis & SoundFont",
+    "old": "Synthesizer(sf_path=None, quality=...)",
+    "new": "Synthesizer(path_to_sf2_or_sf3)\nSynthesizer(download_soundfont(), interpolation=\"highest\")",
+    "note": "FluidSynth 2.6+ 取代 prestosynth；quality 改为具名 interpolation，传入本地路径或 download_soundfont()。",
+    "noteEn": "FluidSynth 2.6.2+ replaces prestosynth inside the wheel. Requires a local SoundFont 2/3 (SF2/SF3) path or one-click download_soundfont(); untyped quality is replaced by typed interpolation (\"none\" | \"linear\" | \"fourth_order\" | \"mid\" | \"high\" | \"highest\", default \"fourth_order\")."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Synthesis & SoundFont",
+    "old": "synth.render(score)\nsynth.render(score, False)",
+    "new": "synth.render(score)\nsynth.render(score, channels=1)",
+    "note": "静默陷阱：render 输出形状由 (channels, samples) 翻转为 (sample_frames, channels)，且现会完整渲染 CC64 与弯音！",
+    "noteEn": "Silent shape trap: the output changes from (channels, samples) to float32 (sample_frames, channels), stereo by default and (sample_frames, 1) for mono, so audio[0] is now the first frame rather than the left channel; audio.T gives the 0.6 layout. The output also sounds different: 0.6 played notes only, and 0.7 also plays controls, sustain and pitch bends. Options are keyword-only, so a positional True or False raises TypeError. render() also takes tail_seconds (moved from the constructor) and sample_frames for an exact length."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Synthesis & SoundFont",
+    "old": "symusic.dump_wav(path, audio, rate)",
+    "new": "soundfile.write(path, audio, rate)\nsymusic.write_wav(path, audio, rate)",
+    "note": "dump_wav 移除：零依赖调试用 write_wav(path, audio, rate)，多格式输出交由 soundfile.write。",
+    "noteEn": "dump_wav is removed. Use soundfile.write for multi-format output (WAV/FLAC/OGG/Opus/MP3 — natively accepts float32 (frames, channels)), or built-in zero-dependency symusic.write_wav(path, audio, rate, *, encoding=\"pcm16\") for quick WAV debugging without extra packages (use_int16 becomes encoding=\"pcm16\" | \"float32\"). Both take (frames, channels), so an array kept from 0.6 needs audio.T. soundfile writes WAV as 16-bit Pulse-Code Modulation (PCM) unless given subtype=\"FLOAT\"."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Synthesis & SoundFont",
+    "old": "BuiltInSF3.MuseScoreGeneral().path()\nBuiltInSF2.MuseScoreGeneral().path() / Soundfont",
+    "new": "download_soundfont(\"musescore_general_sf3\")\ndownload_soundfont(\"musescore_general_sf2\")",
+    "note": "单函数 download_soundfont(name, cache_dir, force) 取代 Soundfont / BuiltInSF2 / BuiltInSF3（带 SHA-384 校验）。",
+    "noteEn": "Replaces Soundfont, BuiltInSF2, and BuiltInSF3 with a single download_soundfont(name=\"musescore_general_sf3\", *, cache_dir=None, force=False) -> Path function (idempotent local cache + SHA-384 verification, preset IDs typed via Literal[...])."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Imports & Types",
+    "old": "notes == []\nnotes == [n1, n2]",
+    "new": "not notes\nlist(notes) == [n1, n2]",
+    "note": "静默陷阱：EventList / TrackList 严格比较容器类型与 ttype，与普通 Python list 比较恒为 False（请用 not notes 或 list(notes) == ...）。",
+    "noteEn": "Silent trap: EventList and TrackList enforce strict MutableSequence equality (comparing event_type, ttype, and elements) and never implicitly equate against plain Python list."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Constructors & I/O",
+    "old": "score.dump_abc(path, warn=True)\nscore.dumps_abc(warn=True)",
+    "new": "score.write_abc(path)\nscore.to_abc()",
+    "note": "移除 warn 布尔参数；转换器告警统一发出标准 symusic.ABCConversionWarning，由 warnings 过滤器控制。",
+    "noteEn": "The warn flag is removed. Converter diagnostics are emitted as symusic.ABCConversionWarning; control them with the standard warnings filters, for example warnings.simplefilter(\"error\", ABCConversionWarning)."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Operations & Mutability",
+    "old": "notes.is_sorted(key, True)",
+    "new": "notes.is_sorted(key=key, reverse=True)",
+    "note": "is_sorted 的 key 与 reverse 改为关键字参数，签名与 sort() 完全一致。",
+    "noteEn": "key and reverse are keyword-only, as on sort(), with the same signature on EventList and TrackList."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Operations & Mutability",
+    "old": "track.pianoroll([\"frame\"], (0, 128), True)",
+    "new": "track.pianoroll(modes=[\"frame\"], pitch_range=(0, 128), encode_velocity=True)",
+    "note": "pianoroll 所有选项改为关键字参数，modes 收紧为 Literal['onset', 'frame', 'offset']。",
+    "noteEn": "All options are keyword-only. modes is typed as a sequence of Literal[\"onset\", \"frame\", \"offset\"], so type checkers reject unknown modes."
+  },
+  {
+    "lang": "Python",
+    "sev": "Renamed",
+    "cat": "Events & Pedals",
+    "old": "note.empty()",
+    "new": "note.is_silent()",
+    "note": "Note.empty() 改名为语义明确的 note.is_silent()（duration == 0 或 velocity == 0）。",
+    "noteEn": "Note.empty() meant zero duration or zero velocity, unlike is_empty() on containers; the new name says what it tests."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Imports & Types",
+    "old": "{note}\ncache[score] = ...",
+    "new": "{id(note)}\ncache[id(score)] = ...",
+    "note": "静默陷阱：可变对象与列表全部不可哈希（__hash__ = None），放入 set/dict 键会抛 TypeError。",
+    "noteEn": "Events, tracks, scores and lists compare by value and are mutable, so they are unhashable (__hash__ = None, as for list). Using one in a set or as a dict key raises TypeError. Key by id() only while the object is alive, since Python reuses the id of a collected object: store the object with its value, as in cache[id(score)] = (score, value)."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Imports & Types",
+    "old": "x.__use_count()",
+    "new": "—",
+    "note": "移除内部调试方法 __use_count()。",
+    "noteEn": "The __use_count debugging method is removed from events, tracks, scores and lists."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Constructors & I/O",
+    "old": "pickle.loads(v06_score_bytes)",
+    "new": "# In 0.6: score.dump_midi(\"tmp.mid\")\n# In 0.7: Score.read_midi(\"tmp.mid\")",
+    "note": "静默陷阱：Pickle 升级为私有 SYMZ v3 格式并拒绝 0.6 数据；跨版本迁移请先在 0.6 导出为标准 MIDI。",
+    "noteEn": "Pickles are for inter-process transport, not archival storage. 0.7 uses a private C++20 little-endian codec in bindings/python/ with a versioned SYMZ v3 header and rejects 0.6 payloads. Re-exporting via MIDI migrates musical content, but note MIDI does not preserve arbitrary Second timestamps, negative times, or shared object references."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Imports & Types",
+    "old": "isinstance(x.ttype, Tick)\nx.ttype == TimeUnit.tick\nx.ttype.is_time_unit()",
+    "new": "x.ttype is Tick",
+    "note": "静默陷阱：.ttype 返回类对象 Tick 本身而非实例，isinstance(x.ttype, Tick) 会静默返回 False！请改写 x.ttype is Tick。",
+    "noteEn": ".ttype now returns the non-instantiable marker class (Tick, Quarter, or Second) itself instead of an instance, and is_time_unit() is removed. Silent trap: isinstance(x.ttype, Tick) does not raise—it silently returns False (isinstance(Tick, Tick) is False). Use x.ttype is Tick (or == Tick), test for a unit with u in (Tick, Quarter, Second), and pass x.ttype directly as ttype=x.ttype."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Constructors & I/O",
+    "old": "except ValueError:  # missing file\nexcept RuntimeError:  # bad MIDI / I/O",
+    "new": "except OSError:  # FileNotFoundError, PermissionError, ...\nexcept symusic.ParseError:  # ValueError",
+    "note": "静默陷阱：文件 I/O 错误改抛按 errno 细分的 OSError 子类，损坏 MIDI/ABC 改抛 symusic.ParseError（ValueError 子类）。",
+    "noteEn": "Silent trap for error handlers: 0.6 raised ValueError for a missing file in Score.from_file() and RuntimeError for malformed MIDI, out-of-range MIDI bytes, or file I/O errors. 0.7 raises OSError subclasses chosen by errno (FileNotFoundError, IsADirectoryError, PermissionError, ...) for file I/O and symusic.ParseError (a ValueError subclass) for malformed MIDI/ABC or strict-mode data-byte rejections."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Events & Pedals",
+    "old": "Note(0, -1, 200)\nTimeSignature(0, 3, 5)\nnote.pitch = 200",
+    "new": "Valid musical ranges (ValueError)",
+    "note": "构造、赋值、from_numpy 与 shift_* 全面校验合法范围（如 pitch 0..127、2 的幂拍号分母），越界统一抛 ValueError。",
+    "noteEn": "0.6 silently accepted out-of-range field values (negative duration, pitch < 0, non-power-of-two denominator, fifths outside -7..7, tpq <= 0) or raised TypeError when a value overflowed its C++ integer type (pitch=200). 0.7 validates every field's musical domain on constructors, setters, from_numpy, readers, and shift_*, raising ValueError (and OverflowError for time arithmetic overflow)."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Synthesis & SoundFont",
+    "old": "Synthesizer(sf_path=p)\nSynthesizer(p, 44100)",
+    "new": "Synthesizer(soundfont=p)\nSynthesizer(p, sample_rate=44100)",
+    "note": "sf_path 改名 soundfont，后续参数全部强制关键字传入；tail_seconds 移至 render() 选项。",
+    "noteEn": "sf_path is renamed to soundfont, and all options after soundfont (sample_rate, polyphony, gain, interpolation, reverb, chorus, cpu_cores) are keyword-only. Passing sf_path= or a positional sample_rate raises TypeError. tail_seconds is an option of render()."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "controls.sort()",
+    "new": "controls.sort()",
+    "note": "静默陷阱：ControlChange 默认仅按 time 稳定排序（0.6 按 time,number,value 会颠倒同一 tick CC64 抬踩并打乱 RPN 序列）。",
+    "noteEn": "The default key of ControlChange is time alone. 0.6 sorted by (time, number, value), which reversed same-tick CC64 values 127, 0 to 0, 127 (leaving the pedal held) and reordered same-tick Registered/Non-Registered Parameter Number (RPN/NRPN) and Bank Select sequences (CC101, CC100, CC6 -> CC6, CC100, CC101); 0.7 sorts stably by time so same-time controller sequences keep their list order. controls.sort(key=lambda c: (c.time, c.number, c.value)) gives the old order."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "score.start()\nscore.end()",
+    "new": "score.start()\nscore.end()",
+    "note": "静默陷阱：start() / end() 忽略无事件空轨；修复浮点全负时间下 end() 误返回最小正浮点数的 Bug。",
+    "noteEn": "A track without events no longer counts as time 0: in 0.6 it made start() return 0 for a score whose events all start later. end() of a Quarter or Second object whose events all end at or before 0 returned the smallest positive float in 0.6 and now returns the true latest end."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "score.resample(tpq)\nscore.to(Tick)",
+    "new": "score.resample(tpq)\nscore.to(Tick)",
+    "note": "静默陷阱：单位转换改为独立映射音符起止点再相减得时长，消除相邻音符转换后产生 1 tick 裂缝。",
+    "noteEn": "A converted note's onset and end are rounded and its duration is their difference. 0.6 rounded onset and duration separately for Tick and Quarter sources, so durations can differ by one tick, and notes that touched before conversion now still touch after it. Second sources already mapped both ends."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "x.adjust_time(original, target)",
+    "new": "x.adjust_time(original, target)",
+    "note": "静默陷阱：adjust_time 的 Tick 结果改为四舍五入（0.6 截断），强制锚点严格递增，并在起点保留生效的速度与拍调号。",
+    "noteEn": "Tick results round half away from zero; 0.6 truncated toward zero, so warped times can differ by one tick. Anchors must be strictly increasing: repeated anchors such as [0, 960, 960, 1920], accepted in 0.6, raise ValueError. The tempo, time signature and key signature in effect at original[0] are kept at target[0]; 0.6 dropped them when they lay before it."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "x.clip(start, end)",
+    "new": "x.clip(start, end)",
+    "note": "静默陷阱：clip 同一 tick 多条速度取最后生效的一条（0.6 取第一条），保留尾部跨界音符区间内的变速，且 clip(t, t) 返回全空。",
+    "noteEn": "The tempo and signatures kept by clip changed in three edge cases. Among several at one time, 0.7 keeps the last in list order, the one in effect, where 0.6 kept the first. With tail=\"keep\" (the default), tempo and signature events are kept up to max(end, latest kept note end) so overhanging note tails keep their tempo context. clip(t, t) returns no events, where 0.6 kept the tempo and signatures at t."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Constructors & I/O",
+    "old": "score.to_midi()\ntrack.pianoroll() with Note(t, d, p, 0)",
+    "new": "score.to_midi()\ntrack.pianoroll()",
+    "note": "静默陷阱：to_midi() 跳过全部静默音符 (velocity == 0 || duration == 0)；pianoroll() 跳过 velocity == 0 音符（不再擦除前序音符）。",
+    "noteEn": "to_midi() skips all silent notes (velocity == 0 or duration == 0, matching render()): 0.6 export wrote velocity-0 notes as two velocity-0 messages (two NoteOffs) and zero-duration notes as same-tick NoteOn/NoteOff pairs. pianoroll() skips velocity-0 notes (0.6 wrote them as 1 without encode_velocity, and as 0, erasing earlier notes, with it) while still marking onset and offset cells for zero-duration notes."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Constructors & I/O",
+    "old": "score.to_midi()",
+    "new": "score.to_midi()",
+    "note": "静默陷阱：to_midi() 仅在非空旋律轨间轮转 15 个旋律通道（0.6 把鼓轨算进计数导致后续旋律轨通道偏移）。",
+    "noteEn": "Melodic tracks take channels 0–8, 10–15 counting melodic tracks only. 0.6 counted every track, drums included, so a drum track shifted the channels of the tracks after it, and fifteen melodic tracks plus drums could put two melodic tracks on one channel. Files differ in channel numbers; reading them back gives the same tracks."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Constructors & I/O",
+    "old": "Score.from_file(path)",
+    "new": "Score.read_midi(path)",
+    "note": "静默陷阱：from_midi() 对仅有控制器/弯音而无音符的 (channel, program) 组保留为独立 Track（0.6 曾静默丢弃）。",
+    "noteEn": "A (channel, program) group that holds controls or pitch bends but no notes becomes a track; 0.6 dropped it with its events. len(score.tracks) can grow and positions of later tracks can shift. score.tracks = score.tracks.filtered(lambda t: t.notes) keeps only tracks with notes."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Events & Pedals",
+    "old": "Note(True, 480, 60, 64)\nNote(float(\"nan\"), 1.0, 60, 64, ttype=Second)",
+    "new": "Note(1, 480, 60, 64)",
+    "note": "Tick 拒绝布尔值 True（抛 TypeError）；Quarter / Second 拒绝 NaN 与 Inf（抛 ValueError）。",
+    "noteEn": "A Tick time or duration takes integers only: 0.6 read True as 1, and 0.7 raises TypeError, as both already did for 1.0. Quarter and Second values reject NaN and infinity with ValueError."
+  },
+  {
+    "lang": "Python",
+    "sev": "Breaking",
+    "cat": "Imports & Types",
+    "old": "class Tagged(NoteTick): ...",
+    "new": "@dataclass class Tagged: note: Note; tag: str",
+    "note": "所有公开类设为 final 禁止继承子类化（请改用组合包装）；Score / Track 新增 weakref 支持。",
+    "noteEn": "Public classes are final, so subclassing raises TypeError; 0.6 bound classes such as core.NoteTick could be subclassed. Wrap an object instead. Instances still have no __dict__; Score and Track now support weak references."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "ScoreNative<Tick>\nto_native(shared) / to_shared(native)",
+    "new": "Score<Tick>  // single template arg",
+    "note": "废除 pyvec 与 *Native 双套类型：公开单模板参数 Score<T = Tick>（固定 ValueStorage），Python 内部独占 anchorvec。",
+    "noteEn": "Drops pyvec and *Native types from the C++ core. Public C++ exposes single-parameter Score<T = Tick> and Track<T = Tick> over detail::ValueStorage (std::vector), keeping storage-generic detail::BasicScore<T, S> and detail::BasicTrack<T, S> internal; bindings/python/ supplies SharedStorage backed by anchorvec."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "parse<DataFormat::MIDI, Score<Tick>>(bytes, true)",
+    "new": "Score<Tick>::from_midi(bytes, {.strict = false})",
+    "note": "移除模板枚举自由函数 parse<MIDI>，改为静态方法 Score<T>::from_midi(bytes, {.strict = ...})（内存）与 read_midi(path, opts)（文件）。",
+    "noteEn": "Replaces the template-enum free function and positional clamp flag with Score<T>::from_midi(bytes, opts) (in-memory) and Score<T>::read_midi(path, opts) (file) taking MidiReadOptions. strict defaults to true (rejecting channel data bytes > 127); strict = false clamps 7-bit channel data bytes to 127."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "score.dumps<DataFormat::MIDI>()",
+    "new": "score.to_midi()",
+    "note": "dumps<MIDI>() 改为直观成员方法 score.to_midi()（内存）与 score.write_midi(path)（文件），并从公开头文件移除 DataFormat 枚举。",
+    "noteEn": "Direct member methods score.to_midi() (in-memory) and score.write_midi(path) (file) replace dumps<DataFormat::MIDI>() and remove DataFormat from public headers."
+  },
+  {
+    "lang": "C++",
+    "sev": "Silent trap",
+    "cat": "C++ Core & Storage",
+    "old": "score.dumps<DataFormat::ZPP>()\nScore<Tick>::parse<DataFormat::ZPP>(bytes)",
+    "new": "// In 0.6: dump as MIDI\nscore.to_midi() / Score<Tick>::from_midi(midi)",
+    "note": "静默陷阱：C++ Core 移除 zpp_bits 与 DataFormat::ZPP；跨进程/跨版本请改用标准 MIDI（旧 ZPP 数据须先在 0.6 转出）。",
+    "noteEn": "C++ core drops zpp_bits and serialize()/deserialize() in favor of standard MIDI interchange (to_midi()/from_midi()). Existing 0.6 ZPP payloads cannot be passed to from_midi(); decode them in 0.6 and re-export as MIDI first. bindings/python/ retains a private C++20 little-endian SYMZ v3 pickle codec."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "track.pedals",
+    "new": "auto pedals = track.pedals();",
+    "note": "移除存储字段 Track::pedals，改为按需从 CC64 派生的只读方法 track.pedals() const。",
+    "noteEn": "Removes the stored Track::pedals field; Track::pedals() const derives closed sustain regions from Control Change 64 (CC64) controls on demand."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "score.sort_inplace(true)\nscore.clip_inplace(...)\nscore.copy() / deepcopy()",
+    "new": "score.sort(SortOrder::Descending);\nauto c = score.clip(...);\nScore<Tick> d = score;",
+    "note": "移除所有 *_inplace、copy() 与 deepcopy()：值类型直接用拷贝构造，sort 改收强类型枚举 SortOrder。",
+    "noteEn": "All *_inplace methods are removed. sort(bool reverse) becomes sort(SortOrder) (along with free sort_tracks and sort_events). Events, tracks, and scores drop copy() and deepcopy() in favor of C++ copy construction. In-place mutators provide the strong exception guarantee; clip() returns a fresh value."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "Tempo<Tick>::qpm2mspq(120)\nTempo<Tick>::mspq2qpm(m)\nscore.ticks_per_quarter\nscore.empty() / note.empty()\nKeySignature(t, key, i8) / note_num() / track_num()",
+    "new": "Tempo<Tick>::qpm_to_mspq(120)\nTempo<Tick>::mspq_to_qpm(m)\nscore.tpq()\nscore.is_empty() / note.is_silent()\nKeySignature(t, fifths, bool) / note_count() / track_count()",
+    "note": "Score 改为 class 封装只读 tpq()；统一命名 fifths/minor、qpm_to_mspq、note_count、is_empty/is_silent；构造参数改收 i64/f64 并做范围检查。",
+    "noteEn": "Event constructors and scalar time methods (shift_time, clip, beats, downbeats, to, resample, convert_time) accept wide i64/f64 inputs (deleting Tick float overloads; throwing std::overflow_error outside i32/f32 and std::invalid_argument outside musical ranges), where 0.6 Note(unit, unit, i8, i8) wrapped pitch = 200 to -56. Score encapsulates its resolution as read-only tpq() (ticks per quarter); Tempo uses mspq (microseconds per quarter); KeySignature uses fifths and minor; emptiness predicates unify on is_empty() and is_silent()."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "Tempo<Tick>(t, 500000)",
+    "new": "Tempo<Tick>::from_mspq(t, 500000)\nTempo<Tick>::from_qpm(t, 120.0)",
+    "note": "移除 Tempo(time, mspq) 双参构造，强制使用命名工厂 Tempo::from_mspq / Tempo::from_qpm，杜绝 Tempo{0, 120} 单位误用。",
+    "noteEn": "event.h: the two-number constructor, which took microseconds per quarter, is removed, so Tempo<Tick>(0, 120) and Tempo<Tick>{0, 120} stop compiling instead of meaning 120 µs per quarter. The named factories say which unit is given."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "auto& t = tempo.set_qpm(q);\nHashDuration<E>\nks.degree()",
+    "new": "tempo.set_qpm(q);\nHasDuration<E>\nks.tonic() + (ks.minor ? 12 : 0)",
+    "note": "set_qpm 改返 void；修正拼写概念 HasDuration；修复错误五度圈 degree() 为主音音级 tonic() (0..11)。",
+    "noteEn": "Tempo::set_qpm returns void like every other mutator. The misspelled concept HashDuration becomes HasDuration. KeySignature::degree() is replaced by tonic(), returning the tonic pitch class (7 * fifths + 9 * minor) mod 12 (0..11, floored modulo; add 12 when ks.minor for a 24-key major/minor index), fixing 0.6 reverse circle-of-fifths direction and u8 underflow on flat keys."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "note->pitch\n(*note).pitch",
+    "new": "note.pitch",
+    "note": "事件与轨道为纯值语义结构体，移除伪装指针的 operator-> 与 operator*。",
+    "noteEn": "event.h: Events are plain values; the pointer-like operator-> and operator* are removed."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "NoteArr<T>, PedalArr<T>, ... (8 *Arr)",
+    "new": "EventColumns<Note<T>> cols(notes);\ncols.column<2>()",
+    "note": "统一模板的 EventColumns<E> + events_from_columns<E> 取代 8 个宏生成 *Arr 类，公共头移除 MetaMacro.h。",
+    "noteEn": "One descriptor-driven generic EventColumns<E> (size(), column<I>(), const/mutable for_each, to_events()) plus events_from_columns<E>() (excluding TextEvent) replaces 8 macro-generated *Arr structs and drops MetaMacro.h from public headers."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "uint8_t* p = roll.release();\ndelete[] p;",
+    "new": "vec<pianoroll_t> data = std::move(roll).take();",
+    "note": "Pianoroll 底层改为 vec<u8>，用 O(1) std::move(roll).take() 取代需手动 delete[] 的裸指针 release()。",
+    "noteEn": "pianoroll.h: backed by vec<pianoroll_t>, moving the vector out in O(1) instead of a raw pointer freed with delete[]; afterwards every dimension is 0 and span() is empty. score.pianoroll() returns a ScorePianoroll with axes (mode, track, pitch, time)."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "Synthesizer(soundfont, sample_rate, quality)\n-> psynth::AudioData",
+    "new": "Synthesizer(soundfont, {.sample_rate = 44100})\nrender(score, {.channels = AudioChannels::Mono}) -> AudioBuffer",
+    "note": "动态加载 FluidSynth 2.6+ 取代 prestosynth；拆分 SynthSettings 与 RenderOptions（含 sample_frames 与 stop_token）。",
+    "noteEn": "Runtime-loaded FluidSynth 2.6+ (Lesser General Public License, LGPL) replaces prestosynth. Splits SynthSettings (including optional library_path, gain = 0.2, interpolation, cpu_cores = 1) from per-call RenderOptions (channels, sample_frames, tail_seconds, stop_token). Renders pitch bends, Control Change 64 (CC64) sustain, and controls with fresh state per call (up to 256 tracks, drum Bank 128 lock, and General MIDI preset fallback)."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "read_file(path)\nwrite_file(path, buf)",
+    "new": "Score<Tick>::read_midi(path, opts)\nscore.write_midi(path)",
+    "note": "移除通用裸字节读写函数 read_file / write_file；MIDI 文件直走 Score::read_midi / write_midi，WAV 直走 write_wav。",
+    "noteEn": "Raw byte file helpers (read_file, write_file, read_score_file) leave the public C++ surface; use <fstream> for arbitrary bytes, write_wav for WAV, and Score<T>::read_midi(path, opts) / score.write_midi(path) for MIDI files (rejecting directories and named pipes (FIFOs) via std::filesystem::filesystem_error). ABC files go through matching free functions (read_abc/write_abc) in the optional symusic::abc adapter."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "score.clip(s, e, true)\nscore.trim(s, e, 0, \"truncate\", \"truncate\")\nops::adjust_time(...)",
+    "new": "score.clip(s, e, {.tail = ClipMode::Drop})\nscore.clip(s, e, {.head = ClipMode::Cut, .tail = ClipMode::Cut})\nscore.adjust_time(...)",
+    "note": "clip 统一接收 ClipOptions (head/tail 枚举)，移除字符串模式的 trim 与原地修改的 ops::* 辅助函数。",
+    "noteEn": "clip takes ClipOptions (head = ClipMode::Drop, tail = ClipMode::Keep of enum class ClipMode { Keep, Drop, Cut }) instead of bool clip_end. The window [s, e) is half-open, so ClipMode::Drop drops a zero-duration note at e. trim, string modes, min_overlap, and mutating ops::* helpers are removed; returning score.adjust_time(...) replaces void ops::adjust_time."
+  },
+  {
+    "lang": "C++",
+    "sev": "C++ Core",
+    "cat": "C++ Core & Storage",
+    "old": "Linked prestosynth + pyvec\n+ vendored include/argparse.h",
+    "new": "find_package(symusic REQUIRED)\nsymusic::symusic (cxx_std_20)",
+    "note": "公共头文件仅依赖 C++20 标准库，minimidi 与 fmt 均改为 PRIVATE 链接，清理 vendor/ 与 include/argparse.h。",
+    "noteEn": "Clean, stdlib-only public C++20 headers (CMakeLists.txt, cmake/InstallCore.cmake) with minimidi and fmt linked PRIVATE and without prestosynth, anchorvec (formerly pyvec), zpp_bits, vendor/, or include/argparse.h."
+  }
+]
