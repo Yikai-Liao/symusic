@@ -176,8 +176,8 @@
     "cat": "Operations & Mutability",
     "old": "track.trim(start, end)\ntrack.trim(start, end, end_mode=\"truncate\")\ntrack.trim(start, end, start_mode=\"truncate\", end_mode=\"truncate\")",
     "new": "track.clip(start, end, tail=\"drop\")\ntrack.clip(start, end, tail=\"cut\")\ntrack.clip(start, end, head=\"cut\", tail=\"cut\")",
-    "note": "trim 合并进 clip(start, end, head=..., tail=...)（drop/cut/keep），移除 min_overlap；Score 同步支持。",
-    "noteEn": "trim merges into clip: start_mode becomes head and end_mode becomes tail, with \"remove\", \"truncate\" and \"retain\" renamed to \"drop\", \"cut\" and \"keep\". The defaults differ: trim dropped at both ends, clip keeps tails. min_overlap is removed. With head=\"cut\", tail=\"cut\" every kept duration is the note's overlap with the window, so filter the result by duration; for modes that keep a side, filter the source by overlap first, as in src.notes = src.notes.filtered(lambda n: min(n.end, end) - max(n.time, start) >= k) on a copy src. A note starting exactly at end is now always dropped, which end_mode=\"retain\" kept. clip also exists on Score, where 0.6 trim was not bound."
+    "note": "trim 合并进 clip(start, end, head=..., tail=...)（drop/cut/keep），移除 min_overlap；注意 0.6.0 旧谓词为 n.end - start >= k and end - n.time >= k（区别于裁剪后实际覆盖 >= k）。",
+    "noteEn": "trim merges into clip: start_mode becomes head and end_mode becomes tail, with \"remove\", \"truncate\" and \"retain\" renamed to \"drop\", \"cut\" and \"keep\". The defaults differ: trim dropped at both ends, clip keeps tails. min_overlap is removed. For the new overlap intent (\"keep notes covering >= k ticks of [start, end)\"), head=\"cut\", tail=\"cut\" makes duration equal overlap so filtering by duration >= k suffices (for modes keeping a side, filter a copy with min(n.end, end) - max(n.time, start) >= k). Note that 0.6.0 trim(..., min_overlap=k, \"truncate\", \"truncate\") checked n.end - start >= k and end - n.time >= k instead (which kept Note(20, 1, 60, 80) inside [0, 100) for k=10): apply that legacy predicate before clip if exact 0.6.0 retention is needed. A note starting exactly at end is now always dropped, which end_mode=\"retain\" kept. clip also exists on Score, where 0.6 trim was not bound."
   },
   {
     "lang": "Python",
@@ -201,10 +201,19 @@
     "lang": "Python",
     "sev": "Silent trap",
     "cat": "Operations & Mutability",
-    "old": "copy.copy(notes)\ncopy.deepcopy([score, track])",
-    "new": "copy.deepcopy(notes)\ncopy.deepcopy([score, track])",
-    "note": "静默陷阱：copy.copy(notes) 现为浅拷贝（改元素会影响原表）；copy.deepcopy 现透传 memo 保持父子对象引用一致。",
-    "noteEn": "0.6 copy.copy of an EventList or TrackList copied its elements; 0.7 makes it shallow, as for list, so editing an element of the copy edits the source. Use copy.deepcopy for independent elements. copy.deepcopy now uses the caller's memo: when track belongs to score, the copied list holds the copied score and that score's own copied track, where 0.6 made two unrelated copies."
+    "old": "copy.copy(notes) / score.tracks.copy()\ncopy.copy(score.tracks)\ncopy.deepcopy([score, track])",
+    "new": "copy.deepcopy(notes) / copy.deepcopy(score.tracks)\ncopy.copy(score.tracks)\ncopy.deepcopy([score, track])",
+    "note": "静默陷阱：0.6.0 中 copy.copy(TrackList) 本已共享轨道，仅 copy.copy(notes) / notes.copy() / score.tracks.copy() 深拷贝；0.7 列表浅拷贝统一与 list 对齐，需独立元素请用 copy.deepcopy；deepcopy 现透传 memo 保持父子引用一致。",
+    "noteEn": "In 0.6.0, copy.copy(EventList), notes.copy(), and score.tracks.copy() deep-copied elements, whereas copy.copy(TrackList) already shared track handles. In 0.7, both copy.copy(x) and x.copy() are shallow on EventList and TrackList (matching list), so copy.copy(score.tracks) keeps sharing tracks while copy.copy(notes) / score.tracks.copy() callers wanting independent elements must use copy.deepcopy(...). copy.deepcopy now also uses the caller's memo: when track belongs to score, the copied list holds the copied score and that score's own copied track, where 0.6 made two unrelated copies."
+  },
+  {
+    "lang": "Python",
+    "sev": "Silent trap",
+    "cat": "Operations & Mutability",
+    "old": "n = Note(0, 480, 60, 80)\nt = Track(notes=[n]); n.pitch = 64",
+    "new": "t = Track(notes=[n.copy()])",
+    "note": "静默陷阱（0.6.0 实测）：0.6.0 从普通 Python 列表构造 Track(notes=[n]) 会拷贝元素（轨内仍为 60）；0.7 共享 n 的句柄（随后改 n.pitch 会同步改到轨内），需要独立事件请传 [n.copy()]。",
+    "noteEn": "Silent change verified on 0.6.0: constructing a list or Track/Score from a Python iterable ([n]) copied elements in 0.6.0 (leaving t.notes[0].pitch == 60), whereas 0.7 shares n's handle (so n.pitch = 64 mutates t.notes[0]). Pass [n.copy()] when independent elements are needed."
   },
   {
     "lang": "Python",
@@ -383,8 +392,8 @@
     "cat": "Constructors & I/O",
     "old": "pickle.loads(v06_score_bytes)",
     "new": "# In 0.6: score.dump_midi(\"tmp.mid\")\n# In 0.7: Score.read_midi(\"tmp.mid\")",
-    "note": "静默陷阱：Pickle 升级为私有 SYMZ v3 格式并拒绝 0.6 数据；跨版本迁移请先在 0.6 导出为标准 MIDI。",
-    "noteEn": "Pickles are for inter-process transport, not archival storage. 0.7 uses a private C++20 little-endian codec in bindings/python/ with a versioned SYMZ v3 header and rejects 0.6 payloads. Re-exporting via MIDI migrates musical content, but note MIDI does not preserve arbitrary Second timestamps, negative times, or shared object references."
+    "note": "静默陷阱：Pickle 升级为私有 SYMZ v3 格式并拒绝 0.6 数据；跨版本请先在 0.6 转出 MIDI。注意 0.6 dump_midi 不写 track.pedals，自行构造 Pedal 且无 CC64 的旧数据须在 0.6 导出前补写 CC64（已有 CC64 时勿重复生成）。",
+    "noteEn": "Pickles are for inter-process transport, not archival storage. 0.7 uses a private C++20 little-endian codec in bindings/python/ with a versioned SYMZ v3 header and rejects 0.6 payloads. Re-exporting via MIDI migrates musical content, but note MIDI does not preserve arbitrary Second timestamps, negative times, or shared object references. 0.6.0 pedal-only warning: 0.6 dump_midi only wrote track.controls and ignored track.pedals, so workflows that constructed Pedal objects directly without matching CC64 controls must convert pedal-only intervals to CC64 pairs before dumping MIDI in 0.6 (skipping tracks that already have matching CC64 to avoid duplicates)."
   },
   {
     "lang": "Python",

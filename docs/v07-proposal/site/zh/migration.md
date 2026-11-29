@@ -1,13 +1,13 @@
 ---
-title: 变更对照 (73)
+title: 变更对照 (74)
 ---
 
 <TrackBanner
   track="Migration"
-  version="57 Python + 16 C++"
+  version="58 Python + 16 C++"
   versionTone="amber"
-  title="0.6 → 0.7 变更对照（73 项）"
-  summary="按语言、级别（22 处静默陷阱、5 条 0.7 兼容告警/4 组垫片、15 项 C++ Core 变更）或关键字检索。"
+  title="0.6 → 0.7 变更对照（74 项）"
+  summary="按语言、级别（23 处静默陷阱、5 条 0.7 兼容告警/4 组垫片、15 项 C++ Core 变更）或关键字检索。"
 />
 
 <div class="rev-strip">

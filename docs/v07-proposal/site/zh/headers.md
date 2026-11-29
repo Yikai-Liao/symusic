@@ -33,7 +33,7 @@ title: 头文件与规范
         { id: 'symusic-ops',   label: 'ops.h · conversion.h', path: 'include/symusic/ops.h 与 conversion.h', badge: '0.7', tone: 'green', summary: '面向 ValueStorage 的自由辅助函数：sort_tracks、sort_events、is_sorted、convert_time 与批量 convert_times。' },
         { id: 'symusic-soa',   label: 'soa.h · pianoroll.h', path: 'include/symusic/soa.h 与 pianoroll.h', badge: '0.7', tone: 'green', summary: '描述符驱动的统一 EventColumns<E> + events_from_columns（取代 8 个 *Arr 结构体），以及 vec<u8> 支撑的 TrackPianoroll / ScorePianoroll（O(1) take()）。' },
         { id: 'symusic-audio', label: 'audio.h', path: 'include/symusic/audio.h', badge: '0.7 MIT', tone: 'green', summary: '零依赖纯 MIT 的 AudioBuffer、RenderOptions 与 to_wav()/write_wav()，供全部配套合成包共享（FluidSynth/PrestoSynth 位于 packages/*）。' },
-        { id: 'symusic-c-abi', label: 'c_score_abi.h', path: 'include/symusic/c_score_abi.h（0.7 零依赖 C99 ABI）', badge: '0.7 ABI', tone: 'blue', summary: '零依赖 C99 结构体数组（Array of Structures, AoS）跨语言互通协议 + 无状态内联领域函数 + C++ OwnedCScore/CScoreView 与 Python Score.from_c_score。' }
+        { id: 'symusic-c-abi', label: 'c_score_abi.h', path: 'include/symusic/c_score_abi.h（0.7 零依赖 C99 ABI）', badge: '0.7 ABI', tone: 'blue', summary: '零依赖 C99 打包字节视图结构体数组（Array of Structures, AoS）跨语言互通协议 + memcpy 按值访问器 + 无状态内联函数 + C++ OwnedCScore/CScoreView 与 Python Score.from_c_score。' }
       ]
     },
     {
@@ -46,7 +46,7 @@ title: 头文件与规范
       title: 'pyvec 与 minimidi (0.7)',
       items: [
         { id: 'pyvec-hpp',     label: 'pyvec/pyvec.hpp', path: 'pyvec/cpp/include/pyvec/pyvec.hpp', badge: 'v0.2', tone: 'purple', summary: '零依赖 C++20 单头文件（Slice、PyVec<T>、FlatPin 写时复制零拷贝导出、定型 make_pinned<T>）。' },
-        { id: 'minimidi-hpp',  label: 'minimidi/minimidi.hpp', path: 'minimidi/include/minimidi/minimidi.hpp', badge: 'v0.10', tone: 'green', summary: '零依赖纯 C++20 单头文件：统一 Event（4B ChannelMessage + 零拷贝 MetaView/SysExView）、拉取式 SmfView/TrackView、作用域 SmfWriter::write_track 与 24B 单块 Arena MidiFile + 原始字节回放。' }
+        { id: 'minimidi-hpp',  label: 'minimidi/minimidi.hpp', path: 'minimidi/include/minimidi/minimidi.hpp', badge: 'v0.10', tone: 'green', summary: '零依赖纯 C++20 单头文件：对称 MidiFile/MidiFileReader/MidiFileWriter + MidiTrack/MidiTrackReader/MidiTrackWriter，统一 Event（4B ChannelMessage + 零拷贝 Meta/SysEx），以及 24B 单块 Arena MidiFile 与原始负载回放。' }
       ]
     }
   ]"
@@ -203,8 +203,9 @@ minimidi/
   CMakeLists.txt & CMakePresets.json  # CMake 3.21+、minimidi::minimidi 目标与 dev/asan-ubsan/release 预设
   cmake/                              # minimidiConfig.cmake + ConfigVersion.cmake
   include/minimidi/
-    minimidi.hpp                      # 零依赖纯 C++20 单头文件（Event、SmfView/TrackView、作用域 SmfWriter、24B Arena MidiFile + 原始字节回放）
-  tests/ & bench/                     # 畸形 VLQ/SMPTE/SysEx 测试语料与吞吐基准
+    minimidi.hpp                      # 零依赖纯 C++20 单头文件（Event、MidiFileReader/Writer、24B Arena MidiFile + 原始负载回放）
+  bindings/python/                    # 可选独立 Python 绑定（pip install minimidi，零依赖 symusic）
+  tests/ & bench/                     # 畸形 VLQ/SMPTE/SysEx 测试语料与流式 vs 实体化吞吐基准
   tools/check.py                      # 共享仓库卫生 / 头文件 / 提交检查 CLI
   docs/ & AGENTS.md                   # 字节流格式契约、统一 C++20 规则与 Agent 索引
 ```
@@ -272,6 +273,7 @@ template<TType T>
 struct TimeStamp {
     using ttype = T;
     using unit  = typename T::unit;
+    bool operator==(const TimeStamp&) const = default; // 使派生事件的 = default operator== 在 C++20 下合法编译
 };
 
 template<typename T>
@@ -741,7 +743,9 @@ template<TType To, TType From>
 
 namespace symusic {
 
-// soa.h — 统一描述符驱动的列式视图（排除 TextEvent；KeySignature::minor 映射为 u8）
+// soa.h — 统一描述符驱动的列式视图（排除 TextEvent；KeySignature::minor 映射为 u8）。
+// 返回类型或回调类型依赖调用方的纯标准库薄模板（column<I>、for_each、events_from_columns）保留在安装头内联定义；
+// 固定时间单位的重型实现全部留在 src/。
 template<typename E>
 concept ColumnEvent = TimeEvent<E> && !std::same_as<E, TextEvent<typename E::ttype>>;
 
@@ -875,6 +879,7 @@ void write_wav(
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -891,7 +896,10 @@ typedef union {
     float   value;
 } SymusicCTime;
 
-/* 零拷贝 AoS 事件结构体：与 C++20 标准布局事件及 Go 切片字节级对齐 */
+/* 零拷贝 AoS 事件值类型：与 C++20 标准布局事件及 Go 切片字节级对齐。
+ * SymusicCTexts / SymusicCTrack / SymusicCScore 中的数值数组指针统一使用 `const void*`
+ * 打包字节视图（通过下方 symusic_c_*_at() memcpy 访问器按值读取），彻底消除直指 C++
+ * std::vector<Note<T>> 内存时的 C/C++ 严格别名与指针算术未定义行为（Undefined Behavior, UB）。 */
 typedef struct {
     SymusicCTime time;
     SymusicCTime duration;
@@ -933,47 +941,94 @@ typedef struct {
 
 /* 变长 UTF-8 文本：仅此一处用 Arrow 风格偏移数组，避免每条字符串独立堆分配。
  * utf8_offsets 含 (count + 1) 项（count == 0 时可为 NULL）；
- * 第 i 条为 utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]。 */
+ * 第 i 条为 utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]；time 为打包 SymusicCTime 字节视图。 */
 typedef struct {
-    size_t              count;
-    const SymusicCTime* time;
-    const uint8_t*      utf8_data;
-    const size_t*       utf8_offsets;
+    size_t         count;
+    const void*    time; /* 打包 SymusicCTime[count]；用 symusic_c_time_at 按值读取 */
+    const uint8_t* utf8_data;
+    const size_t*  utf8_offsets;
 } SymusicCTexts;
 
 typedef struct {
-    const char*              name;
-    size_t                   name_len; /* UTF-8，显式长度 */
-    uint8_t                  program;  /* 0..127 */
-    uint8_t                  is_drum;  /* 0 或 1 */
-    const SymusicCNote*      notes;
-    size_t                   note_count;
-    const SymusicCControl*   controls;
-    size_t                   control_count;
-    const SymusicCPitchBend* pitch_bends;
-    size_t                   pitch_bend_count;
-    SymusicCTexts            lyrics;
+    const char*   name;
+    size_t        name_len; /* UTF-8，显式长度 */
+    uint8_t       program;  /* 0..127 */
+    uint8_t       is_drum;  /* 0 或 1 */
+    const void*   notes;    /* 打包 SymusicCNote[note_count]；用 symusic_c_note_at 读取 */
+    size_t        note_count;
+    const void*   controls; /* 打包 SymusicCControl[control_count]；用 symusic_c_control_at 读取 */
+    size_t        control_count;
+    const void*   pitch_bends; /* 打包 SymusicCPitchBend[pitch_bend_count] */
+    size_t        pitch_bend_count;
+    SymusicCTexts lyrics;
 } SymusicCTrack;
 
 typedef struct SymusicCScore {
-    size_t                       struct_size; /* sizeof(SymusicCScore)，向前兼容 */
-    uint32_t                     abi_version; /* SYMUSIC_C_ABI_VERSION (1) */
-    uint32_t                     flags;       /* v1 固定为 0 */
-    int32_t                      tpq;         /* >= 1 */
-    uint8_t                      ttype;       /* SYMUSIC_TTYPE_{TICK,QUARTER,SECOND} */
-    const SymusicCTrack*         tracks;
-    size_t                       track_count;
-    const SymusicCTempo*         tempos;
-    size_t                       tempo_count;
-    const SymusicCTimeSignature* time_signatures;
-    size_t                       time_signature_count;
-    const SymusicCKeySignature*  key_signatures;
-    size_t                       key_signature_count;
-    SymusicCTexts                markers;
+    size_t               struct_size; /* sizeof(SymusicCScore)，向前兼容 */
+    uint32_t             abi_version; /* SYMUSIC_C_ABI_VERSION (1) */
+    uint32_t             flags;       /* v1 固定为 0 */
+    int32_t              tpq;         /* >= 1 */
+    uint8_t              ttype;       /* SYMUSIC_TTYPE_{TICK,QUARTER,SECOND} */
+    const SymusicCTrack* tracks;      /* private_data 内实际分配的 SymusicCTrack[track_count] */
+    size_t               track_count;
+    const void*          tempos;      /* 打包 SymusicCTempo[tempo_count] */
+    size_t               tempo_count;
+    const void*          time_signatures; /* 打包 SymusicCTimeSignature[time_signature_count] */
+    size_t               time_signature_count;
+    const void*          key_signatures;  /* 打包 SymusicCKeySignature[key_signature_count] */
+    size_t               key_signature_count;
+    SymusicCTexts        markers;
     /* 只释放 private_data（绝不 free(self)）并置 release = NULL；支持按值移动 */
     void (*release)(struct SymusicCScore* self);
     void* private_data;
 } SymusicCScore;
+
+/* 零 UB 按值访问器（-O2/-O3 下编译为单条寄存器加载指令，零额外拷贝） */
+static inline SymusicCTime symusic_c_time_at(const void* times, size_t index) {
+    SymusicCTime out;
+    memcpy(&out, (const unsigned char*)times + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCNote symusic_c_note_at(const void* notes, size_t index) {
+    SymusicCNote out;
+    memcpy(&out, (const unsigned char*)notes + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCControl symusic_c_control_at(const void* controls, size_t index) {
+    SymusicCControl out;
+    memcpy(&out, (const unsigned char*)controls + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCPitchBend symusic_c_pitch_bend_at(const void* pitch_bends, size_t index) {
+    SymusicCPitchBend out;
+    memcpy(&out, (const unsigned char*)pitch_bends + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCTempo symusic_c_tempo_at(const void* tempos, size_t index) {
+    SymusicCTempo out;
+    memcpy(&out, (const unsigned char*)tempos + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCTimeSignature symusic_c_time_signature_at(
+    const void* time_signatures, size_t index
+) {
+    SymusicCTimeSignature out;
+    memcpy(&out, (const unsigned char*)time_signatures + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCKeySignature symusic_c_key_signature_at(
+    const void* key_signatures, size_t index
+) {
+    SymusicCKeySignature out;
+    memcpy(&out, (const unsigned char*)key_signatures + index * sizeof(out), sizeof(out));
+    return out;
+}
 
 /* 纯 C99 无状态领域小函数（零链接，不依赖 <math.h> / -lm） */
 static inline int symusic_is_valid_midi7(int64_t v) { return v >= 0 && v <= 127; }
@@ -1045,13 +1100,13 @@ public:
 template<TType T>
 [[nodiscard]] OwnedCScore into_c_score(Score<T>&& score);
 template<TType T>
-[[nodiscard]] CScoreView borrow_c_score(const Score<T>& score);
+[[nodiscard]] CScoreView borrow_c_score(const Score<T>& score); // 视图存续期间 score 须存活且不得修改/重分配
 template<TType T>
 CScoreView borrow_c_score(const Score<T>&&) = delete; // 编译期禁止借用临时对象
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c);
+[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c); // 借读：绝不调用 c.release()
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&& owned);
+[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&& owned);    // 接管：由 RAII 恰好释放一次（抛异常亦同）
 
 } // namespace symusic
 ```
@@ -1378,7 +1433,7 @@ using ChannelBody = std::variant<
     ChannelPressure,
     PitchBend>; // 3 B（2 B 载荷 + 1 B 标签）
 
-// 流式 TrackView 与拥有型 MidiTrack 共享的 4 B 组合值类型
+// 流式 MidiTrackReader 与拥有型 MidiTrack 共享的 4 B 组合值类型
 struct ChannelMessage {
     std::uint8_t channel = 0; // 0..15；只写一次，不在 7 个结构体中重复
     ChannelBody  body    = NoteOff{};
@@ -1387,8 +1442,8 @@ struct ChannelMessage {
     bool               operator==(const ChannelMessage&) const = default;
 };
 
-// 变长 Meta 与 SysEx 零拷贝视图（type/kind 独立字段）
-struct MetaView {
+// 变长 Meta 与 SysEx 零拷贝载荷（type/kind 独立字段）
+struct Meta {
     std::uint8_t type = 0;
     ByteSpan     data = {};
 
@@ -1398,14 +1453,14 @@ struct MetaView {
     [[nodiscard]] std::string_view                 text() const noexcept;
 };
 
-struct SysExView {
+struct SysEx {
     std::uint8_t kind = 0xF0; // 0xF0 或 0xF7
     ByteSpan     data = {};
 };
 
-using EventBody = std::variant<ChannelMessage, MetaView, SysExView>;
+using EventBody = std::variant<ChannelMessage, Meta, SysEx>;
 
-// 流式 TrackView 与拥有型 MidiTrack 共同产出的唯一 Event 类型
+// 流式 MidiTrackReader 与拥有型 MidiTrack 共同产出的唯一 Event 聚合体
 struct Event {
     std::uint64_t tick = 0;
     EventBody     body = ChannelMessage{};
@@ -1418,45 +1473,41 @@ struct ParseError : std::runtime_error {
     ParseError(const std::string& msg, std::size_t off, std::size_t trk, std::size_t ev);
 };
 
-class TrackView {
+class MidiTrackReader {
 public:
     [[nodiscard]] std::size_t track_index() const noexcept;
     [[nodiscard]] ByteSpan    raw_bytes() const noexcept;
 
+    // 按文件顺序流式回调 Event；fn 返回 false 立即早停。
+    // 读到 End-of-Track 时返回 eot_delta，提前停止或缺少 EOT 时返回 std::nullopt。
     template<typename Fn>
         requires(std::invocable<Fn&, const Event&>)
-    std::uint32_t for_each(Fn&& fn) const; // 返回 eot_delta；fn 返回 false 时立即早停
+    [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 
-class TrackRange {
+class MidiFileReader {
 public:
     class Iterator {
     public:
-        [[nodiscard]] TrackView operator*() const noexcept;
-        Iterator&               operator++();
-        bool                    operator==(std::default_sentinel_t) const noexcept;
+        [[nodiscard]] MidiTrackReader operator*() const noexcept;
+        Iterator&                     operator++();
+        bool                          operator==(std::default_sentinel_t) const noexcept;
     };
 
-    [[nodiscard]] Iterator                begin() const;
+    [[nodiscard]] static MidiFileReader   from_bytes(ByteSpan bytes); // O(1) 校验文件头，零堆分配
+    [[nodiscard]] const Header&           header() const noexcept;
+    [[nodiscard]] Iterator                begin() const; // for (MidiTrackReader t : reader)
     [[nodiscard]] std::default_sentinel_t end() const noexcept;
 };
 
-class SmfView {
+class MidiTrackWriter {
 public:
-    Header header{};
-
-    [[nodiscard]] static SmfView parse(ByteSpan bytes); // O(1) 校验文件头，零堆分配
-    [[nodiscard]] TrackRange     tracks() const noexcept;
-};
-
-class TrackWriter {
-public:
-    TrackWriter(const TrackWriter&)            = delete;
-    TrackWriter& operator=(const TrackWriter&) = delete;
+    MidiTrackWriter(const MidiTrackWriter&)            = delete;
+    MidiTrackWriter& operator=(const MidiTrackWriter&) = delete;
 
     void write(std::uint32_t delta, ChannelMessage msg);
-    void write(std::uint32_t delta, MetaView msg);
-    void write(std::uint32_t delta, SysExView msg);
+    void write(std::uint32_t delta, Meta msg);
+    void write(std::uint32_t delta, SysEx msg);
     void write(std::uint32_t delta, const EventBody& body);
     void write_tempo(std::uint32_t delta, std::uint32_t mspq);
     void write_time_signature(std::uint32_t delta, const TimeSignatureData& ts);
@@ -1464,13 +1515,13 @@ public:
     void write_text(std::uint32_t delta, MetaType type, std::string_view text);
 };
 
-class SmfWriter {
+class MidiFileWriter {
 public:
-    SmfWriter(std::uint16_t format, Division division);
-    SmfWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
+    MidiFileWriter(std::uint16_t format, Division division);
+    MidiFileWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
 
     template<typename Fn>
-        requires(std::invocable<Fn&, TrackWriter&>)
+        requires(std::invocable<Fn&, MidiTrackWriter&>)
     void write_track(Fn&& fn, std::uint32_t eot_delta = 0);
 
     [[nodiscard]] std::vector<std::uint8_t> finish();
@@ -1478,7 +1529,7 @@ public:
 };
 
 // 单块 Arena 拥有型轨道：24 B 平凡可拷贝/可析构记录数组 + 单块连续 bytes_ arena。
-// 零逐条 malloc、零析构循环、零第三方依赖；迭代直接产出与 TrackView 相同的 Event。
+// 零逐条 malloc、零析构循环、零第三方依赖；返回 const Event（编译期禁止 track[0] = ev）。
 class MidiTrack {
 public:
     std::uint32_t eot_delta = 0;
@@ -1487,31 +1538,37 @@ public:
     [[nodiscard]] bool        empty() const noexcept;
     void                      reserve(std::size_t event_count, std::size_t payload_bytes = 0);
 
-    [[nodiscard]] Event operator[](std::size_t i) const noexcept;
-    [[nodiscard]] Event at(std::size_t i) const;
+    [[nodiscard]] const Event operator[](std::size_t i) const noexcept;
+    [[nodiscard]] const Event at(std::size_t i) const;
 
     class Iterator {
     public:
-        [[nodiscard]] Event operator*() const noexcept;
-        Iterator&           operator++() noexcept;
-        bool                operator==(const Iterator&) const noexcept = default;
+        using difference_type = std::ptrdiff_t;
+        using value_type      = Event;
+
+        [[nodiscard]] const Event operator*() const noexcept;
+        Iterator&                 operator++() noexcept;
+        Iterator                  operator++(int) noexcept;
+        bool                      operator==(const Iterator&) const noexcept = default;
     };
 
     [[nodiscard]] Iterator begin() const noexcept;
     [[nodiscard]] Iterator end() const noexcept;
 
     void push(std::uint64_t tick, ChannelMessage msg);
-    void push(std::uint64_t tick, MetaView msg);
-    void push(std::uint64_t tick, SysExView msg);
+    void push(std::uint64_t tick, Meta msg);
+    void push(std::uint64_t tick, SysEx msg);
     void push(const Event& ev);
     void push_tempo(std::uint64_t tick, std::uint32_t mspq);
     void push_time_signature(std::uint64_t tick, const TimeSignatureData& ts);
     void push_key_signature(std::uint64_t tick, const KeySignatureData& ks);
     void push_text(std::uint64_t tick, MetaType type, std::string_view text);
 
+    void replace(std::size_t i, const Event& ev);
+    void erase(std::size_t i);
     void sort(); // 仅对 24 B POD 记录按 tick 稳定排序
     void clear() noexcept;
-    void compact();
+    void compact(); // 回收 replace() / erase() 留下的未使用 bytes_ arena 空间
 
     [[nodiscard]] bool operator==(const MidiTrack& other) const noexcept;
 
@@ -1547,7 +1604,8 @@ struct MidiFile {
     [[nodiscard]] std::vector<std::uint8_t> to_bytes() const;
     void                                    write_file(const std::filesystem::path& path) const;
 
-    // 独立无损原始字节重放（原样写出负载，含 >127 通道数据字节）
+    // 独立原始负载回放（保留精确 tick、顺序、含 >127 字节在内的原始负载与 EOT delta；
+    // 状态字节允许确定性重编码，不承诺对 running status 原样逐字节一致）
     [[nodiscard]] std::vector<std::uint8_t> to_bytes_raw() const;
     void                                    write_file_raw(const std::filesystem::path& path) const;
     bool                                    operator==(const MidiFile&) const = default;

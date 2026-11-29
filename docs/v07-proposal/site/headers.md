@@ -33,7 +33,7 @@ title: Headers & Spec
         { id: 'symusic-ops',   label: 'ops.h · conversion.h', path: 'include/symusic/ops.h & conversion.h', badge: '0.7', tone: 'green', summary: 'Free ValueStorage helpers: sort_tracks, sort_events, is_sorted, convert_time, and batch convert_times.' },
         { id: 'symusic-soa',   label: 'soa.h · pianoroll.h', path: 'include/symusic/soa.h & pianoroll.h', badge: '0.7', tone: 'green', summary: 'Single descriptor-driven EventColumns<E> + events_from_columns (replacing 8 *Arr structs), and vec<u8>-backed TrackPianoroll / ScorePianoroll with O(1) take().' },
         { id: 'symusic-audio', label: 'audio.h', path: 'include/symusic/audio.h', badge: '0.7 MIT', tone: 'green', summary: 'Zero-dependency pure-MIT AudioBuffer, RenderOptions, and to_wav()/write_wav() shared across all companion synth packages (FluidSynth/PrestoSynth live in packages/*).' },
-        { id: 'symusic-c-abi', label: 'c_score_abi.h', path: 'include/symusic/c_score_abi.h (0.7 Zero-Dep C99 ABI)', badge: '0.7 ABI', tone: 'blue', summary: 'Zero-dependency C99 Array of Structures (AoS) interchange protocol + stateless inline domain helpers + C++ OwnedCScore/CScoreView & Python Score.from_c_score.' }
+        { id: 'symusic-c-abi', label: 'c_score_abi.h', path: 'include/symusic/c_score_abi.h (0.7 Zero-Dep C99 ABI)', badge: '0.7 ABI', tone: 'blue', summary: 'Zero-dependency C99 packed byte-view Array of Structures (AoS) interchange protocol + memcpy accessors + stateless inline helpers + C++ OwnedCScore/CScoreView & Python Score.from_c_score.' }
       ]
     },
     {
@@ -46,7 +46,7 @@ title: Headers & Spec
       title: 'pyvec & minimidi (0.7)',
       items: [
         { id: 'pyvec-hpp',     label: 'pyvec/pyvec.hpp', path: 'pyvec/cpp/include/pyvec/pyvec.hpp', badge: 'v0.2', tone: 'purple', summary: 'Zero-dependency C++20 single header (Slice, PyVec<T>, FlatPin CoW export, finalized make_pinned<T>).' },
-        { id: 'minimidi-hpp',  label: 'minimidi/minimidi.hpp', path: 'minimidi/include/minimidi/minimidi.hpp', badge: 'v0.10', tone: 'green', summary: 'Zero-dependency C++20 single header: unified Event (4B ChannelMessage + zero-copy MetaView/SysExView), pull SmfView/TrackView, scoped SmfWriter::write_track, and 24B arena-backed MidiFile + raw byte replay.' }
+        { id: 'minimidi-hpp',  label: 'minimidi/minimidi.hpp', path: 'minimidi/include/minimidi/minimidi.hpp', badge: 'v0.10', tone: 'green', summary: 'Zero-dependency C++20 single header: symmetric MidiFile/MidiFileReader/MidiFileWriter + MidiTrack/MidiTrackReader/MidiTrackWriter, unified Event (4B ChannelMessage + zero-copy Meta/SysEx), and 24B arena-backed MidiFile with raw payload replay.' }
       ]
     }
   ]"
@@ -203,8 +203,9 @@ minimidi/
   CMakeLists.txt & CMakePresets.json  # CMake 3.21+, minimidi::minimidi target + dev/asan-ubsan/release presets
   cmake/                              # minimidiConfig.cmake + ConfigVersion.cmake
   include/minimidi/
-    minimidi.hpp                      # Zero-dependency C++20 single header (Event, SmfView/TrackView, scoped SmfWriter, 24B arena MidiFile + raw replay)
-  tests/ & bench/                     # Malformed VLQ/SMPTE/SysEx corpus & throughput benchmarks
+    minimidi.hpp                      # Zero-dependency C++20 single header (Event, MidiFileReader/Writer, 24B arena MidiFile + raw payload replay)
+  bindings/python/                    # Optional standalone Python binding (pip install minimidi, zero dep on symusic)
+  tests/ & bench/                     # Malformed VLQ/SMPTE/SysEx corpus & streaming vs materialized benchmarks
   tools/check.py                      # Shared repo hygiene / header / commit checker CLI
   docs/ & AGENTS.md                   # Wire-format contract, unified C++20 rules, agent routing
 ```
@@ -272,6 +273,7 @@ template<TType T>
 struct TimeStamp {
     using ttype = T;
     using unit  = typename T::unit;
+    bool operator==(const TimeStamp&) const = default; // Required so derived events' = default operator== compiles in C++20
 };
 
 template<typename T>
@@ -741,7 +743,9 @@ template<TType To, TType From>
 
 namespace symusic {
 
-// soa.h — single descriptor-driven column view (excludes TextEvent; KeySignature::minor as u8)
+// soa.h — single descriptor-driven column view (excludes TextEvent; KeySignature::minor as u8).
+// Thin stdlib-only templates whose return/callable type depends on callers (column<I>, for_each,
+// events_from_columns) remain inline in the installed header; fixed-unit implementations stay in src/.
 template<typename E>
 concept ColumnEvent = TimeEvent<E> && !std::same_as<E, TextEvent<typename E::ttype>>;
 
@@ -875,6 +879,7 @@ void write_wav(
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -891,7 +896,10 @@ typedef union {
     float   value;
 } SymusicCTime;
 
-/* Zero-copy AoS event structs: byte-identical to C++20 standard-layout events & Go slices */
+/* Zero-copy AoS event value types: byte-identical to C++20 standard-layout events & Go slices.
+ * Array pointers in SymusicCTexts / SymusicCTrack / SymusicCScore use `const void*` packed byte
+ * views (read via symusic_c_*_at() memcpy helpers below) to avoid C/C++ strict-aliasing and
+ * mismatched-pointer-arithmetic UB when pointing directly at C++ std::vector<Note<T>> storage. */
 typedef struct {
     SymusicCTime time;
     SymusicCTime duration;
@@ -933,47 +941,94 @@ typedef struct {
 
 /* Variable-length UTF-8 text: Arrow-style offsets avoid N per-string allocations.
  * utf8_offsets has (count + 1) entries (NULL allowed when count == 0);
- * item i is utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]. */
+ * item i is utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]; time is packed SymusicCTime bytes. */
 typedef struct {
-    size_t              count;
-    const SymusicCTime* time;
-    const uint8_t*      utf8_data;
-    const size_t*       utf8_offsets;
+    size_t         count;
+    const void*    time; /* packed SymusicCTime[count]; read via symusic_c_time_at */
+    const uint8_t* utf8_data;
+    const size_t*  utf8_offsets;
 } SymusicCTexts;
 
 typedef struct {
-    const char*              name;
-    size_t                   name_len; /* UTF-8, explicit length */
-    uint8_t                  program;  /* 0..127 */
-    uint8_t                  is_drum;  /* 0 or 1 */
-    const SymusicCNote*      notes;
-    size_t                   note_count;
-    const SymusicCControl*   controls;
-    size_t                   control_count;
-    const SymusicCPitchBend* pitch_bends;
-    size_t                   pitch_bend_count;
-    SymusicCTexts            lyrics;
+    const char*   name;
+    size_t        name_len; /* UTF-8, explicit length */
+    uint8_t       program;  /* 0..127 */
+    uint8_t       is_drum;  /* 0 or 1 */
+    const void*   notes;    /* packed SymusicCNote[note_count]; read via symusic_c_note_at */
+    size_t        note_count;
+    const void*   controls; /* packed SymusicCControl[control_count]; read via symusic_c_control_at */
+    size_t        control_count;
+    const void*   pitch_bends; /* packed SymusicCPitchBend[pitch_bend_count] */
+    size_t        pitch_bend_count;
+    SymusicCTexts lyrics;
 } SymusicCTrack;
 
 typedef struct SymusicCScore {
-    size_t                       struct_size; /* sizeof(SymusicCScore) for forward compatibility */
-    uint32_t                     abi_version; /* SYMUSIC_C_ABI_VERSION (1) */
-    uint32_t                     flags;       /* reserved, must be 0 in v1 */
-    int32_t                      tpq;         /* >= 1 */
-    uint8_t                      ttype;       /* SYMUSIC_TTYPE_{TICK,QUARTER,SECOND} */
-    const SymusicCTrack*         tracks;
-    size_t                       track_count;
-    const SymusicCTempo*         tempos;
-    size_t                       tempo_count;
-    const SymusicCTimeSignature* time_signatures;
-    size_t                       time_signature_count;
-    const SymusicCKeySignature*  key_signatures;
-    size_t                       key_signature_count;
-    SymusicCTexts                markers;
+    size_t               struct_size; /* sizeof(SymusicCScore) for forward compatibility */
+    uint32_t             abi_version; /* SYMUSIC_C_ABI_VERSION (1) */
+    uint32_t             flags;       /* reserved, must be 0 in v1 */
+    int32_t              tpq;         /* >= 1 */
+    uint8_t              ttype;       /* SYMUSIC_TTYPE_{TICK,QUARTER,SECOND} */
+    const SymusicCTrack* tracks;      /* real SymusicCTrack[track_count] allocated in private_data */
+    size_t               track_count;
+    const void*          tempos;      /* packed SymusicCTempo[tempo_count] */
+    size_t               tempo_count;
+    const void*          time_signatures; /* packed SymusicCTimeSignature[time_signature_count] */
+    size_t               time_signature_count;
+    const void*          key_signatures;  /* packed SymusicCKeySignature[key_signature_count] */
+    size_t               key_signature_count;
+    SymusicCTexts        markers;
     /* Frees private_data only (never free(self)) and sets release = NULL; movable by value */
     void (*release)(struct SymusicCScore* self);
     void* private_data;
 } SymusicCScore;
+
+/* Zero-UB value accessors over packed byte views (compile to a single load at -O2/-O3) */
+static inline SymusicCTime symusic_c_time_at(const void* times, size_t index) {
+    SymusicCTime out;
+    memcpy(&out, (const unsigned char*)times + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCNote symusic_c_note_at(const void* notes, size_t index) {
+    SymusicCNote out;
+    memcpy(&out, (const unsigned char*)notes + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCControl symusic_c_control_at(const void* controls, size_t index) {
+    SymusicCControl out;
+    memcpy(&out, (const unsigned char*)controls + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCPitchBend symusic_c_pitch_bend_at(const void* pitch_bends, size_t index) {
+    SymusicCPitchBend out;
+    memcpy(&out, (const unsigned char*)pitch_bends + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCTempo symusic_c_tempo_at(const void* tempos, size_t index) {
+    SymusicCTempo out;
+    memcpy(&out, (const unsigned char*)tempos + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCTimeSignature symusic_c_time_signature_at(
+    const void* time_signatures, size_t index
+) {
+    SymusicCTimeSignature out;
+    memcpy(&out, (const unsigned char*)time_signatures + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCKeySignature symusic_c_key_signature_at(
+    const void* key_signatures, size_t index
+) {
+    SymusicCKeySignature out;
+    memcpy(&out, (const unsigned char*)key_signatures + index * sizeof(out), sizeof(out));
+    return out;
+}
 
 /* Pure C99 stateless domain helpers (zero linking, no <math.h> / -lm required) */
 static inline int symusic_is_valid_midi7(int64_t v) { return v >= 0 && v <= 127; }
@@ -1045,13 +1100,13 @@ public:
 template<TType T>
 [[nodiscard]] OwnedCScore into_c_score(Score<T>&& score);
 template<TType T>
-[[nodiscard]] CScoreView borrow_c_score(const Score<T>& score);
+[[nodiscard]] CScoreView borrow_c_score(const Score<T>& score); // score must stay alive & unmutated while view lives
 template<TType T>
 CScoreView borrow_c_score(const Score<T>&&) = delete; // blocks borrowing temporaries
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c);
+[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c); // borrowing: NEVER invokes c.release()
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&& owned);
+[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&& owned);    // consuming: RAII releases once (even on throw)
 
 } // namespace symusic
 ```
@@ -1379,7 +1434,7 @@ using ChannelBody = std::variant<
     ChannelPressure,
     PitchBend>; // 3 B (2 B payload + 1 B tag)
 
-// Composed 4 B value shared identically by streaming TrackView & owning MidiTrack
+// Composed 4 B value shared identically by streaming MidiTrackReader & owning MidiTrack
 struct ChannelMessage {
     std::uint8_t channel = 0; // 0..15; declared once instead of repeated 7x
     ChannelBody  body    = NoteOff{};
@@ -1388,8 +1443,8 @@ struct ChannelMessage {
     bool               operator==(const ChannelMessage&) const = default;
 };
 
-// Zero-copy views for variable-length Meta & SysEx (explicit type/kind byte)
-struct MetaView {
+// Zero-copy Meta & SysEx payloads (explicit type/kind byte)
+struct Meta {
     std::uint8_t type = 0;
     ByteSpan     data = {};
 
@@ -1399,14 +1454,14 @@ struct MetaView {
     [[nodiscard]] std::string_view                 text() const noexcept;
 };
 
-struct SysExView {
+struct SysEx {
     std::uint8_t kind = 0xF0; // 0xF0 or 0xF7
     ByteSpan     data = {};
 };
 
-using EventBody = std::variant<ChannelMessage, MetaView, SysExView>;
+using EventBody = std::variant<ChannelMessage, Meta, SysEx>;
 
-// Single unified Event yielded by both streaming TrackView and owning MidiTrack
+// Single unified Event aggregate yielded by both streaming MidiTrackReader and owning MidiTrack
 struct Event {
     std::uint64_t tick = 0;
     EventBody     body = ChannelMessage{};
@@ -1419,45 +1474,41 @@ struct ParseError : std::runtime_error {
     ParseError(const std::string& msg, std::size_t off, std::size_t trk, std::size_t ev);
 };
 
-class TrackView {
+class MidiTrackReader {
 public:
     [[nodiscard]] std::size_t track_index() const noexcept;
     [[nodiscard]] ByteSpan    raw_bytes() const noexcept;
 
+    // Streams Events in file order; stops early if fn returns false.
+    // Returns eot_delta on End-of-Track, or std::nullopt on early stop / missing EOT.
     template<typename Fn>
         requires(std::invocable<Fn&, const Event&>)
-    std::uint32_t for_each(Fn&& fn) const; // returns eot_delta; stops early if fn returns false
+    [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 
-class TrackRange {
+class MidiFileReader {
 public:
     class Iterator {
     public:
-        [[nodiscard]] TrackView operator*() const noexcept;
-        Iterator&               operator++();
-        bool                    operator==(std::default_sentinel_t) const noexcept;
+        [[nodiscard]] MidiTrackReader operator*() const noexcept;
+        Iterator&                     operator++();
+        bool                          operator==(std::default_sentinel_t) const noexcept;
     };
 
-    [[nodiscard]] Iterator               begin() const;
+    [[nodiscard]] static MidiFileReader   from_bytes(ByteSpan bytes); // O(1) header validation, 0 heap alloc
+    [[nodiscard]] const Header&           header() const noexcept;
+    [[nodiscard]] Iterator                begin() const; // for (MidiTrackReader t : reader)
     [[nodiscard]] std::default_sentinel_t end() const noexcept;
 };
 
-class SmfView {
+class MidiTrackWriter {
 public:
-    Header header{};
-
-    [[nodiscard]] static SmfView parse(ByteSpan bytes); // O(1) header validation, 0 heap alloc
-    [[nodiscard]] TrackRange     tracks() const noexcept;
-};
-
-class TrackWriter {
-public:
-    TrackWriter(const TrackWriter&)            = delete;
-    TrackWriter& operator=(const TrackWriter&) = delete;
+    MidiTrackWriter(const MidiTrackWriter&)            = delete;
+    MidiTrackWriter& operator=(const MidiTrackWriter&) = delete;
 
     void write(std::uint32_t delta, ChannelMessage msg);
-    void write(std::uint32_t delta, MetaView msg);
-    void write(std::uint32_t delta, SysExView msg);
+    void write(std::uint32_t delta, Meta msg);
+    void write(std::uint32_t delta, SysEx msg);
     void write(std::uint32_t delta, const EventBody& body);
     void write_tempo(std::uint32_t delta, std::uint32_t mspq);
     void write_time_signature(std::uint32_t delta, const TimeSignatureData& ts);
@@ -1465,13 +1516,13 @@ public:
     void write_text(std::uint32_t delta, MetaType type, std::string_view text);
 };
 
-class SmfWriter {
+class MidiFileWriter {
 public:
-    SmfWriter(std::uint16_t format, Division division);
-    SmfWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
+    MidiFileWriter(std::uint16_t format, Division division);
+    MidiFileWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
 
     template<typename Fn>
-        requires(std::invocable<Fn&, TrackWriter&>)
+        requires(std::invocable<Fn&, MidiTrackWriter&>)
     void write_track(Fn&& fn, std::uint32_t eot_delta = 0);
 
     [[nodiscard]] std::vector<std::uint8_t> finish();
@@ -1479,7 +1530,7 @@ public:
 };
 
 // Arena-backed owning track: 24 B trivially copyable/destructible records + single contiguous bytes_ arena.
-// Zero per-message malloc, zero destructor loop, zero third-party deps; yields the exact same Event as TrackView.
+// Zero per-message malloc, zero destructor loop, zero third-party deps; yields const Event (blocks track[0] = ev).
 class MidiTrack {
 public:
     std::uint32_t eot_delta = 0;
@@ -1488,31 +1539,37 @@ public:
     [[nodiscard]] bool        empty() const noexcept;
     void                      reserve(std::size_t event_count, std::size_t payload_bytes = 0);
 
-    [[nodiscard]] Event operator[](std::size_t i) const noexcept;
-    [[nodiscard]] Event at(std::size_t i) const;
+    [[nodiscard]] const Event operator[](std::size_t i) const noexcept;
+    [[nodiscard]] const Event at(std::size_t i) const;
 
     class Iterator {
     public:
-        [[nodiscard]] Event operator*() const noexcept;
-        Iterator&           operator++() noexcept;
-        bool                operator==(const Iterator&) const noexcept = default;
+        using difference_type = std::ptrdiff_t;
+        using value_type      = Event;
+
+        [[nodiscard]] const Event operator*() const noexcept;
+        Iterator&                 operator++() noexcept;
+        Iterator                  operator++(int) noexcept;
+        bool                      operator==(const Iterator&) const noexcept = default;
     };
 
     [[nodiscard]] Iterator begin() const noexcept;
     [[nodiscard]] Iterator end() const noexcept;
 
     void push(std::uint64_t tick, ChannelMessage msg);
-    void push(std::uint64_t tick, MetaView msg);
-    void push(std::uint64_t tick, SysExView msg);
+    void push(std::uint64_t tick, Meta msg);
+    void push(std::uint64_t tick, SysEx msg);
     void push(const Event& ev);
     void push_tempo(std::uint64_t tick, std::uint32_t mspq);
     void push_time_signature(std::uint64_t tick, const TimeSignatureData& ts);
     void push_key_signature(std::uint64_t tick, const KeySignatureData& ks);
     void push_text(std::uint64_t tick, MetaType type, std::string_view text);
 
+    void replace(std::size_t i, const Event& ev);
+    void erase(std::size_t i);
     void sort(); // Stable sort on 24 B POD records by tick
     void clear() noexcept;
-    void compact();
+    void compact(); // Reclaims unused bytes_ arena space left by replace() / erase()
 
     [[nodiscard]] bool operator==(const MidiTrack& other) const noexcept;
 
@@ -1548,7 +1605,8 @@ struct MidiFile {
     [[nodiscard]] std::vector<std::uint8_t> to_bytes() const;
     void                                    write_file(const std::filesystem::path& path) const;
 
-    // Separate lossless byte replay (writes raw payloads unchanged, incl. >127 data bytes)
+    // Separate raw payload replay (preserves exact ticks, order, raw payloads incl. >127 bytes, EOT delta;
+    // status bytes may be re-encoded deterministically rather than preserving original running status)
     [[nodiscard]] std::vector<std::uint8_t> to_bytes_raw() const;
     void                                    write_file_raw(const std::filesystem::path& path) const;
     bool                                    operator==(const MidiFile&) const = default;

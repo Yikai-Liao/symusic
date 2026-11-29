@@ -37,8 +37,8 @@ const rows = [
     ver: '0.7',
     tone: 'green',
     link: '/minimidi.html',
-    descEn: 'Zero-dependency C++20 single-header Standard MIDI File (SMF) library (SmfView/SmfWriter + 24B arena MidiFile), linked PRIVATE in Core.',
-    descZh: '零依赖纯 C++20 单头文件 Standard MIDI File (SMF) 库（SmfView/SmfWriter + 24B Arena MidiFile），作为 PRIVATE 依赖隐藏在 Core 内部。'
+    descEn: 'Zero-dependency C++20 single-header Standard MIDI File (SMF) library (MidiFileReader/MidiFileWriter + 24B arena MidiFile), linked PRIVATE in Core.',
+    descZh: '零依赖纯 C++20 单头文件 Standard MIDI File (SMF) 库（MidiFileReader/MidiFileWriter + 24B Arena MidiFile），作为 PRIVATE 依赖隐藏在 Core 内部。'
   },
   {
     nameEn: 'CLI',

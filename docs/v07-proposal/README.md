@@ -39,10 +39,10 @@ bun run deploy    # build, sync assets to RandallFlare R2, and deploy the Worker
 |---|---|
 | [python-api.md](python-api.md) | Python 0.7 public surface, `Tick`/`Quarter`/`Second`, generic `EventList[Note[Tick]]`, CQS split, uniform two-level reference model, CC64 pedals, FluidSynth & `download_soundfont()`. |
 | [semantics.md](semantics.md) | Behaviour every binding shares: time precision, numeric input, unit conversion, bounds, sort keys, clip, `adjust_time`, copies, MIDI export and import, pianoroll, rendering and WAV. |
-| [migration.md](migration.md) | Full 73-entry 0.6 → 0.7 migration table (57 Python + 16 C++ Core), highlighting silent traps. |
+| [migration.md](migration.md) | Full 74-entry 0.6 → 0.7 migration table (58 Python + 16 C++ Core), highlighting silent traps. |
 | [rfc-136.md](rfc-136.md) | Five open downstream feedback questions tracked in Issue #136. |
 | [cpp-core.md](cpp-core.md) | Layered multi-binding architecture, stdlib-only Native C++ 0.7 API synopsis, 7 verified `07/pr6-api` defects, and the decision to stay on C++20. |
-| [cpp-boundaries.md](cpp-boundaries.md) | Module boundaries across `minimidi v0.10` (single zero-dep header: streaming `SmfView`/`TrackView`, scoped `SmfWriter`, 24B arena `MidiFile`), NoteOn/NoteOff pairing, `pyvec v0.2` (monotonic 3-state, zero-cycle `TaggedPtr`, `FlatPin`, finalized `make_pinned<T>`), pure-MIT core WAV/SoundFont base, and separately packaged `packages/{symusic-fluidsynth,prestosynth,symusic-abc}/`. |
+| [cpp-boundaries.md](cpp-boundaries.md) | Module boundaries across `minimidi v0.10` (single zero-dep header: `MidiFileReader`/`MidiFileWriter` + 24B arena `MidiFile`/`MidiTrack` over unified `Event`), NoteOn/NoteOff pairing, `pyvec v0.2` (monotonic 3-state, zero-cycle `TaggedPtr`, `FlatPin`, finalized `make_pinned<T>`), pure-MIT core WAV/SoundFont base, and separately packaged `packages/{symusic-fluidsynth,prestosynth,symusic-abc}/`. |
 | [cpp-engineering.md](cpp-engineering.md) | Unified 3-repo engineering meta-standards (`symusic` · `minimidi` · `pyvec`), automated CLI/CI enforcement (`tools/check.py` + `prek` + CI), repo directory layouts, standardized CMake options & `CMakePresets.json`, C99 ABI rules, and `tessera-order` docs ownership matrix. |
 | [cpp-roadmap.md](cpp-roadmap.md) | PR `#129–#134` stack summary, implemented vs remaining 0.7 scope, and 4-wave zero-conflict rollout plan. |
 | [js-cli.md](js-cli.md) | 0.8+ direction for the Node, Bun and WASM packages and the command-line tool, aimed at soundtracks for code-generated video. |

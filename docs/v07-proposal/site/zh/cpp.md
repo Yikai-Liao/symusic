@@ -140,14 +140,14 @@ CMakePresets.json & cmake/  # 标准构建预设（dev/debug/asan-ubsan/coverage
 | 维度 | 强制执行契约（`symusic` · `minimidi` · `pyvec` — [完整元规范与 CLI/CI](/zh/headers.html#meta-standards)） |
 |---|---|
 | **命名** | `PascalCase` 类型、`snake_case` 函数/成员、`class` 私有成员尾部单下划线（`tpq_`）、`kPascalCase` 常量；禁用 `get_` 前缀；统一 `is_empty()` / `is_silent()` / `is_sorted()`（`.empty()` 仅限标准序列容器）。 |
-| **头文件** | `include/symusic/` 仅依赖 C++20 标准库（头用 `<iosfwd>`，`.cpp` 用 `<ostream>`）；`*_impl.h` 留在仓内私有 `src/`；头文件禁用 `using namespace`；严格按需包含。 |
+| **头文件** | `include/symusic/` 仅依赖 C++20 标准库（头用 `<iosfwd>`，`.cpp` 用 `<ostream>`）；重型 `*_impl.h` 留在仓内私有 `src/`，返回/回调类型依赖调用方的纯标准库薄模板（`EventColumns::column<I>()`、`for_each`、`events_from_columns`、`shift_time`）保留内联；头文件禁用 `using namespace`；严格按需包含。 |
 | **所有权** | 默认 `ValueStorage`（`std::vector`）；非拥有视图用 `std::span` / `std::string_view`，路径显式用 `const std::filesystem::path&`，选项用聚合 `*Options` 结构体（禁用布尔链）。 |
 | **异常体系** | 7 类受控异常（`invalid_argument`、`ParseError`、`overflow_error`、`out_of_range`、`filesystem_error`、`CancelledError`、`runtime_error`）；禁用 `range_error` / `length_error` / `ios_base::failure`。 |
 | **安全纪律** | `[[nodiscard]]`、`const` 正确性、`noexcept`、`std::uninitialized_copy` + `std::launder`，零 union/`reinterpret_cast` 类型双关，宽整数入参收窄校验。 |
 | **整数别名** | 独立库 `minimidi` 与 `pyvec` 使用标准 `std::uint*_t` / `std::int*_t`；`symusic` 内部保留 `u8..f64` 并移除 `using size_t` 污染。 |
 | **工具链与 CI** | 三仓共享 `.clang-format` / `.clang-tidy`；`-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`；`tools/check.py` + `prek` + 持续集成（Continuous Integration, CI）强制跑 AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) + 4 项下游接入测试（`submodule`、`FetchContent`、干净前缀 `find_package`、宿主自带 `fmt`）。 |
 
-- **C++20 与 CMake 卫生规则**：三仓统一保留 C++20（公开头保留 `std::span`）。纯 MIT 核心 `symusic`、`minimidi` 与 `pyvec` 统一要求 CMake `3.21+`（`PROJECT_IS_TOP_LEVEL`；仅可选包 `packages/symusic-fluidsynth/` 内置 FluidSynth 构建需要 `3.25+`），核心精简为 7 个 `SYMUSIC_{BUILD,INSTALL,PYTHON}_*` 选项并配套 `CMakePresets.json`（[完整 CMake 表](/zh/headers.html#cmake-options)），导出 `VERSION` 与 `ConfigVersion.cmake`，核心 `project()` 移除 `LANGUAGES C`，不再向 `INTERFACE` 泄漏链接时优化选项，并须先把 `*_impl.h` / MIDI / `{fmt}` 移入 `src/` 再标为 `PRIVATE`。
+- **C++20 与 CMake 卫生规则**：三仓统一保留 C++20（公开头保留 `std::span`）。纯 MIT 核心 `symusic`、`minimidi` 与 `pyvec` 统一要求 CMake `3.21+`（`PROJECT_IS_TOP_LEVEL`；仅可选包 `packages/symusic-fluidsynth/` 内置 FluidSynth 构建需要 `3.25+`），核心精简为 7 个 `SYMUSIC_{BUILD,INSTALL,PYTHON}_*` 选项并配套 `CMakePresets.json`（[完整 CMake 表](/zh/headers.html#cmake-options)），导出 `VERSION` 与 `ConfigVersion.cmake`，核心 `project()` 移除 `LANGUAGES C`，不再向 `INTERFACE` 泄漏链接时优化选项，并须先把重型 `*_impl.h` / MIDI / `{fmt}`（在单翻译单元 `src/repr.cpp` 内以 `FMT_HEADER_ONLY` 私有编译，确保静态 `libsymusic.a` 安装零外部 `fmt` 链接依赖，并由静态与共享两套 `consumer_find_package` 调用 `score.to_string()` 实测）移入 `src/` 再标为 `PRIVATE`。
 - **7 个已验证 `07/pr6-api` 头文件缺陷全部修复**：
   1. `Track::end()` / `ops::end()` 由 `std::numeric_limits<f32>::min()` 改为 `lowest()`（修复全负浮点时间戳）。
   2. 修正概念拼写 `HashDuration` → `HasDuration`。
@@ -479,7 +479,8 @@ template<TType T>
 struct TimeStamp {
     using ttype = T;
     using unit  = typename T::unit;
-}; // 空标签基类，确保数值事件保持 std::is_standard_layout
+    bool operator==(const TimeStamp&) const = default;
+}; // 空标签基类，确保数值事件保持 std::is_standard_layout 且 C++20 默认 == 合法编译
 
 template<TType T> using time_input_t =
     std::conditional_t<std::same_as<T, Tick>, i64, f64>;
@@ -696,13 +697,13 @@ public:
 template<TType T>
 [[nodiscard]] OwnedCScore into_c_score(Score<T>&&);            // 零拷贝移交所有权
 template<TType T>
-[[nodiscard]] CScoreView borrow_c_score(const Score<T>&);      // 零拷贝作用域借用
+[[nodiscard]] CScoreView borrow_c_score(const Score<T>&);      // 作用域借用（视图存续期间 score 须存活且不修改）
 template<TType T>
 CScoreView borrow_c_score(const Score<T>&&) = delete;          // 编译期拦截临时对象
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&); // 借用型校验导入
+[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&); // 借读：绝不调用 release()
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&&);        // 消费型移动并立即 release
+[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&&);        // 接管：RAII 恰好释放一次（抛异常亦同）
 
 class TrackPianoroll { // (mode, pitch, time)
 public:

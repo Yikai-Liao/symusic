@@ -36,7 +36,7 @@ Every rule below applies uniformly to `symusic`, `minimidi`, and `pyvec`. Anythi
 
 ### 1.3 File & Header Structure Meta-Standard
 
-- **Stdlib-only public C++ headers:** Every file under `include/symusic/` exposes declarations and C++20 standard-library headers only (`<iosfwd>` in headers, `<ostream>` in `.cpp`, zero `<fmt/...>`, `<minimidi/...>`, `<pyvec/...>`, `<zpp_bits...>`, or `vendor/`). Storage-generic `*_impl.h` templates live in repo-private `src/` with explicit per-unit instantiations.
+- **Stdlib-only public C++ headers:** Every file under `include/symusic/` uses C++20 standard-library headers only (`<iosfwd>` in headers, `<ostream>` in `.cpp`, zero `<fmt/...>`, `<minimidi/...>`, `<pyvec/...>`, `<zpp_bits...>`, or `vendor/`). Heavy fixed-unit/storage-generic `*_impl.h` templates (`BasicScore`, `BasicTrack`, MIDI I/O, `{fmt}` repr) live in repo-private `src/` with explicit per-unit instantiations, while thin stdlib-only templates whose return type or callable depends on caller types (`EventColumns::column<I>()`, `EventColumns::for_each`, `events_from_columns`, `shift_time`) remain inline in the installed headers.
 - **Include guards & include ordering:** C++ headers use `#pragma once` only (no `#ifndef`); ISO C99 headers (`c_score_abi.h`, `symusic_c.h`) use strict `#ifndef SYMUSIC_*_H` guards. Strict IWYU in 4 blank-line-separated alphabetical groups: (1) own header, (2) C/C++ standard library `<...>`, (3) third-party `<...>`, (4) project `"..."`.
 - **Workspace & dependency hygiene:** Submodules live under `3rdparty/` pinned to release tags (never edited in place or tracking branch heads); optional GPL/LGPL build recipes live under `extras/`; build directories stay outside the source tree (only `build/` for `clice lint`).
 
@@ -127,8 +127,9 @@ minimidi/
   CMakeLists.txt & CMakePresets.json # CMake 3.21+, minimidi::minimidi target + dev/asan-ubsan/release presets
   cmake/                             # minimidiConfig.cmake + ConfigVersion.cmake
   include/minimidi/
-    minimidi.hpp                     # Zero-dep C++20 single header: unified Event, SmfView/TrackView, scoped SmfWriter, 24B arena MidiFile + raw replay
-  tests/ & bench/                    # Malformed VLQ/SMPTE/SysEx corpus & throughput benchmarks
+    minimidi.hpp                     # Zero-dep C++20 single header: unified Event, MidiFileReader/Writer, 24B arena MidiFile + raw payload replay
+  bindings/python/                   # Optional standalone Python binding (pip install minimidi, zero dep on symusic)
+  tests/ & bench/                    # Malformed VLQ/SMPTE/SysEx corpus & streaming vs materialized benchmarks
   tools/check.py                     # Shared repo hygiene / header / commit checker CLI
   docs/ & AGENTS.md                  # Wire-format contract, unified C++20 rules, agent routing
 ```
@@ -177,7 +178,7 @@ All three core repositories (`symusic`, `minimidi`, `pyvec`) require **CMake 3.2
 | Repo | Option | Type | Default | Purpose |
 |---|---|---|---|---|
 | `minimidi` | `MINIMIDI_BUILD_TESTS` | `BOOL` | `OFF` | Build unit & malformed-SMF corpus test suite |
-| `minimidi` | `MINIMIDI_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build streaming (`SmfView`) vs owning (`MidiFile`) throughput benchmarks |
+| `minimidi` | `MINIMIDI_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build streaming (`MidiFileReader`) vs materialized (`MidiFile`) throughput benchmarks |
 | `minimidi` | `MINIMIDI_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}` | Install headers & `minimidiConfig.cmake` (`minimidi::minimidi`) |
 | `pyvec` | `PYVEC_BUILD_TESTS` | `BOOL` | `OFF` | Build C++20 cycle, `FlatPin` CoW & ASan/UBSan tests |
 | `pyvec` | `PYVEC_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build C++ benchmark harness |
@@ -234,10 +235,10 @@ SYMUSIC_INSTALL      = "OFF"
            └─▶ 4. FetchContent (online core-only fallback; disabled when FETCHCONTENT_FULLY_DISCONNECTED=ON)
 ```
 
-Because both `fmt` and `minimidi` link **`PRIVATE`** (`$<BUILD_INTERFACE:...>`), installed `symusic::symusic` exports zero third-party include directories or `find_dependency()` calls, avoiding ODR clashes with host libraries such as `libtorch` or `spdlog`. At the CMake 3.21 floor this pipeline is written explicitly (`if(TARGET)`, `find_package`, `add_subdirectory`, `FetchContent`), because `FetchContent_Declare(... FIND_PACKAGE_ARGS)` requires CMake 3.24.
+Because `minimidi` is header-only and `{fmt}` is compiled privately in `FMT_HEADER_ONLY` mode (`fmt::fmt-header-only`, `PRIVATE`, `$<BUILD_INTERFACE:...>`) inside the single `src/repr.cpp` translation unit, installed `symusic::symusic` (both static `libsymusic.a` and shared `libsymusic.so`) is 100% self-contained and exports zero third-party include directories or `find_dependency()` calls—eliminating both ODR clashes with host libraries (`libtorch`, `spdlog`) and static-library `undefined reference to fmt::...::vformat` link errors. (If a distro packager explicitly overrides `{fmt}` to link a compiled `libfmt.a` into a static `libsymusic.a`, `symusicConfig.cmake` must emit `find_dependency(fmt)` for that configuration.) At the CMake 3.21 floor this pipeline is written explicitly (`if(TARGET)`, `find_package`, `add_subdirectory`, `FetchContent`), because `FetchContent_Declare(... FIND_PACKAGE_ARGS)` requires CMake 3.24.
 
-- **Prerequisite for zero-vendor public headers:** Move MIDI wire parsing (`midi_impl.h`), string formatting (`repr.h` / `<fmt/...>`), and storage-generic `*_impl.h` templates into `src/` **before** marking `minimidi` and `fmt` `PRIVATE` and deleting `include/symusic/vendor/`.
-- **4 mandatory CI consumer tests:** `consumer_submodule`, `consumer_fetchcontent`, `consumer_find_package` (clean prefix with no system `fmt`), and `consumer_host_fmt`.
+- **Prerequisite for zero-vendor public headers:** Move MIDI wire parsing (`midi_impl.h`), string formatting (`repr.h` / `<fmt/...>`), and heavy storage-generic `*_impl.h` templates into `src/` **before** marking `minimidi` and `fmt` `PRIVATE` and deleting `include/symusic/vendor/`.
+- **4 mandatory CI consumer tests:** `consumer_submodule`, `consumer_fetchcontent`, `consumer_find_package` (clean prefix with no system `fmt`, testing **both static and shared** builds and calling `score.to_string()` so `{fmt}` linkage is actually exercised), and `consumer_host_fmt`.
 
 ### Consumer Snippets
 
@@ -275,10 +276,10 @@ The two C99 headers split **data layout** from **engine calls**, with one single
 
 | Header | Ships | Links `libsymusic`? | Role & Consumer |
 |---|---|---|---|
-| `include/symusic/c_score_abi.h` | **0.7** | **No** (copy-paste or `symusic.get_include()`) | **Zero-copy AoS data format + stateless domain helpers:** defines `SymusicCScore` using byte-identical AoS structs (`SymusicCNote` 12 B, `SymusicCControl`/`PitchBend`/`Tempo`/`TimeSignature`/`KeySignature` 8 B, Arrow-style `SymusicCTexts` only for variable-length UTF-8) plus ~20 lines of `static inline` helpers (`qpm_to_mspq`, `key_tonic`, field predicates) so out-of-tree extensions (MusicXML, GPU renderers, Rust crates) exchange `Score` with zero C++ ABI coupling and zero AoS↔SoA transpose |
+| `include/symusic/c_score_abi.h` | **0.7** | **No** (copy-paste or `symusic.get_include()`) | **Zero-copy packed byte-view AoS data format + stateless domain helpers:** defines `SymusicCScore` using byte-identical AoS value structs (`SymusicCNote` 12 B, `SymusicCControl`/`PitchBend`/`Tempo`/`TimeSignature`/`KeySignature` 8 B, Arrow-style `SymusicCTexts` for variable-length UTF-8), `const void*` numeric array byte views + `static inline` `memcpy` value accessors (`symusic_c_*_at`, avoiding C/C++ strict-aliasing and pointer-arithmetic UB), and ~20 lines of `static inline` domain helpers (`qpm_to_mspq`, `key_tonic`, field predicates) so out-of-tree extensions (MusicXML, GPU renderers, Rust crates) exchange `Score` with zero C++ ABI coupling and zero AoS↔SoA transpose |
 | `bindings/c/include/symusic_c.h` | **0.8+** | **Yes** (`libsymusic_c`) | **Pure-MIT C99 engine functions:** `#include`s `<symusic/c_score_abi.h>` and takes/returns `SymusicCScore` directly for MIDI codecs and WAV encoding (zero opaque handles; serves Go `cgo`, Rust, and C callers, and may expose `const SymusicCApiV1*` via `PyCapsule` / `napi_external`). Optional synth packages (e.g., `packages/symusic-fluidsynth/`) ship their own C99 headers taking `const SymusicCScore*` directly |
 
-**Why AoS (not SoA) in `c_score_abi.h`:** Every native consumer and producer in the ecosystem stores numeric events as contiguous AoS (`std::vector<Note<T>>` in C++, `Flat` `PyVec` in Python, `[]Note` in Go, `Vec<Note>` in Rust, and `cudaMemcpy` batches on GPU). Using AoS lets C++ `into_c_score` / `borrow_c_score`, Python `Flat` `PyVec` (via zero-allocation `FlatPin` Copy-on-Write pin released by `release()`), and Go `[]Note` → `libsymusic_c` achieve **true O(1) zero-copy export** without transposing 4 separate arrays at every boundary; only variable-length UTF-8 `lyrics`/`markers` use Arrow-style `(utf8_data, utf8_offsets)` to avoid per-string heap allocations, while NumPy columnar workflows keep `to_numpy()` / `from_numpy()`.
+**Why AoS (not SoA) in `c_score_abi.h` — and honest export cost per path:** Every native consumer and producer in the ecosystem stores numeric events as contiguous AoS (`std::vector<Note<T>>` in C++, `Flat` `PyVec` in Python, `[]Note` in Go, `Vec<Note>` in Rust, and `cudaMemcpy` batches on GPU). Using packed AoS byte views lets C++ `into_c_score` / `borrow_c_score`, Python `Flat` `PyVec` (via zero-allocation `FlatPin` Copy-on-Write pin released by `release()`), and Go `[]Note` → `libsymusic_c` achieve **O(1) zero-copy export for contiguous numeric event arrays** without transposing 4 separate arrays at every boundary. Export is **not** globally O(1) across the entire `Score` when non-flat or text data is present: `Paged`/`Mixed` `PyVec` numeric arrays copy linearly into contiguous backing buffers inside `private_data`, and `SymusicCTrack[]` descriptors, `Track::name`, and variable-length UTF-8 `lyrics`/`markers` (Arrow-style `(utf8_data, utf8_offsets)`) are packed into `private_data` so exported snapshots never borrow mutable `std::string`s. NumPy columnar workflows keep `to_numpy()` / `from_numpy()`.
 
 Extensions reuse core logic across three layers without duplicating algorithms:
 
@@ -300,10 +301,10 @@ Extensions reuse core logic across three layers without duplicating algorithms:
 | Surface | Structural Guarantee |
 |---|---|
 | **Arrow-style movable `SymusicCScore`** | `release(self)` frees **only** backing buffers in `private_data` (never `free(self)`), sets `self->release = NULL` and `self->private_data = NULL`, and never depends on `&self`. Works identically for stack-allocated structs in C/C++/Go and `PyCapsule` move-out (`SymusicCScore local = *ptr; ptr->release = NULL;` + rename to `"used_symusic_c_score"`, while the capsule destructor frees the outer shell and calls `ptr->release` only if unconsumed). Double-consume raises `ValueError`. |
-| **C++ compile-time escape prevention** | `into_c_score(Score&&)` returns move-only RAII `OwnedCScore` (100% self-contained, `.release_ownership()` for C/`PyCapsule`). `borrow_c_score(const Score&)` returns non-copyable, non-movable `CScoreView` with **`borrow_c_score(const Score&&) = delete`** and **no `release_ownership()`**, making borrowed pointers impossible to leak into temporaries or `PyCapsule`s. |
-| **Python `PyVec::FlatPin` CoW (ARM64-safe)** | `PyVec`'s `Flat` buffer holds `std::atomic<uint32_t> export_pins`. `__symusic_c_score__()` pins via `try_share_flat()` (`relaxed` increment, 0 allocs); `release()` decrements (`memory_order_release`) and drops `shared_ptr` with **zero `PyObject*` and zero GIL**. Every non-`const` mutation AND `share()`/`share_begin()` promotion checks `export_pins.load(memory_order_acquire) != 0` and detaches via CoW first, leaving exported buffers 100% immutable even under `del score` or concurrent edits. `Track::name`, `lyrics`, `markers`, and `SymusicCTrack[]` descriptors are copied into `private_data` (never borrow mutable `std::string`). |
+| **C++ compile-time escape prevention & borrow immutability** | `into_c_score(Score&&)` returns move-only RAII `OwnedCScore` (100% self-contained, `.release_ownership()` for C/`PyCapsule`). `borrow_c_score(const Score& s)` returns non-copyable, non-movable `CScoreView` with **`borrow_c_score(const Score&&) = delete`** and **no `release_ownership()`**, making borrowed pointers impossible to leak into temporaries or `PyCapsule`s; caller precondition: `s` must remain alive **and unmutated** (no `reserve`/reallocation or edits) while `CScoreView` exists. |
+| **Python `PyVec::FlatPin` CoW (ARM64-safe)** | `PyVec`'s `Flat` buffer holds `std::atomic<uint32_t> export_pins`. `__symusic_c_score__()` pins `Flat` numeric arrays via `try_share_flat()` (`relaxed` increment, 0 allocs; `Paged`/`Mixed` arrays copy linearly into `private_data`); `release()` decrements (`memory_order_release`) and drops `shared_ptr` with **zero `PyObject*` and zero GIL**. Every non-`const` container write AND `share()`/`share_begin()` promotion checks `export_pins.load(memory_order_acquire) != 0` and detaches via CoW first, leaving exported snapshots 100% immutable even under `del score` or subsequent Python edits. **C++ `PyVec` precondition:** calling `try_share_flat()` directly in C++ requires no live mutable `T&` element borrows (mutating a pre-existing raw `T&` bypasses CoW; Python bindings never hold `T&` across calls). `Track::name`, `lyrics`, `markers`, and `SymusicCTrack[]` descriptors are copied into `private_data` (never borrow mutable `std::string`). |
 | **Go `cgo` (`cgocheck=2` clean)** | `libsymusic_c` strictly borrows `const SymusicCScore*` synchronously and never retains pointers past return. Go pins every slice backing array with `runtime.Pinner` (`defer pinner.Unpin()`) and allocates the tiny `SymusicCTrack[]` descriptor array in C memory (`defer C.free`), achieving zero-copy without violating Go's nested-pointer rule. |
-| **Defensive consumer validation & cross-wheel import** | `Score.from_c_score(obj)` (accepting `__symusic_c_score__()` objects or raw `PyCapsule("symusic_c_score")`) and `score_from_c_score` verify `struct_size >= sizeof(SymusicCScore)`, `abi_version == 1`, `flags == 0`, `tpq >= 1`, `ttype <= 2`, non-`NULL` pointers whenever `count > 0`, monotonic `utf8_offsets`, and all field ranges per `semantics.md`, copying linearly into mutable `std::vector` / `Flat PyVec` (~0.03 ms per 100k notes, zero cross-allocator `delete`) and always invoking `release()` via RAII even on validation failure. |
+| **Defensive validation & distinct `release()` ownership** | Validation checks `struct_size >= sizeof(SymusicCScore)`, `abi_version == 1`, `flags == 0`, `tpq >= 1`, `ttype <= 2`, non-`NULL` pointers whenever `count > 0`, monotonic `utf8_offsets`, and all field ranges per `semantics.md`, reading numeric elements through `symusic_c_*_at()` into mutable `std::vector` / `Flat PyVec` (~0.03 ms per 100k notes, zero cross-allocator `delete`). **`release()` rule:** borrowing `score_from_c_score(const SymusicCScore&)` **NEVER** invokes `release()` (on success or on failure—the caller's owner remains responsible, so one `OwnedCScore` can be borrowed by multiple consumers); consuming `score_from_c_score(OwnedCScore&&)` and Python `Score.from_c_score(obj)` take ownership and invoke `release()` **exactly once** via RAII, including on validation failure. |
 
 ```c
 #ifndef SYMUSIC_C_SCORE_ABI_H
@@ -311,6 +312,7 @@ Extensions reuse core logic across three layers without duplicating algorithms:
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -327,7 +329,10 @@ typedef union {
     float   value;
 } SymusicCTime;
 
-/* Zero-copy AoS event structs: byte-identical to C++20 standard-layout events & Go slices */
+/* Zero-copy AoS event value types: byte-identical to C++20 standard-layout events & Go slices.
+ * Array pointers in SymusicCTexts / SymusicCTrack / SymusicCScore use `const void*` packed byte
+ * views (read via symusic_c_*_at() memcpy helpers below) to avoid C/C++ strict-aliasing and
+ * mismatched-pointer-arithmetic UB when pointing directly at C++ std::vector<Note<T>> storage. */
 typedef struct {
     SymusicCTime time;
     SymusicCTime duration;
@@ -369,47 +374,94 @@ typedef struct {
 
 /* Variable-length UTF-8 text: Arrow-style offsets avoid N per-string allocations.
  * utf8_offsets has (count + 1) entries (NULL allowed when count == 0);
- * item i is utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]. */
+ * item i is utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]; time is packed SymusicCTime bytes. */
 typedef struct {
-    size_t              count;
-    const SymusicCTime* time;
-    const uint8_t*      utf8_data;
-    const size_t*       utf8_offsets;
+    size_t         count;
+    const void*    time; /* packed SymusicCTime[count]; read via symusic_c_time_at */
+    const uint8_t* utf8_data;
+    const size_t*  utf8_offsets;
 } SymusicCTexts;
 
 typedef struct {
-    const char*              name;
-    size_t                   name_len; /* UTF-8, explicit length */
-    uint8_t                  program;  /* 0..127 */
-    uint8_t                  is_drum;  /* 0 or 1 */
-    const SymusicCNote*      notes;
-    size_t                   note_count;
-    const SymusicCControl*   controls;
-    size_t                   control_count;
-    const SymusicCPitchBend* pitch_bends;
-    size_t                   pitch_bend_count;
-    SymusicCTexts            lyrics;
+    const char*   name;
+    size_t        name_len; /* UTF-8, explicit length */
+    uint8_t       program;  /* 0..127 */
+    uint8_t       is_drum;  /* 0 or 1 */
+    const void*   notes;    /* packed SymusicCNote[note_count]; read via symusic_c_note_at */
+    size_t        note_count;
+    const void*   controls; /* packed SymusicCControl[control_count]; read via symusic_c_control_at */
+    size_t        control_count;
+    const void*   pitch_bends; /* packed SymusicCPitchBend[pitch_bend_count] */
+    size_t        pitch_bend_count;
+    SymusicCTexts lyrics;
 } SymusicCTrack;
 
 typedef struct SymusicCScore {
-    size_t                       struct_size; /* sizeof(SymusicCScore) for forward compatibility */
-    uint32_t                     abi_version; /* SYMUSIC_C_ABI_VERSION (1) */
-    uint32_t                     flags;       /* reserved, must be 0 in v1 */
-    int32_t                      tpq;         /* >= 1 */
-    uint8_t                      ttype;       /* SYMUSIC_TTYPE_{TICK,QUARTER,SECOND} */
-    const SymusicCTrack*         tracks;
-    size_t                       track_count;
-    const SymusicCTempo*         tempos;
-    size_t                       tempo_count;
-    const SymusicCTimeSignature* time_signatures;
-    size_t                       time_signature_count;
-    const SymusicCKeySignature*  key_signatures;
-    size_t                       key_signature_count;
-    SymusicCTexts                markers;
+    size_t               struct_size; /* sizeof(SymusicCScore) for forward compatibility */
+    uint32_t             abi_version; /* SYMUSIC_C_ABI_VERSION (1) */
+    uint32_t             flags;       /* reserved, must be 0 in v1 */
+    int32_t              tpq;         /* >= 1 */
+    uint8_t              ttype;       /* SYMUSIC_TTYPE_{TICK,QUARTER,SECOND} */
+    const SymusicCTrack* tracks;      /* real SymusicCTrack[track_count] allocated in private_data */
+    size_t               track_count;
+    const void*          tempos;      /* packed SymusicCTempo[tempo_count] */
+    size_t               tempo_count;
+    const void*          time_signatures; /* packed SymusicCTimeSignature[time_signature_count] */
+    size_t               time_signature_count;
+    const void*          key_signatures;  /* packed SymusicCKeySignature[key_signature_count] */
+    size_t               key_signature_count;
+    SymusicCTexts        markers;
     /* Frees private_data only (never free(self)) and sets release = NULL; movable by value */
     void (*release)(struct SymusicCScore* self);
     void* private_data;
 } SymusicCScore;
+
+/* Zero-UB value accessors over packed byte views (compile to a single load at -O2/-O3) */
+static inline SymusicCTime symusic_c_time_at(const void* times, size_t index) {
+    SymusicCTime out;
+    memcpy(&out, (const unsigned char*)times + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCNote symusic_c_note_at(const void* notes, size_t index) {
+    SymusicCNote out;
+    memcpy(&out, (const unsigned char*)notes + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCControl symusic_c_control_at(const void* controls, size_t index) {
+    SymusicCControl out;
+    memcpy(&out, (const unsigned char*)controls + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCPitchBend symusic_c_pitch_bend_at(const void* pitch_bends, size_t index) {
+    SymusicCPitchBend out;
+    memcpy(&out, (const unsigned char*)pitch_bends + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCTempo symusic_c_tempo_at(const void* tempos, size_t index) {
+    SymusicCTempo out;
+    memcpy(&out, (const unsigned char*)tempos + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCTimeSignature symusic_c_time_signature_at(
+    const void* time_signatures, size_t index
+) {
+    SymusicCTimeSignature out;
+    memcpy(&out, (const unsigned char*)time_signatures + index * sizeof(out), sizeof(out));
+    return out;
+}
+
+static inline SymusicCKeySignature symusic_c_key_signature_at(
+    const void* key_signatures, size_t index
+) {
+    SymusicCKeySignature out;
+    memcpy(&out, (const unsigned char*)key_signatures + index * sizeof(out), sizeof(out));
+    return out;
+}
 
 /* Pure C99 stateless domain helpers (zero linking, no <math.h> / -lm required) */
 static inline int symusic_is_valid_midi7(int64_t v) { return v >= 0 && v <= 127; }

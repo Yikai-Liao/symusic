@@ -122,6 +122,7 @@ template<TType T>
 struct TimeStamp {
     using ttype = T;
     using unit  = typename T::unit;
+    bool operator==(const TimeStamp&) const = default; // Required so derived events' = default operator== compiles in C++20
 };
 
 template<TType T>
@@ -443,6 +444,7 @@ template<typename E>
 concept ColumnEvent = TimeEvent<E> && !std::same_as<E, TextEvent<typename E::ttype>>;
 
 // Replaces 8 legacy *Arr structs (NoteArr, PedalArr, ...) and backs all bindings' column I/O.
+// Thin caller-polymorphic templates (column<I>, for_each, events_from_columns) stay inline in soa.h.
 template<ColumnEvent E>
 class EventColumns {
 public:
@@ -480,13 +482,13 @@ public:
 template<TType T>
 [[nodiscard]] OwnedCScore into_c_score(Score<T>&& score);          // zero-copy owning move (never dangles)
 template<TType T>
-[[nodiscard]] CScoreView  borrow_c_score(const Score<T>& score);   // zero-copy scoped borrow (score must outlive view)
+[[nodiscard]] CScoreView  borrow_c_score(const Score<T>& score);   // zero-copy scoped borrow (score must stay alive & unmutated while view lives)
 template<TType T>
 CScoreView                borrow_c_score(const Score<T>&&) = delete; // compile-time blocks borrowing temporaries
 template<TType T>
-[[nodiscard]] Score<T>    score_from_c_score(const SymusicCScore& c); // borrowing defensive validation + linear AoS import
+[[nodiscard]] Score<T>    score_from_c_score(const SymusicCScore& c); // borrowing validated AoS import: NEVER invokes c.release()
 template<TType T>
-[[nodiscard]] Score<T>    score_from_c_score(OwnedCScore&& owned);    // consuming move: imports then immediately releases owned buffers
+[[nodiscard]] Score<T>    score_from_c_score(OwnedCScore&& owned);    // consuming move: RAII releases once (including on throw)
 
 class TrackPianoroll { // (mode, pitch, time)
 public:

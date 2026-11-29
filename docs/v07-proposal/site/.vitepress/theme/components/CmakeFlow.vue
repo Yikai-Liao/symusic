@@ -25,7 +25,7 @@ target_link_libraries(my_app PRIVATE symusic::symusic)`
   <div class="cf-root">
     <!-- 4-tier PRIVATE dependency resolution pipeline (all text >= 14.2px) -->
     <div class="cf-pipe">
-      <span class="cf-lbl">{{ t('PRIVATE dependency lookup (fmt · minimidi · CMake 3.21+)', 'PRIVATE 依赖查找顺序（fmt · minimidi · CMake 3.21+）') }}</span>
+      <span class="cf-lbl">{{ t('PRIVATE dependency lookup (FMT_HEADER_ONLY · minimidi · CMake 3.21+)', 'PRIVATE 依赖查找顺序（FMT_HEADER_ONLY · minimidi · CMake 3.21+）') }}</span>
       <div class="cf-steps">
         <code>1. Host TARGET</code><span>→</span>
         <code>2. find_package()</code><span>→</span>

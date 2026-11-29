@@ -221,7 +221,7 @@ write_wav("out.wav", audio, 48000)  # 纯 MIT 内置 WAV；FLAC/MP3 直接交 so
 
 | 头文件 | 版本 | 需要链接库？ | 定位与职责 |
 |---|---|---|---|
-| `include/symusic/c_score_abi.h` | **0.7** | **不需要**（复制单头或 `symusic.get_include()`） | **零拷贝结构体数组（Array of Structures, AoS）数据格式层（名词）**：只定义与 C++/Go/Rust/GPU 字节级对齐的 `SymusicCScore`（`SymusicCNote` 12 B、其余数值事件 8 B，仅变长文本用 Arrow 偏移）与无状态领域公式；第三方扩展零耦合传 `Score`，不做 AoS ↔ 数组结构体（Structure of Arrays, SoA）转置 |
+| `include/symusic/c_score_abi.h` | **0.7** | **不需要**（复制单头或 `symusic.get_include()`） | **零拷贝打包字节视图结构体数组（Array of Structures, AoS）数据格式层（名词）**：只定义与 C++/Go/Rust/GPU 字节级对齐的 `SymusicCScore`（`SymusicCNote` 12 B、其余数值事件 8 B，数值数组统一为 `const void*` 字节视图 + `symusic_c_*_at()` `memcpy` 访问器消除严格别名 UB，仅变长文本用 Arrow 偏移）与无状态领域公式；第三方扩展零耦合传 `Score`，不做 AoS ↔ 数组结构体（Structure of Arrays, SoA）转置 |
 | `bindings/c/include/symusic_c.h` | **0.8+** | **需要**（链接 `libsymusic_c`） | **纯 MIT 引擎函数层（动词）**：`#include <symusic/c_score_abi.h>`，直接收发 `SymusicCScore` 调用 MIDI 编解码与无依赖 WAV 编码（零不透明句柄，供 Go `cgo` / Rust / C）；可选合成器包（`packages/symusic-fluidsynth/`）自带独立 C99 头文件直接接收 `const SymusicCScore*` |
 
 <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;margin:14px 0 18px;border:1px solid var(--vp-c-divider);border-radius:10px;background:var(--vp-c-bg-soft);">
@@ -255,10 +255,10 @@ write_wav("out.wav", audio, 48000)  # 纯 MIT 内置 WAV；FLAC/MP3 直接交 so
 | 边界 | 结构性防悬垂机制 |
 |---|---|
 | **Arrow / DLPack 风格可值移动 `SymusicCScore`** | `release(self)` **只释放 `private_data` 内部缓冲**（绝不 `free(self)`）并把 `release` / `private_data` 置 `NULL`，不依赖 `&self`。C/C++/Go 栈上结构体与 Python `PyCapsule` 移出（`local = *ptr; ptr->release = NULL;` + 改名 `"used_symusic_c_score"`，capsule 析构器总是释放外层壳且仅在未消费时调 `release()`）语义完全一致；重复消费抛 `ValueError`。 |
-| **C++ 编译期防逃逸** | `into_c_score(Score&&)` 返回只移资源获取即初始化（Resource Acquisition Is Initialization, RAII）对象 `OwnedCScore`（完全自包含，可 `.release_ownership()` 移交 C / `PyCapsule`）；`borrow_c_score(const Score&)` 返回不可拷贝/不可移动的 `CScoreView`，**`= delete` 右值临时对象且不提供 `release_ownership()`**，编译期杜绝借用指针逃逸。 |
-| **Python `PyVec::FlatPin`（ARM64 并发安全）** | `Flat` 缓冲内置原子 `export_pins`：`try_share_flat()` 零分配 `relaxed` 加 1，`release()` 执行 `memory_order_release` 减 1 并丢弃 `shared_ptr`（**不含任何 `PyObject*`，释放无需 GIL**）；所有非 `const` 写入与 `share()`/`share_begin()` 升级前均检查 `export_pins.load(memory_order_acquire) != 0` 并先 CoW 分离，确保导出缓冲 100% 不可变。`Track::name`、`lyrics`、`markers` 与 `tracks` 描述符数组统一拷入 `private_data`，不借用可变 `std::string`。 |
+| **C++ 编译期防逃逸与借用不可变** | `into_c_score(Score&&)` 返回只移资源获取即初始化（Resource Acquisition Is Initialization, RAII）对象 `OwnedCScore`（完全自包含，可 `.release_ownership()` 移交 C / `PyCapsule`）；`borrow_c_score(const Score& s)` 返回不可拷贝/不可移动的 `CScoreView`，**`= delete` 右值临时对象且不提供 `release_ownership()`**，编译期杜绝借用指针逃逸；前置条件：`CScoreView` 存续期间 `s` 须存活且**不得修改或触发重分配**（如 `reserve`）。 |
+| **Python `PyVec::FlatPin`（ARM64 并发安全）** | `Flat` 缓冲内置原子 `export_pins`：`try_share_flat()` 零分配 `relaxed` 加 1 钉住 `Flat` 数值数组（`Paged`/`Mixed` 态数组线性拷贝入 `private_data`），`release()` 执行 `memory_order_release` 减 1 并丢弃 `shared_ptr`（**不含任何 `PyObject*`，释放无需 GIL**）；所有非 `const` 容器写入与 `share()`/`share_begin()` 升级前均检查 `export_pins.load(memory_order_acquire) != 0` 并先 CoW 分离，确保导出快照 100% 不可变（**C++ 前置条件：**直接调用 `try_share_flat()` 时不得存在活跃的可写 `T&` 元素借用）。`Track::name`、`lyrics`、`markers` 与 `tracks` 描述符数组统一拷入 `private_data`，不借用可变 `std::string`。 |
 | **Go `cgo`（通过 `cgocheck=2`）** | `libsymusic_c` 严格同步借用 `const SymusicCScore*`，返回后绝不留指针；Go 端用 `runtime.Pinner`（`defer Unpin()`）钉住各切片底层数组并将 `SymusicCTrack[]` 描述符放在 C 内存（`defer C.free`），零拷贝且不触发嵌套指针 panic。 |
-| **消费端防御校验** | `Score.from_c_score` / `score_from_c_score` 校验 `struct_size`、`abi_version == 1`、`flags == 0`、`tpq >= 1`、`ttype <= 2`、`count > 0` 非空指针、单调 `utf8_offsets` 及全部字段域；跨 wheel 导入有意做一次校验线性 AoS 拷贝入自有 `Flat` `PyVec`（避免跨分配器 `delete` 未定义行为），且校验失败经 RAII 必调一次 `release()`，不泄漏也不重复释放。 |
+| **防御校验与 `release()` 归属规则** | 校验 `struct_size`、`abi_version == 1`、`flags == 0`、`tpq >= 1`、`ttype <= 2`、`count > 0` 非空指针、单调 `utf8_offsets` 及全部字段域，经 `symusic_c_*_at()` 线性拷入自有 `std::vector` / `Flat` `PyVec`（避免跨分配器 `delete` 未定义行为）。**`release()` 归属：**借读 `score_from_c_score(const SymusicCScore&)` **无论成功失败都绝不调用 `release()`**（由原拥有者释放）；接管 `score_from_c_score(OwnedCScore&&)` 与 Python `Score.from_c_score(obj)` 接管所有权，由 RAII **恰好释放一次**（校验抛错亦同）。 |
 
 ### 第三方扩展与配套合成包互通示例（0.7）
 

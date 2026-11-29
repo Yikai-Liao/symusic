@@ -17,12 +17,12 @@ const { t } = useLang()
       <rect x="14" y="16" width="380" height="296" rx="12" class="b-green" />
       <text x="34" y="48" class="t-ok">minimidi v0.10  (PRIVATE)</text>
       <text x="34" y="76" class="t-s">{{ t('Standard MIDI File stream · zero heap alloc', 'Standard MIDI File 流式解析 · 零堆分配') }}</text>
-      <text x="34" y="114" class="t-li">• SmfView::parse() → TrackView::for_each()</text>
-      <text x="34" y="146" class="t-li">• {{ t('4B ChannelMessage + zero-copy Meta/SysEx', '4B ChannelMessage + 零拷贝 Meta/SysEx') }}</text>
+      <text x="34" y="114" class="t-li">• MidiFileReader → MidiTrackReader::for_each()</text>
+      <text x="34" y="146" class="t-li">• {{ t('4B ChannelMessage + zero-copy Meta / SysEx', '4B ChannelMessage + 零拷贝 Meta / SysEx') }}</text>
       <text x="34" y="178" class="t-li">• {{ t('Raw >127 bytes kept · symmetric decode', '原样保留 >127 字节 · 读写对称解码') }}</text>
       <text x="34" y="210" class="t-li">• ChannelMessage::is_note_off()</text>
-      <text x="34" y="242" class="t-li">• SmfWriter::write_track() (scoped)</text>
-      <text x="34" y="274" class="t-li">• {{ t('24B Arena MidiFile / MidiTrack + replay', '24B Arena MidiFile / MidiTrack + 字节回放') }}</text>
+      <text x="34" y="242" class="t-li">• MidiFileWriter::write_track() (scoped)</text>
+      <text x="34" y="274" class="t-li">• {{ t('24B Arena MidiFile / MidiTrack + raw replay', '24B Arena MidiFile / MidiTrack + 负载回放') }}</text>
 
       <!-- Vertical dashed boundary + Event bridge -->
       <line x1="444" y1="12" x2="444" y2="316" stroke="var(--vp-c-divider)" stroke-width="1.8" stroke-dasharray="6 4" />

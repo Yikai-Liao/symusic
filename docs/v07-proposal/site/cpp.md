@@ -140,14 +140,14 @@ CMakePresets.json & cmake/  # Standard presets (dev/debug/asan-ubsan/coverage/re
 | Pillar | Enforceable Contract (`symusic` · `minimidi` · `pyvec` — [full meta-standards & CLI/CI](/headers.html#meta-standards)) |
 |---|---|
 | **Naming** | `PascalCase` types, `snake_case` functions/members, trailing `_` on private `class` members (`tpq_`), `kPascalCase` constants; no `get_` prefix; uniform `is_empty()` / `is_silent()` / `is_sorted()` (STL `.empty()` on sequence containers only). |
-| **Headers** | Public `include/symusic/` uses C++20 stdlib only (`<iosfwd>` in headers, `<ostream>` in `.cpp`); `*_impl.h` live in repo-private `src/`; no `using namespace` in headers; strict include-what-you-use. |
+| **Headers** | Public `include/symusic/` uses C++20 stdlib only (`<iosfwd>` in headers, `<ostream>` in `.cpp`); heavy `*_impl.h` live in repo-private `src/` while thin caller-polymorphic templates (`EventColumns::column<I>()`, `for_each`, `events_from_columns`, `shift_time`) remain inline; no `using namespace` in headers; strict include-what-you-use. |
 | **Ownership** | Pure `ValueStorage` (`std::vector`) by default; non-owning `std::span` / `std::string_view`, explicit `const std::filesystem::path&`, aggregate `*Options` structs (never bool flag chains). |
 | **Errors** | 7-class taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `CancelledError`, `runtime_error`); bans `range_error`, `length_error`, `ios_base::failure`. |
 | **Safety** | `[[nodiscard]]`, `const`-correctness, `noexcept` where non-throwing, `std::uninitialized_copy` + `std::launder`, zero union or `reinterpret_cast` type punning, checked wide narrowing. |
 | **Integers** | Standalone `minimidi` and `pyvec` use `std::uint*_t` / `std::int*_t`; `symusic` keeps `u8..f64` inside `namespace symusic` and drops `using size_t` pollution. |
 | **Tooling & CI** | Identical `.clang-format` / `.clang-tidy`; `-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`; `tools/check.py` + `prek` + Continuous Integration (CI) runs AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) + 4 consumer tests (`submodule`, `FetchContent`, clean `find_package`, host `fmt`). |
 
-- **C++20 & CMake hygiene**: All three repos stay on C++20 (`std::span` in public headers). Pure-MIT core `symusic`, `minimidi`, and `pyvec` require CMake `3.21+` (`PROJECT_IS_TOP_LEVEL`; only optional `packages/symusic-fluidsynth/` requires `3.25+` for bundled FluidSynth), standardize core options to 7 flags (`SYMUSIC_{BUILD,INSTALL,PYTHON}_*`) + `CMakePresets.json` ([full CMake table](/headers.html#cmake-options)), export `VERSION` + `ConfigVersion.cmake`, drop `LANGUAGES C` from core `project()`, never leak link-time optimization flags onto `INTERFACE`, and move `*_impl.h` / MIDI / `{fmt}` into `src/` before marking dependencies `PRIVATE`.
+- **C++20 & CMake hygiene**: All three repos stay on C++20 (`std::span` in public headers). Pure-MIT core `symusic`, `minimidi`, and `pyvec` require CMake `3.21+` (`PROJECT_IS_TOP_LEVEL`; only optional `packages/symusic-fluidsynth/` requires `3.25+` for bundled FluidSynth), standardize core options to 7 flags (`SYMUSIC_{BUILD,INSTALL,PYTHON}_*`) + `CMakePresets.json` ([full CMake table](/headers.html#cmake-options)), export `VERSION` + `ConfigVersion.cmake`, drop `LANGUAGES C` from core `project()`, never leak link-time optimization flags onto `INTERFACE`, and move heavy `*_impl.h` / MIDI / `{fmt}` (`FMT_HEADER_ONLY` `PRIVATE` in `src/repr.cpp` so static `libsymusic.a` installs stay 100% self-contained; verified by static + shared `consumer_find_package` calling `score.to_string()`) into `src/` before marking dependencies `PRIVATE`.
 - **All 7 verified `07/pr6-api` header audit defects fixed**:
   1. `std::numeric_limits<f32>::min()` → `lowest()` in `Track::end()` / `ops::end()` (fixes all-negative float timestamps).
   2. Fix `HashDuration` concept typo → `HasDuration`.
@@ -477,7 +477,8 @@ template<TType T>
 struct TimeStamp {
     using ttype = T;
     using unit  = typename T::unit;
-}; // empty tag base so numeric events stay std::is_standard_layout
+    bool operator==(const TimeStamp&) const = default;
+}; // empty tag base so numeric events stay std::is_standard_layout and == compiles in C++20
 
 template<TType T> using time_input_t =
     std::conditional_t<std::same_as<T, Tick>, i64, f64>;
@@ -693,13 +694,13 @@ public:
 template<TType T>
 [[nodiscard]] OwnedCScore into_c_score(Score<T>&&);            // zero-copy owning move
 template<TType T>
-[[nodiscard]] CScoreView borrow_c_score(const Score<T>&);      // zero-copy scoped borrow
+[[nodiscard]] CScoreView borrow_c_score(const Score<T>&);      // scoped borrow (score must stay alive & unmutated)
 template<TType T>
 CScoreView borrow_c_score(const Score<T>&&) = delete;          // blocks temporaries
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&); // borrowing validated AoS import
+[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&); // borrowing: NEVER invokes release()
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&&);        // consuming move + immediate release
+[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&&);        // consuming: RAII releases once (even on throw)
 
 class TrackPianoroll { // (mode, pitch, time)
 public:

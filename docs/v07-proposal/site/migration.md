@@ -1,13 +1,13 @@
 ---
-title: Migration (73)
+title: Migration (74)
 ---
 
 <TrackBanner
   track="Migration"
-  version="57 Python + 16 C++"
+  version="58 Python + 16 C++"
   versionTone="amber"
-  title="0.6 → 0.7 Migration Matrix (73)"
-  summary="Filter by language, severity (22 silent traps, 5 deprecated rows across 4 shim groups, 15 C++ Core changes), or keyword."
+  title="0.6 → 0.7 Migration Matrix (74)"
+  summary="Filter by language, severity (23 silent traps, 5 deprecated rows across 4 shim groups, 15 C++ Core changes), or keyword."
 />
 
 <div class="rev-strip">
