@@ -486,9 +486,9 @@ template<TType T>
 template<TType T>
 CScoreView                borrow_c_score(const Score<T>&&) = delete; // compile-time blocks borrowing temporaries
 template<TType T>
-[[nodiscard]] Score<T>    score_from_c_score(const SymusicCScore& c); // borrowing validated AoS import: NEVER invokes c.release()
+[[nodiscard]] Score<T>    score_from_c_score(const SymusicCScore& c); // borrowing: requires c.ttype == T (else invalid_argument); NEVER invokes c.release()
 template<TType T>
-[[nodiscard]] Score<T>    score_from_c_score(OwnedCScore&& owned);    // consuming move: RAII releases once (including on throw)
+[[nodiscard]] Score<T>    score_from_c_score(OwnedCScore&& owned);    // consuming: requires ttype == T (else invalid_argument); RAII releases once (even on throw)
 
 class TrackPianoroll { // (mode, pitch, time)
 public:

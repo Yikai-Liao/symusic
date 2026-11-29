@@ -206,7 +206,7 @@ public:
     // Returns const Event so track[0] = ev and track[0].tick = ... are compile errors.
     [[nodiscard]] const Event operator[](std::size_t i) const noexcept;
     [[nodiscard]] const Event at(std::size_t i) const;
-    [[nodiscard]] auto        begin() const noexcept; // Random-access iterator yielding const Event
+    [[nodiscard]] auto        begin() const noexcept; // Forward iterator yielding const Event (use operator[] for O(1) random access)
     [[nodiscard]] auto        end() const noexcept;
 
     void push(std::uint64_t tick, ChannelMessage msg);
@@ -228,7 +228,8 @@ public:
 };
 
 struct MidiFile {
-    Header                 header{};
+    std::uint16_t          format   = 1;                // SMF Format 0, 1, or 2
+    Division               division = TpqDivision{960}; // tracks.size() is the sole track-count authority
     std::vector<MidiTrack> tracks;
 
     // Built on MidiFileReader/MidiTrackReader; preserves track order, division, SysEx, unknown Meta, and >127 data bytes

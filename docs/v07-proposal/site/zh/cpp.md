@@ -701,9 +701,9 @@ template<TType T>
 template<TType T>
 CScoreView borrow_c_score(const Score<T>&&) = delete;          // 编译期拦截临时对象
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&); // 借读：绝不调用 release()
+[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&); // 借读：要求 ttype == T（不匹配抛 invalid_argument）；绝不调用 release()
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&&);        // 接管：RAII 恰好释放一次（抛异常亦同）
+[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&&);        // 接管：要求 ttype == T（不匹配抛 invalid_argument）；RAII 恰好释放一次（抛异常亦同）
 
 class TrackPianoroll { // (mode, pitch, time)
 public:

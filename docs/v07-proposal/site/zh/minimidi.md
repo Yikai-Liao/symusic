@@ -206,7 +206,7 @@ public:
     // 返回 const Event，在编译期禁止 track[0] = ev 与 track[0].tick = ... 这类误改临时对象操作。
     [[nodiscard]] const Event operator[](std::size_t i) const noexcept;
     [[nodiscard]] const Event at(std::size_t i) const;
-    [[nodiscard]] auto        begin() const noexcept; // 随机访问迭代器，按值产出 const Event
+    [[nodiscard]] auto        begin() const noexcept; // 前向迭代器，按值产出 const Event（O(1) 随机访问请用 operator[]）
     [[nodiscard]] auto        end() const noexcept;
 
     void push(std::uint64_t tick, ChannelMessage msg);
@@ -228,7 +228,8 @@ public:
 };
 
 struct MidiFile {
-    Header                 header{};
+    std::uint16_t          format   = 1;                // SMF Format 0, 1, or 2
+    Division               division = TpqDivision{960}; // tracks.size() 为唯一轨数真相源（绝不失步）
     std::vector<MidiTrack> tracks;
 
     // 构建于 MidiFileReader/MidiTrackReader 之上，保留轨序、时间分频、SysEx、未知 Meta 与 >127 数据字节

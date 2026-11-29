@@ -1105,9 +1105,9 @@ template<TType T>
 template<TType T>
 CScoreView borrow_c_score(const Score<T>&&) = delete; // 编译期禁止借用临时对象
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c); // 借读：绝不调用 c.release()
+[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c); // 借读：要求 c.ttype == T（不匹配抛 invalid_argument）；绝不调用 c.release()
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&& owned);    // 接管：由 RAII 恰好释放一次（抛异常亦同）
+[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&& owned);    // 接管：要求 ttype == T（不匹配抛 invalid_argument）；RAII 恰好释放一次（抛异常亦同）
 
 } // namespace symusic
 ```
@@ -1593,7 +1593,8 @@ private:
 };
 
 struct MidiFile {
-    Header                 header{};
+    std::uint16_t          format   = 1;                // SMF Format 0, 1, or 2
+    Division               division = TpqDivision{960}; // tracks.size() 为唯一轨数真相源（写出与 == 均以此为准）
     std::vector<MidiTrack> tracks;
 
     [[nodiscard]] static MidiFile from_bytes(ByteSpan bytes);

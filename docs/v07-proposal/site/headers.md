@@ -1105,9 +1105,9 @@ template<TType T>
 template<TType T>
 CScoreView borrow_c_score(const Score<T>&&) = delete; // blocks borrowing temporaries
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c); // borrowing: NEVER invokes c.release()
+[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c); // borrowing: requires c.ttype == T (else invalid_argument); NEVER invokes c.release()
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&& owned);    // consuming: RAII releases once (even on throw)
+[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&& owned);    // consuming: requires ttype == T (else invalid_argument); RAII releases once (even on throw)
 
 } // namespace symusic
 ```
@@ -1594,7 +1594,8 @@ private:
 };
 
 struct MidiFile {
-    Header                 header{};
+    std::uint16_t          format   = 1;                // SMF Format 0, 1, or 2
+    Division               division = TpqDivision{960}; // tracks.size() is the sole track-count authority (never desyncs)
     std::vector<MidiTrack> tracks;
 
     [[nodiscard]] static MidiFile from_bytes(ByteSpan bytes);
