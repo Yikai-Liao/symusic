@@ -244,7 +244,7 @@ write_wav("out.wav", audio, 48000)  # 纯 MIT 内置 WAV；FLAC/MP3 直接交 so
 | 宿主 / 扩展语言 | `SymusicCScore` 载体 | 配套函数与算法复用 |
 |---|---|---|
 | **C++**（0.7） | `into_c_score(Score&&)`（拥有型 `OwnedCScore`）/ `borrow_c_score(const Score&)`（作用域视图 `CScoreView`，右值 `= delete`）/ `score_from_c_score`（借用 + 消费双重载） | `find_package(symusic)` 直接调用全部纯 MIT C++20 核心 API |
-| **Python**（0.7） | `score.__symusic_c_score__(*, max_version=None)` → `PyCapsule("symusic_c_score")` → `"used_symusic_c_score"`（`Flat` 态 `PyVec::FlatPin` CoW 零拷贝导出 / `Score.from_c_score(obj)` 鸭子类型 + 原始 capsule 双兼容） | `import symusic` 直接复用 `to()`/`clip()`/`pedals()`/`pianoroll()`，配套 `packages/symusic-{fluidsynth,prestosynth}` 零拷贝消费 |
+| **Python**（0.7） | `score.__symusic_c_score__(*, max_version=None)` → `PyCapsule("symusic_c_score")` → `"used_symusic_c_score"`（`Flat` 态 `PyVec::FlatPin` CoW 零拷贝导出 / `Score.from_c_score(obj)` 鸭子类型 + 原始 capsule 双兼容） | `import symusic` 直接复用 `to()`/`clip()`/`pedals()`/`pianoroll()`，配套 `packages/{symusic-fluidsynth,prestosynth}` 零拷贝消费 |
 | **Go**（0.8+） | `cgo` 经 `runtime.Pinner` 钉住 `[]Note` 切片后零拷贝同步传给 `libsymusic_c` | 原生 Go `Score` 方法 + 重型 MIDI/WAV 编解码调 `libsymusic_c` |
 | **Node / Bun**（0.8+） | `napi_external` 包装 `SymusicCScore*`（`fromCScore` / `exportCScore`） | 原生 TS `Score` 方法（可选 WASI `.wasm` 版 `packages/symusic-abc/` 零额外运行时） |
 | **Rust**（0.7 / 0.8+） | 零依赖 `#[repr(C)]` 镜像 crate `symusic-abi`（同 12 B / 8 B 布局） | 一套 crate 同时喂给 Python/Go/Node/C++；独立使用时可链 `libsymusic_c`（0.8+） |

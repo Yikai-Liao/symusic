@@ -16,7 +16,7 @@ title: 总览
 <SystemSvg />
 
 <div class="rev-strip">
-  <span><strong>100% 纯 MIT 核心与 <code>packages/</code> 分包：</strong>所有语言的核心 <code>symusic</code> 发行包均零 GPL、零 LGPL、零 <code>dlopen</code>、零 <code>Threads</code>；合成器后端（<code>packages/symusic-fluidsynth/</code> LGPL、<code>packages/symusic-prestosynth/</code> MIT）与 ABC（<code>packages/symusic-abc/</code> GPL）经 <code>c_score_abi.h</code> 独立打包，按需 <code>pip install "symusic[fluidsynth|prestosynth|abc]"</code>，且<strong>不在核心 0.7 稳定承诺内</strong>。</span>
+  <span><strong>100% 纯 MIT 核心与 <code>packages/</code> 分包：</strong>所有语言的核心 <code>symusic</code> 发行包均零 GPL、零 LGPL、零 <code>dlopen</code>、零 <code>Threads</code>；合成器后端（<code>packages/symusic-fluidsynth/</code> LGPL、<code>packages/prestosynth/</code> MIT）与 ABC（<code>packages/symusic-abc/</code> GPL）经 <code>c_score_abi.h</code> 独立打包，按需 <code>pip install "symusic[fluidsynth|prestosynth|abc]"</code>，且<strong>不在核心 0.7 稳定承诺内</strong>。</span>
 </div>
 
 ## 五个模块
@@ -35,7 +35,7 @@ title: 总览
 | **核心 Python API** | `0.7 → 1.x` 兼容 | 主包 `symusic` 无 `FutureWarning` 的代码持续可用；4 组（5 条）旧写法在 0.7 告警，0.8 移除 |
 | **核心 C++20 源码** | `0.7 → 1.x` 可编译 | 限 `include/symusic/`（不含 `detail/`）；不承诺 C++ 二进制 ABI 稳定 |
 | **C99 交换协议** | `0.7 → 1.x` 兼容 | 零依赖 `c_score_abi.h`（`SymusicCScore` v1 + `Score.from_c_score()` / `PyCapsule("symusic_c_score")`），供 `packages/*` 与第三方扩展零耦合互通 |
-| **独立分包 `packages/*`** | **不纳入核心稳定承诺** | `symusic-fluidsynth`（LGPL）、`symusic-prestosynth`（MIT）、`symusic-abc`（GPL）各自独立演进，1.0 前允许破坏性变更 |
+| **独立分包 `packages/*`** | **不纳入核心稳定承诺** | `symusic-fluidsynth`（LGPL）、`prestosynth`（MIT）、`symusic-abc`（GPL）各自独立演进，1.0 前允许破坏性变更 |
 | **跨语言规则** | 纳入正式契约 | 舍入、排序键、`clip`、MIDI 往返与 WAV/渲染规则在各端保持一致 |
 | **数据交换** | 跨版本用 MIDI | Python `pickle` 私有二进制快照（`SYMZ v3` 格式，取代旧版 `zpp_bits`）仅限同版本读写 |
 
@@ -44,8 +44,8 @@ title: 总览
 | 阶段 | 交付范围 |
 |---|---|
 | **Wave 1** | 合并核心 PR 栈 `#129–#134`（核心安全、ABC 子进程、核心重构、FluidSynth、绑定重写、0.7 API），并在打 `v0.2.0` / `v0.10.0` 标签前用真实下游验证未发布版 `pyvec v0.2` 与 `minimidi v0.10`（单头文件：`SmfView`/`SmfWriter` + Arena `MidiFile`）。 |
-| **Wave 2** | 锁定 `pyvec v0.2.0` 与 `minimidi v0.10.0`；将合成器后端与 ABC 分别独立打包至 `packages/symusic-{fluidsynth,prestosynth,abc}/`（`from symusic import FluidSynth, PrestoSynth` 与 `Score.*_abc` 懒加载，走 `c_score_abi.h`）；补齐全部 0.7 纯 MIT 核心 Python 与 C++20 终稿接口（`EventList[Note[Tick]]`、单参 `Score<T>` / `Track<T>`、`from_*`/`read_*`、`c_score_abi.h` + `Score.from_c_score`、`SYMZ v3`、`AudioBuffer`/`RenderOptions`/`Synthesizer` `Protocol`、7 处头文件缺陷修复、4 组过渡告警）。 |
-| **Wave 3** | 将 MIDI 线层解析、`{fmt}` 与 `*_impl.h` 移入 `src/`（`minimidi` 与 `fmt` 改 `PRIVATE`、纯标准库 `include/symusic/`、删 `vendor/` 与 `zpp_bits`），落地极简 8 入参纯 MIT 核心 CMake（`SYMUSIC_BUILD_*` / `SYMUSIC_INSTALL` / `SYMUSIC_PYTHON_*`）与 `CMakePresets.json`，CMake `3.21+` 4 级依赖与 4 项下游消费测试。 |
+| **Wave 2** | 锁定 `pyvec v0.2.0` 与 `minimidi v0.10.0`；将合成器后端与 ABC 分别独立打包至 `packages/{symusic-fluidsynth,prestosynth,symusic-abc}/`（`from symusic import FluidSynth, PrestoSynth` 与 `Score.*_abc` 懒加载，走 `c_score_abi.h`）；补齐全部 0.7 纯 MIT 核心 Python 与 C++20 终稿接口（`EventList[Note[Tick]]`、单参 `Score<T>` / `Track<T>`、`from_*`/`read_*`、`c_score_abi.h` + `Score.from_c_score`、`SYMZ v3`、`AudioBuffer`/`RenderOptions`/`Synthesizer` `Protocol`、7 处头文件缺陷修复、4 组过渡告警）。 |
+| **Wave 3** | 将 MIDI 线层解析、`{fmt}` 与 `*_impl.h` 移入 `src/`（`minimidi` 与 `fmt` 改 `PRIVATE`、纯标准库 `include/symusic/`、删 `vendor/` 与 `zpp_bits`），落地极简 7 入参纯 MIT 核心 CMake（`SYMUSIC_BUILD_*` / `SYMUSIC_INSTALL` / `SYMUSIC_PYTHON_STUB`）与 `CMakePresets.json`，CMake `3.21+` 4 级依赖与 4 项下游消费测试。 |
 | **Wave 4** | 无行为变更迁移目录至 `bindings/python/` 与 `packages/`；落地 `tools/check.py` + `prek` + CI 自动化门禁、`assets/soundfonts.json`、`conformance/semantics.md`（配共享测试夹具）与 `docs/README.md`。 |
 | **0.8+ 延后项** | Node/Bun/WebAssembly (WASM) JS 包与 CLI、C99 算法库（`bindings/c/` + 可选 `SymusicCApiV1` 函数表）与 Go (`bindings/go`)、Python `symusic.midi` 包装层、MusicXML (`symusic::musicxml`)、浏览器 `fluidsynth.wasm`、自由线程（无 Global Interpreter Lock, GIL）Python `3.13t`/`3.14t`。 |
 

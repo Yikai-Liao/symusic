@@ -327,7 +327,7 @@ await writeFile("music.wav", audio.toWav());
 
 ### C99 Engine Library & Go `cgo` Boundary (`bindings/c/`, 0.8+)
 
-Pairs cleanly with 0.7's `c_score_abi.h`: pure-MIT `libsymusic_c` takes and returns `SymusicCScore` directly for MIDI codecs and WAV (zero opaque handles!) for Go `cgo`, Rust, and C callers, and may also expose `const SymusicCApiV1*` via Python `PyCapsule("symusic._C_API")` / Node `napi_external`, while optional synth packages (`packages/symusic-fluidsynth/`, `packages/symusic-prestosynth/`) expose their own C99 headers taking `const SymusicCScore*` directly. Every `extern "C"` entry catches all C++ exceptions, omits C `enum`, and passes UTF-8 strings/paths as `(const char*, size_t)` rejecting embedded NUL.
+Pairs cleanly with 0.7's `c_score_abi.h`: pure-MIT `libsymusic_c` takes and returns `SymusicCScore` directly for MIDI codecs and WAV (zero opaque handles!) for Go `cgo`, Rust, and C callers, and may also expose `const SymusicCApiV1*` via Python `PyCapsule("symusic._C_API")` / Node `napi_external`, while optional synth packages (`packages/symusic-fluidsynth/`, `packages/prestosynth/`) expose their own C99 headers taking `const SymusicCScore*` directly. Every `extern "C"` entry catches all C++ exceptions, omits C `enum`, and passes UTF-8 strings/paths as `(const char*, size_t)` rejecting embedded NUL.
 
 <div class="rev-strip">
   <span><strong>Full C99 engine header (not collapsed):</strong> <a href="/headers.html#symusic-c-engine">Inspect complete <code>bindings/c/include/symusic_c.h</code> →</a></span>

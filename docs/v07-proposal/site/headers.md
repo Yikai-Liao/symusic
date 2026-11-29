@@ -17,7 +17,7 @@ title: Headers & Spec
       title: 'Governance & Build',
       items: [
         { id: 'meta-standards', label: 'Meta-Standards & CLI/CI', path: 'symusic · minimidi · pyvec — Engineering Meta-Standards', badge: 'All 3', tone: 'blue', summary: 'Unified naming, architecture, file layout, comments/docs, Conventional Commits & Pull Request (PR) rules, plus automated tools/check.py + prek + CI enforcement.' },
-        { id: 'cmake-options',  label: 'CMake Options & Presets', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: 'Minimal 8-option pure-MIT core symusic CMake surface, MINIMIDI_* & PYVEC_* options, retired 0.6 flags, standard presets, and 4-tier PRIVATE dependency resolution.' },
+        { id: 'cmake-options',  label: 'CMake Options & Presets', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: 'Minimal 7-option pure-MIT core symusic CMake surface, MINIMIDI_* & PYVEC_* options, retired 0.6 flags, standard presets, and 4-tier PRIVATE dependency resolution.' },
         { id: 'layout-symusic', label: 'symusic/ Layout', path: 'symusic/ (0.6 → 0.7 Directory Reorganization)', badge: '0.7', tone: 'green', summary: '100% pure-MIT core layout with stdlib-only include/symusic/, repo-private src/*_impl.h, multi-binding bindings/, and independently packaged packages/*.' },
         { id: 'layout-minimidi',label: 'minimidi/ Layout', path: 'minimidi/ (v0.10)', badge: 'v0.10', tone: 'green', summary: 'Standalone C++20 Standard MIDI File (SMF) library linked PRIVATE inside symusic::symusic.' },
         { id: 'layout-pyvec',   label: 'pyvec/ Layout', path: 'pyvec/ (v0.2 · C++ / Rust Dual Monorepo)', badge: 'v0.2', tone: 'purple', summary: 'Zero-dependency C++20 single-header library + Rust Miri undefined-behavior verification companion, isolated inside bindings/python/.' }
@@ -100,7 +100,7 @@ One shared checker CLI (`tools/check.py`) runs identically under local `prek.tom
 
 <template #cmake-options>
 
-### Pure-MIT Core `symusic` CMake Options (`SYMUSIC_*`, CMake `3.21+`, Only 8 Options!)
+### Pure-MIT Core `symusic` CMake Options (`SYMUSIC_*`, CMake `3.21+`, Only 7 Options!)
 
 All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ONLY pure-MIT `symusic::symusic` (zero `dlopen`, zero `Threads`, zero GPL/LGPL). Companion packages under `packages/` own their own scoped `CMakeLists.txt` options (e.g., `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` requiring CMake `3.25+` inside `packages/symusic-fluidsynth/`).
 
@@ -113,7 +113,6 @@ All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ON
 | `SYMUSIC_BUILD_EXAMPLES` | `BOOL` | `OFF` | Build C++20 examples (`examples/cpp/`) |
 | `SYMUSIC_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}` (`OFF` in `pyproject.toml`) | Generate `install()` rules & `symusicConfig.cmake` (`symusic::symusic`) |
 | `SYMUSIC_PYTHON_STUB` | `FILEPATH` | `""` | Pre-generated `_core.pyi` from native build (cross-compiling wheels) |
-| `SYMUSIC_PYTHON_WARN_ON_LEAKS` | `BOOL` | `OFF` | Enable nanobind shutdown reference-leak diagnostics (`SYMUSIC_BUILD_PYTHON=ON`) |
 
 ### `minimidi` (`MINIMIDI_*`) & `pyvec` (`PYVEC_*`) CMake Options (CMake `3.21+`)
 
@@ -132,7 +131,7 @@ All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ON
 | `SYMUSIC_FAST_BUILD` | `CMakePresets.json` `dev` preset (`RelWithDebInfo`, IPO `OFF`) |
 | `SYMUSIC_SANITIZE` / `SYMUSIC_ENABLE_COVERAGE` | `CMakePresets.json` `asan-ubsan` & `coverage` presets |
 | `SYMUSIC_TIME_BUILD_RULES` | Standard `-DCMAKE_RULE_LAUNCH_COMPILE="cmake -E time"` |
-| `SYMUSIC_WARN_ON_LEAKS` | `SYMUSIC_PYTHON_WARN_ON_LEAKS` |
+| `SYMUSIC_WARN_ON_LEAKS` | Deleted in 0.7 (resolved upstream in current nanobind; no option needed) |
 | Pre-0.6.1 aliases (`BUILD_SYMUSIC_*`, `ENABLE_LTO`, `MEM_LEAK_WARNING`) | Deleted in 0.7 |
 | Honored standard CMake vars | `CMAKE_BUILD_TYPE`, `BUILD_SHARED_LIBS`, `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, `CMAKE_INSTALL_PREFIX`, `FETCHCONTENT_FULLY_DISCONNECTED` |
 
@@ -141,7 +140,7 @@ All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ON
 ```toml
 [project.optional-dependencies]
 fluidsynth  = ["symusic-fluidsynth>=0.7"]   # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-prestosynth = ["symusic-prestosynth>=0.7"]  # MIT               (packages/symusic-prestosynth/)
+prestosynth = ["prestosynth>=0.7"]          # MIT               (packages/prestosynth/)
 abc         = ["symusic-abc>=0.7"]          # GPL-2.0-or-later  (packages/symusic-abc/)
 
 [tool.scikit-build.sdist]
@@ -184,7 +183,7 @@ symusic/                              # 100% pure-MIT core (root LICENSE = MIT)
     go/                               # [0.8+] Native Go structs + cgo over bindings/c/
   packages/                           # [NEW] Independently licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 promise)
     symusic-fluidsynth/               # [NEW] LGPL-2.1-or-later FluidSynth 2.6+ backend (C99 + Python via c_score_abi.h)
-    symusic-prestosynth/              # [NEW] MIT fast notes-only PrestoSynth backend (via c_score_abi.h)
+    prestosynth/                      # [NEW] MIT fast notes-only PrestoSynth backend (via c_score_abi.h)
     symusic-abc/                      # [NEW] GPL-2.0-or-later ABC backend (per-call subprocess on Python; WASI .wasm on JS)
   assets/soundfonts.json              # [NEW] Shared declarative SoundFont manifest (IDs, URLs, SHA-384, licenses)
   conformance/ & testdata/            # [NEW] Cross-binding semantic contracts & shared MIDI fixtures
@@ -862,7 +861,7 @@ void write_wav(
 
 **Companion Synth Backends (separately packaged under `packages/`, excluded from core 0.7 stability promise):**
 - `packages/symusic-fluidsynth/` (`LGPL-2.1-or-later`, `pip install "symusic[fluidsynth]"`, `from symusic import FluidSynth`) — consumes `SymusicCScore` zero-copy over `c_score_abi.h`.
-- `packages/symusic-prestosynth/` (`MIT`, `pip install "symusic[prestosynth]"`, `from symusic import PrestoSynth`) — fast notes-only renderer consuming `SymusicCScore` zero-copy over `c_score_abi.h`.
+- `packages/prestosynth/` (`MIT`, `pip install "symusic[prestosynth]"`, `from symusic import PrestoSynth`) — fast notes-only renderer consuming `SymusicCScore` zero-copy over `c_score_abi.h`.
 
 </template>
 

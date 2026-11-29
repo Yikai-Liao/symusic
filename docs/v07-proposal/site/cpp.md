@@ -122,7 +122,7 @@ bindings/
   go/                       # Native Go structs + Go-to-C bridge (cgo) over bindings/c (0.8+)
 packages/                   # Separately licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 promise)
   symusic-fluidsynth/       # LGPL-2.1-or-later FluidSynth 2.6+ backend (pip install "symusic[fluidsynth]", via c_score_abi.h)
-  symusic-prestosynth/      # MIT fast notes-only PrestoSynth backend (pip install "symusic[prestosynth]", via c_score_abi.h)
+  prestosynth/              # MIT fast notes-only PrestoSynth backend (pip install "symusic[prestosynth]", via c_score_abi.h)
   symusic-abc/              # GPL-2.0-or-later ABC backend (pip install "symusic[abc]", subprocess on Python; WASI .wasm on JS)
 assets/soundfonts.json      # Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses; shared across synth backends)
 conformance/ & testdata/    # Cross-binding semantic contracts & shared MIDI fixtures
@@ -147,7 +147,7 @@ CMakePresets.json & cmake/  # Standard presets (dev/debug/asan-ubsan/coverage/re
 | **Integers** | Standalone `minimidi` and `pyvec` use `std::uint*_t` / `std::int*_t`; `symusic` keeps `u8..f64` inside `namespace symusic` and drops `using size_t` pollution. |
 | **Tooling & CI** | Identical `.clang-format` / `.clang-tidy`; `-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`; `tools/check.py` + `prek` + Continuous Integration (CI) runs AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) + 4 consumer tests (`submodule`, `FetchContent`, clean `find_package`, host `fmt`). |
 
-- **C++20 & CMake hygiene**: All three repos stay on C++20 (`std::span` in public headers). Pure-MIT core `symusic`, `minimidi`, and `pyvec` require CMake `3.21+` (`PROJECT_IS_TOP_LEVEL`; only optional `packages/symusic-fluidsynth/` requires `3.25+` for bundled FluidSynth), standardize core options to 8 flags (`SYMUSIC_{BUILD,INSTALL,PYTHON}_*`) + `CMakePresets.json` ([full CMake table](/headers.html#cmake-options)), export `VERSION` + `ConfigVersion.cmake`, drop `LANGUAGES C` from core `project()`, never leak link-time optimization flags onto `INTERFACE`, and move `*_impl.h` / MIDI / `{fmt}` into `src/` before marking dependencies `PRIVATE`.
+- **C++20 & CMake hygiene**: All three repos stay on C++20 (`std::span` in public headers). Pure-MIT core `symusic`, `minimidi`, and `pyvec` require CMake `3.21+` (`PROJECT_IS_TOP_LEVEL`; only optional `packages/symusic-fluidsynth/` requires `3.25+` for bundled FluidSynth), standardize core options to 7 flags (`SYMUSIC_{BUILD,INSTALL,PYTHON}_*`) + `CMakePresets.json` ([full CMake table](/headers.html#cmake-options)), export `VERSION` + `ConfigVersion.cmake`, drop `LANGUAGES C` from core `project()`, never leak link-time optimization flags onto `INTERFACE`, and move `*_impl.h` / MIDI / `{fmt}` into `src/` before marking dependencies `PRIVATE`.
 - **All 7 verified `07/pr6-api` header audit defects fixed**:
   1. `std::numeric_limits<f32>::min()` → `lowest()` in `Track::end()` / `ops::end()` (fixes all-negative float timestamps).
   2. Fix `HashDuration` concept typo → `HasDuration`.
@@ -740,7 +740,7 @@ public:
 <SideBySide
   oldLabel="0.6 synth.h (hard-linked prestosynth)"
   newLabel="0.7 audio.h (pure-MIT WAV & RenderOptions)"
-  summary="Core stays 100% pure MIT with zero-dep WAV (16-bit Pulse-Code Modulation (PCM) default) and shared RenderOptions; concrete FluidSynth / PrestoSynth engines move to packages/symusic-{fluidsynth,prestosynth}/ over c_score_abi.h."
+  summary="Core stays 100% pure MIT with zero-dep WAV (16-bit Pulse-Code Modulation (PCM) default) and shared RenderOptions; concrete FluidSynth / PrestoSynth engines move to packages/{symusic-fluidsynth,prestosynth}/ over c_score_abi.h."
 >
 <template #old>
 
@@ -788,7 +788,7 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 
 // Concrete synth backends live in independently versioned companion packages (outside 0.7 core promise):
 //   packages/symusic-fluidsynth/  (LGPL-2.1-or-later, consumes SymusicCScore zero-copy)
-//   packages/symusic-prestosynth/ (MIT,               consumes SymusicCScore zero-copy)
+//   packages/prestosynth/ (MIT,               consumes SymusicCScore zero-copy)
 ```
 
 </template>
@@ -796,8 +796,8 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 
 <DetailBox title="Companion packages/ Isolation, SoundFont Manifest & Stability Boundary">
 
-- **100% pure-MIT core**: Core `symusic` drops `dlopen`, `Threads`, FluidSynth, PrestoSynth, and `abcmidi` completely—leaving only 8 core CMake options and a ~1–2 MB default Python wheel.
-- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam), `packages/symusic-prestosynth/` (MIT fast notes-only renderer), and `packages/symusic-abc/` (GPL-2.0-or-later, per-call subprocess on Python / WASI `.wasm` on JS) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and interchange with core `symusic` zero-copy over `c_score_abi.h` (or MIDI).
+- **100% pure-MIT core**: Core `symusic` drops `dlopen`, `Threads`, FluidSynth, PrestoSynth, and `abcmidi` completely—leaving only 7 core CMake options and a ~1–2 MB default Python wheel.
+- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam), `packages/prestosynth/` (MIT fast notes-only renderer), and `packages/symusic-abc/` (GPL-2.0-or-later, per-call subprocess on Python / WASI `.wasm` on JS) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and interchange with core `symusic` zero-copy over `c_score_abi.h` (or MIDI).
 - **`assets/soundfonts.json`**: Keeps `libcurl` and HTTPS / Transport Layer Security (TLS) out of core; one declarative JSON manifest (preset ID, URL, SHA-384 digest, license) is shared across every SoundFont synth backend.
 
 </DetailBox>

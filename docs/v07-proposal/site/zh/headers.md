@@ -17,7 +17,7 @@ title: 头文件与规范
       title: '治理与构建',
       items: [
         { id: 'meta-standards', label: '工程元规范与 CLI/CI', path: 'symusic · minimidi · pyvec — 统一工程元规范', badge: '三仓', tone: 'blue', summary: '统一命名、架构、文件布局、注释与文档、Conventional Commits 与 Pull Request (PR) 规则，以及 tools/check.py + prek + CI 自动拦截矩阵。' },
-        { id: 'cmake-options',  label: 'CMake 选项与预设', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: '纯 MIT 核心 symusic 精简至 8 个选项，统一 MINIMIDI_* 与 PYVEC_* 语法，清理 0.6 废弃开关与四级 PRIVATE 依赖解析。' },
+        { id: 'cmake-options',  label: 'CMake 选项与预设', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: '纯 MIT 核心 symusic 精简至 7 个选项，统一 MINIMIDI_* 与 PYVEC_* 语法，清理 0.6 废弃开关与四级 PRIVATE 依赖解析。' },
         { id: 'layout-symusic', label: 'symusic/ 目录', path: 'symusic/（0.6 → 0.7 目录重组）', badge: '0.7', tone: 'green', summary: '100% 纯 MIT 核心布局：纯标准库 include/symusic/、仓内私有 src/*_impl.h、多语言 bindings/ 与独立打包的 packages/*。' },
         { id: 'layout-minimidi',label: 'minimidi/ 目录', path: 'minimidi/（v0.10）', badge: 'v0.10', tone: 'green', summary: '独立 C++20 Standard MIDI File (SMF) 库，由 symusic::symusic 以 PRIVATE 方式链接。' },
         { id: 'layout-pyvec',   label: 'pyvec/ 目录', path: 'pyvec/（v0.2 · C++ / Rust 双语言单仓）', badge: 'v0.2', tone: 'purple', summary: '零依赖 C++20 单头文件库 + Rust Miri 未定义行为验证伴生仓，严格隔离在 bindings/python/ 内。' }
@@ -100,7 +100,7 @@ title: 头文件与规范
 
 <template #cmake-options>
 
-### 纯 MIT 核心 `symusic` CMake 选项（`SYMUSIC_*`，CMake `3.21+`，仅 8 个选项）
+### 纯 MIT 核心 `symusic` CMake 选项（`SYMUSIC_*`，CMake `3.21+`，仅 7 个选项）
 
 所有构建目标默认 `OFF`，确保下游 `add_subdirectory` / `FetchContent` 只编译纯 MIT `symusic::symusic`（零 `dlopen`、零 `Threads`、零 GPL/LGPL）。`packages/` 下的配套包拥有各自独立前缀的 `CMakeLists.txt` 选项（例如 `packages/symusic-fluidsynth/` 内的 `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` 才需要 CMake `3.25+`）。
 
@@ -113,7 +113,6 @@ title: 头文件与规范
 | `SYMUSIC_BUILD_EXAMPLES` | `BOOL` | `OFF` | 构建 C++20 示例程序（`examples/cpp/`） |
 | `SYMUSIC_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}`（`pyproject.toml` 为 `OFF`） | 生成 `install()` 规则与 `symusicConfig.cmake`（`symusic::symusic`） |
 | `SYMUSIC_PYTHON_STUB` | `FILEPATH` | `""` | 交叉编译 wheel 时传入宿主预生成的 `_core.pyi` |
-| `SYMUSIC_PYTHON_WARN_ON_LEAKS` | `BOOL` | `OFF` | 在 `SYMUSIC_BUILD_PYTHON=ON` 时开启 nanobind 退出期引用泄漏诊断 |
 
 ### `minimidi`（`MINIMIDI_*`）与 `pyvec`（`PYVEC_*`）CMake 选项（CMake `3.21+`）
 
@@ -132,7 +131,7 @@ title: 头文件与规范
 | `SYMUSIC_FAST_BUILD` | `CMakePresets.json` `dev` 预设（`RelWithDebInfo`，IPO `OFF`） |
 | `SYMUSIC_SANITIZE` / `SYMUSIC_ENABLE_COVERAGE` | `CMakePresets.json` `asan-ubsan` 与 `coverage` 预设 |
 | `SYMUSIC_TIME_BUILD_RULES` | 标准 `-DCMAKE_RULE_LAUNCH_COMPILE="cmake -E time"` |
-| `SYMUSIC_WARN_ON_LEAKS` | `SYMUSIC_PYTHON_WARN_ON_LEAKS` |
+| `SYMUSIC_WARN_ON_LEAKS` | 0.7 直接删除（新版 nanobind 已解决退出泄漏误报，无需保留开关） |
 | 0.6.1 之前旧别名（`BUILD_SYMUSIC_*`、`ENABLE_LTO`、`MEM_LEAK_WARNING`） | 0.7 彻底删除 |
 | 遵循的标准 CMake 变量 | `CMAKE_BUILD_TYPE`、`BUILD_SHARED_LIBS`、`CMAKE_INTERPROCEDURAL_OPTIMIZATION`、`CMAKE_INSTALL_PREFIX`、`FETCHCONTENT_FULLY_DISCONNECTED` |
 
@@ -141,7 +140,7 @@ title: 头文件与规范
 ```toml
 [project.optional-dependencies]
 fluidsynth  = ["symusic-fluidsynth>=0.7"]   # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-prestosynth = ["symusic-prestosynth>=0.7"]  # MIT               (packages/symusic-prestosynth/)
+prestosynth = ["prestosynth>=0.7"]          # MIT               (packages/prestosynth/)
 abc         = ["symusic-abc>=0.7"]          # GPL-2.0-or-later  (packages/symusic-abc/)
 
 [tool.scikit-build.sdist]
@@ -184,7 +183,7 @@ symusic/                              # 100% 纯 MIT 核心（根 LICENSE = MIT�
     go/                               # [0.8+] 原生 Go 结构体 + cgo 对接 bindings/c/
   packages/                           # [新增] 独立许可证/版本的配套包（排除在 symusic sdist/CMake 与 0.7 稳定承诺之外）
     symusic-fluidsynth/               # [新增] LGPL-2.1-or-later FluidSynth 2.6+ 后端（C99 + Python，经 c_score_abi.h）
-    symusic-prestosynth/              # [新增] MIT 轻量纯音符 PrestoSynth 后端（经 c_score_abi.h）
+    prestosynth/                      # [新增] MIT 轻量纯音符 PrestoSynth 后端（经 c_score_abi.h）
     symusic-abc/                      # [新增] GPL-2.0-or-later ABC 后端（Python 独立子进程；JS 可用 WASI .wasm）
   assets/soundfonts.json              # [新增] 共享声明式 SoundFont 清单（ID、URL、SHA-384、许可证）
   conformance/ & testdata/            # [新增] 跨语言语义契约测试与共享 MIDI 样本
@@ -862,7 +861,7 @@ void write_wav(
 
 **配套合成后端（独立打包在 `packages/` 下，排除在核心 0.7 稳定承诺之外）：**
 - `packages/symusic-fluidsynth/`（`LGPL-2.1-or-later`，`pip install "symusic[fluidsynth]"`，`from symusic import FluidSynth`）— 通过 `c_score_abi.h` 零拷贝消费 `SymusicCScore`。
-- `packages/symusic-prestosynth/`（`MIT`，`pip install "symusic[prestosynth]"`，`from symusic import PrestoSynth`）— 轻量快速纯音符渲染后端，通过 `c_score_abi.h` 零拷贝消费 `SymusicCScore`。
+- `packages/prestosynth/`（`MIT`，`pip install "symusic[prestosynth]"`，`from symusic import PrestoSynth`）— 轻量快速纯音符渲染后端，通过 `c_score_abi.h` 零拷贝消费 `SymusicCScore`。
 
 </template>
 

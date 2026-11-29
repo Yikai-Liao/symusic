@@ -122,7 +122,7 @@ bindings/
   go/                       # 原生 Go 结构体 + Go-C 桥接（cgo）经 bindings/c (0.8+)
 packages/                   # 独立许可/独立演进的仓内分包（从主包 sdist/wheel/CMake 排除，不纳入核心 0.7 稳定承诺）
   symusic-fluidsynth/       # LGPL-2.1-or-later FluidSynth 2.6+ 后端（pip install "symusic[fluidsynth]"，走 c_score_abi.h）
-  symusic-prestosynth/      # MIT 轻量快速 PrestoSynth 后端（pip install "symusic[prestosynth]"，走 c_score_abi.h）
+  prestosynth/              # MIT 轻量快速 PrestoSynth 后端（pip install "symusic[prestosynth]"，走 c_score_abi.h）
   symusic-abc/              # GPL-2.0-or-later ABC 后端（pip install "symusic[abc]"，Python 子进程 / JS WASI .wasm）
 assets/soundfonts.json      # 声明式 SoundFont 音源清单（ID、URL、SHA-384 校验和、许可证，各后端共享）
 conformance/ & testdata/    # 跨绑定共享语义契约与 MIDI 测试夹具
@@ -147,7 +147,7 @@ CMakePresets.json & cmake/  # 标准构建预设（dev/debug/asan-ubsan/coverage
 | **整数别名** | 独立库 `minimidi` 与 `pyvec` 使用标准 `std::uint*_t` / `std::int*_t`；`symusic` 内部保留 `u8..f64` 并移除 `using size_t` 污染。 |
 | **工具链与 CI** | 三仓共享 `.clang-format` / `.clang-tidy`；`-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`；`tools/check.py` + `prek` + 持续集成（Continuous Integration, CI）强制跑 AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) + 4 项下游接入测试（`submodule`、`FetchContent`、干净前缀 `find_package`、宿主自带 `fmt`）。 |
 
-- **C++20 与 CMake 卫生规则**：三仓统一保留 C++20（公开头保留 `std::span`）。纯 MIT 核心 `symusic`、`minimidi` 与 `pyvec` 统一要求 CMake `3.21+`（`PROJECT_IS_TOP_LEVEL`；仅可选包 `packages/symusic-fluidsynth/` 内置 FluidSynth 构建需要 `3.25+`），核心精简为 8 个 `SYMUSIC_{BUILD,INSTALL,PYTHON}_*` 选项并配套 `CMakePresets.json`（[完整 CMake 表](/zh/headers.html#cmake-options)），导出 `VERSION` 与 `ConfigVersion.cmake`，核心 `project()` 移除 `LANGUAGES C`，不再向 `INTERFACE` 泄漏链接时优化选项，并须先把 `*_impl.h` / MIDI / `{fmt}` 移入 `src/` 再标为 `PRIVATE`。
+- **C++20 与 CMake 卫生规则**：三仓统一保留 C++20（公开头保留 `std::span`）。纯 MIT 核心 `symusic`、`minimidi` 与 `pyvec` 统一要求 CMake `3.21+`（`PROJECT_IS_TOP_LEVEL`；仅可选包 `packages/symusic-fluidsynth/` 内置 FluidSynth 构建需要 `3.25+`），核心精简为 7 个 `SYMUSIC_{BUILD,INSTALL,PYTHON}_*` 选项并配套 `CMakePresets.json`（[完整 CMake 表](/zh/headers.html#cmake-options)），导出 `VERSION` 与 `ConfigVersion.cmake`，核心 `project()` 移除 `LANGUAGES C`，不再向 `INTERFACE` 泄漏链接时优化选项，并须先把 `*_impl.h` / MIDI / `{fmt}` 移入 `src/` 再标为 `PRIVATE`。
 - **7 个已验证 `07/pr6-api` 头文件缺陷全部修复**：
   1. `Track::end()` / `ops::end()` 由 `std::numeric_limits<f32>::min()` 改为 `lowest()`（修复全负浮点时间戳）。
   2. 修正概念拼写 `HashDuration` → `HasDuration`。
@@ -743,7 +743,7 @@ public:
 <SideBySide
   oldLabel="0.6 synth.h (硬链 prestosynth)"
   newLabel="0.7 audio.h (纯 MIT WAV 与 RenderOptions)"
-  summary="核心保持 100% 纯 MIT，仅保留无依赖 WAV（默认 16-bit Pulse-Code Modulation, PCM）与共享 RenderOptions；具体 FluidSynth / PrestoSynth 后端迁至独立分包 packages/symusic-{fluidsynth,prestosynth}/，经 c_score_abi.h 零拷贝渲染。"
+  summary="核心保持 100% 纯 MIT，仅保留无依赖 WAV（默认 16-bit Pulse-Code Modulation, PCM）与共享 RenderOptions；具体 FluidSynth / PrestoSynth 后端迁至独立分包 packages/{symusic-fluidsynth,prestosynth}/，经 c_score_abi.h 零拷贝渲染。"
 >
 <template #old>
 
@@ -791,7 +791,7 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 
 // 具体合成后端独立打包与演进（不纳入核心 0.7 稳定承诺），经 c_score_abi.h 零拷贝消费：
 //   packages/symusic-fluidsynth/  (LGPL-2.1-or-later)
-//   packages/symusic-prestosynth/ (MIT)
+//   packages/prestosynth/ (MIT)
 ```
 
 </template>
@@ -799,8 +799,8 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 
 <DetailBox title="仓内 packages/ 分包隔离、SoundFont 清单与稳定承诺边界">
 
-- **100% 纯 MIT 核心**：核心 `symusic` 彻底移除 `dlopen`、`Threads`、FluidSynth、PrestoSynth 与 `abcmidi`，根 CMake 仅保留 8 个规范入参，默认 Python wheel 缩至 ~1–2 MB。
-- **仓内独立分包 `packages/`（不纳入核心 0.7 稳定承诺）**：`packages/symusic-fluidsynth/`（LGPL-2.1-or-later，承接 PR #132 与 `fluidsynth.wasm` 接缝）、`packages/symusic-prestosynth/`（MIT 轻量高速后端）与 `packages/symusic-abc/`（GPL-2.0-or-later，Python 独立子进程 / JS WASI `.wasm`）各自独立维护 `LICENSE` / `pyproject.toml` / `CMakeLists.txt`，经 `c_score_abi.h`（或 MIDI）与核心零耦合互通。
+- **100% 纯 MIT 核心**：核心 `symusic` 彻底移除 `dlopen`、`Threads`、FluidSynth、PrestoSynth 与 `abcmidi`，根 CMake 仅保留 7 个规范入参，默认 Python wheel 缩至 ~1–2 MB。
+- **仓内独立分包 `packages/`（不纳入核心 0.7 稳定承诺）**：`packages/symusic-fluidsynth/`（LGPL-2.1-or-later，承接 PR #132 与 `fluidsynth.wasm` 接缝）、`packages/prestosynth/`（MIT 轻量高速后端）与 `packages/symusic-abc/`（GPL-2.0-or-later，Python 独立子进程 / JS WASI `.wasm`）各自独立维护 `LICENSE` / `pyproject.toml` / `CMakeLists.txt`，经 `c_score_abi.h`（或 MIDI）与核心零耦合互通。
 - **`assets/soundfonts.json`**：C++ Core 不引入 `libcurl` 与 HTTPS / Transport Layer Security (TLS，传输层安全协议)；一份声明式 JSON 清单（ID、URL、SHA-384 校验和、许可证）供所有 SoundFont 合成后端共享。
 
 </DetailBox>

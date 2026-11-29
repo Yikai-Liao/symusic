@@ -284,8 +284,8 @@
     "cat": "Synthesis & SoundFont",
     "old": "Synthesizer(sf_path=None, quality=...)",
     "new": "FluidSynth(download_soundfont(), interpolation=\"highest\")\nPrestoSynth(download_soundfont(), quality=4)",
-    "note": "合成后端剥离至独立分包 packages/symusic-fluidsynth（LGPL，pip install \"symusic[fluidsynth]\"）与 symusic-prestosynth（MIT），顶层懒导入 FluidSynth / PrestoSynth，symusic.Synthesizer 改为 Protocol（packages/* 不在核心 0.7 稳定承诺内）。",
-    "noteEn": "Synthesis leaves the pure-MIT default wheel for independently packaged packages/symusic-fluidsynth/ (pip install \"symusic[fluidsynth]\", LGPL-2.1-or-later) and packages/symusic-prestosynth/ (pip install \"symusic[prestosynth]\", MIT), exposed via lazy top-level imports FluidSynth / PrestoSynth while symusic.Synthesizer becomes a typing.Protocol (packages/* are excluded from core 0.7 stability)."
+    "note": "合成后端剥离至独立分包 packages/symusic-fluidsynth（LGPL，pip install \"symusic[fluidsynth]\"）与 prestosynth（MIT），顶层懒导入 FluidSynth / PrestoSynth，symusic.Synthesizer 改为 Protocol（packages/* 不在核心 0.7 稳定承诺内）。",
+    "noteEn": "Synthesis leaves the pure-MIT default wheel for independently packaged packages/symusic-fluidsynth/ (pip install \"symusic[fluidsynth]\", LGPL-2.1-or-later) and packages/prestosynth/ (pip install \"symusic[prestosynth]\", MIT), exposed via lazy top-level imports FluidSynth / PrestoSynth while symusic.Synthesizer becomes a typing.Protocol (packages/* are excluded from core 0.7 stability)."
   },
   {
     "lang": "Python",
@@ -625,9 +625,9 @@
     "sev": "C++ Core",
     "cat": "C++ Core & Storage",
     "old": "Synthesizer(soundfont, sample_rate, quality)\n-> psynth::AudioData",
-    "new": "// Core: AudioBuffer / RenderOptions / to_wav / write_wav\n// Backends: packages/symusic-{fluidsynth,prestosynth}/",
+    "new": "// Core: AudioBuffer / RenderOptions / to_wav / write_wav\n// Backends: packages/{symusic-fluidsynth,prestosynth}/",
     "note": "纯 MIT 核心只保留零依赖 AudioBuffer、RenderOptions 与 to_wav/write_wav（audio.h）；FluidSynth 2.6+ 与 PrestoSynth 迁至独立分包 packages/*，经 c_score_abi.h 零拷贝渲染（不纳入核心 0.7 稳定承诺）。",
-    "noteEn": "Pure-MIT symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). Concrete synth engines move to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+) and packages/symusic-prestosynth/ (MIT) consuming SymusicCScore zero-copy via c_score_abi.h (outside core 0.7 stability promise)."
+    "noteEn": "Pure-MIT symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). Concrete synth engines move to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+) and packages/prestosynth/ (MIT) consuming SymusicCScore zero-copy via c_score_abi.h (outside core 0.7 stability promise)."
   },
   {
     "lang": "C++",

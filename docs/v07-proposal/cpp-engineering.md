@@ -25,7 +25,7 @@ Every rule below applies uniformly to `symusic`, `minimidi`, and `pyvec`. Anythi
 
 ### 1.2 Architecture & API Design Meta-Standard
 
-- **Unidirectional dependency DAG:** `bindings/*` → `symusic::symusic` (`ValueStorage`, C++20, **100% pure MIT**: zero GPL, zero LGPL, zero `dlopen`, zero `Threads`) → `PRIVATE` implementation deps (`minimidi`, `{fmt}`). `pyvec` is isolated inside `bindings/python/`. Companion backends live in separately packaged **`packages/`** subfolders (`packages/symusic-fluidsynth/` LGPL, `packages/symusic-prestosynth/` MIT, `packages/symusic-abc/` GPL), each consuming `c_score_abi.h` (`SymusicCScore`) or MIDI bytes with independent versioning outside core `symusic`'s 0.7 stability promise.
+- **Unidirectional dependency DAG:** `bindings/*` → `symusic::symusic` (`ValueStorage`, C++20, **100% pure MIT**: zero GPL, zero LGPL, zero `dlopen`, zero `Threads`) → `PRIVATE` implementation deps (`minimidi`, `{fmt}`). `pyvec` is isolated inside `bindings/python/`. Companion backends live in separately packaged **`packages/`** subfolders (`packages/symusic-fluidsynth/` LGPL, `packages/prestosynth/` MIT, `packages/symusic-abc/` GPL), each consuming `c_score_abi.h` (`SymusicCScore`) or MIDI bytes with independent versioning outside core `symusic`'s 0.7 stability promise.
 - **One authority per piece of knowledge:** Event field descriptors, field ranges, closed-set enums, error mappings, and cross-binding rules (`conformance/semantics.md`) each live in one place.
 - **Validate at the boundary, trust the type inside:** Constructors, setters, parsers, `from_numpy`, and mutators validate every value before writing. Direct assignment to a public C++ struct field is unchecked, never compromises memory safety, and encoders validate every field they write.
 - **Strict CQS & strong exception guarantee:** Mutators return `void` (Python `None`) and validate/compute before committing so failures leave objects unchanged. Producers are `[[nodiscard]] const` returning fresh objects. Container protocols (`MutableSequence.pop`, `__iadd__`, `std::vector::erase`) keep host standard-library return values.
@@ -109,7 +109,7 @@ symusic/
     go/                         # [0.8+] Native Go structs + cgo over bindings/c/
   packages/                     # [NEW] Independently licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 stability promise)
     symusic-fluidsynth/         # [NEW] LGPL-2.1-or-later FluidSynth 2.6+ backend (`pip install "symusic[fluidsynth]"`, C99 + Python via c_score_abi.h)
-    symusic-prestosynth/        # [NEW] MIT fast notes-only PrestoSynth backend (`pip install "symusic[prestosynth]"`, via c_score_abi.h)
+    prestosynth/                # [NEW] MIT fast notes-only PrestoSynth backend (`pip install "symusic[prestosynth]"`, via c_score_abi.h)
     symusic-abc/                # [NEW] GPL-2.0-or-later ABC backend (`pip install "symusic[abc]"`, per-call subprocess on Python; WASI .wasm on JS/Node)
   assets/soundfonts.json        # [NEW] Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses; shared across synth backends)
   conformance/ & testdata/      # [NEW] Cross-binding semantic contracts & shared MIDI fixtures
@@ -118,7 +118,7 @@ symusic/
   CMakePresets.json & cmake/    # [NEW] Standard presets (dev/debug/asan-ubsan/coverage/release/wasm) + ConfigVersion
 ```
 
-**Removed from `symusic` core/distributions in 0.7:** `include/argparse.h`, `include/symusic/io/*`, `include/symusic/repr.h`, `include/symusic/synth.h`, `include/symusic/vendor/`, `src/io/zpp.cpp`, `src/synth.cpp`, `cmake/abcmidi/` & `py_src/utils/process_runner.cpp` & `python/symusic/_abc.py` (moved into separately packaged **`packages/symusic-{fluidsynth,prestosynth,abc}/`**, excluded from root `symusic` sdists, wheels, and CMake targets), `3rdparty/zpp_bits`, `3rdparty/MetaMacro.h`, `3rdparty/pdqsort`, dead `unordered_dense.h`, `MANIFEST.in`, redundant `setuptools`/`scikit-build` build deps, and stray `pre_commit.sh` / `build_docs_with_pagefind.sh`.
+**Removed from `symusic` core/distributions in 0.7:** `include/argparse.h`, `include/symusic/io/*`, `include/symusic/repr.h`, `include/symusic/synth.h`, `include/symusic/vendor/`, `src/io/zpp.cpp`, `src/synth.cpp`, `cmake/abcmidi/` & `py_src/utils/process_runner.cpp` & `python/symusic/_abc.py` (moved into separately packaged **`packages/{symusic-fluidsynth,prestosynth,symusic-abc}/`**, excluded from root `symusic` sdists, wheels, and CMake targets), `3rdparty/zpp_bits`, `3rdparty/MetaMacro.h`, `3rdparty/pdqsort`, dead `unordered_dense.h`, `MANIFEST.in`, redundant `setuptools`/`scikit-build` build deps, and stray `pre_commit.sh` / `build_docs_with_pagefind.sh`.
 
 ### `minimidi` (`v0.10`)
 
@@ -156,9 +156,9 @@ All three core repositories (`symusic`, `minimidi`, `pyvec`) require **CMake 3.2
 - **`<PREFIX>_BUILD_<TARGET>`** — extra targets, language bindings, tests, benchmarks, examples (all default `OFF` so `add_subdirectory` / `FetchContent` builds ONLY the pure-MIT core library!).
 - **`<PREFIX>_WITH_<FEATURE>`** — optional capability compiled at the library layer (reserved for companion packages; pure-MIT core `symusic` needs **zero** feature toggles because `dlopen`/`Threads`/FluidSynth/ABC live in `packages/*`!).
 - **`<PREFIX>_INSTALL`** — install & `find_package` export rules (default `${PROJECT_IS_TOP_LEVEL}`, so embedding never pollutes a parent project's `cmake --install`).
-- **`<PREFIX>_<BINDING>_<OPT>`** — binding-scoped knobs (`SYMUSIC_PYTHON_STUB`, `SYMUSIC_PYTHON_WARN_ON_LEAKS`).
+- **`<PREFIX>_<BINDING>_<OPT>`** — binding-scoped knobs (`SYMUSIC_PYTHON_STUB`).
 
-### 3.1 Pure-MIT Core `symusic` CMake Options (`SYMUSIC_*` — Only 8 Options!)
+### 3.1 Pure-MIT Core `symusic` CMake Options (`SYMUSIC_*` — Only 7 Options!)
 
 | Option | Type | Default | Purpose |
 |---|---|---|---|
@@ -169,7 +169,6 @@ All three core repositories (`symusic`, `minimidi`, `pyvec`) require **CMake 3.2
 | `SYMUSIC_BUILD_EXAMPLES` | `BOOL` | `OFF` | Build C++20 examples (`examples/cpp/`) |
 | `SYMUSIC_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}` (`OFF` in `pyproject.toml`) | Generate `install()` rules & `symusicConfig.cmake` (`symusic::symusic`) |
 | `SYMUSIC_PYTHON_STUB` | `FILEPATH` | `""` | Pre-generated `_core.pyi` from native build of the same revision (required for cross-compiling Python wheels) |
-| `SYMUSIC_PYTHON_WARN_ON_LEAKS` | `BOOL` | `OFF` | Enable nanobind shutdown reference-leak diagnostics (`SYMUSIC_BUILD_PYTHON=ON` only) |
 
 *(Companion packages under `packages/` own their own scoped `CMakeLists.txt` options—for example `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` inside `packages/symusic-fluidsynth/` requiring CMake `3.25+`—never polluting root `symusic`.)*
 
@@ -190,13 +189,13 @@ Never reinvent standard CMake controls or mutate global `CMAKE_CXX_FLAGS_*` insi
 
 - **Honored standard CMake variables:** `CMAKE_BUILD_TYPE`, `BUILD_SHARED_LIBS`, `CMAKE_INTERPROCEDURAL_OPTIMIZATION` (applied to `symusic` core only, explicitly disabled on nanobind `_core` so binding compiles stay fast, and **never** leaked onto `INTERFACE`), `CMAKE_INSTALL_PREFIX`, `FETCHCONTENT_FULLY_DISCONNECTED` (forbids network fetch in offline/distro builds).
 - **Retired 0.6 / draft flags → 0.7 replacements:**
-  - `SYMUSIC_WARN_ON_LEAKS` → **`SYMUSIC_PYTHON_WARN_ON_LEAKS`**
+  - `SYMUSIC_WARN_ON_LEAKS` → **deleted in 0.7** (resolved upstream in current nanobind; no knob needed)
   - `SYMUSIC_ENABLE_LTO` → standard **`CMAKE_INTERPROCEDURAL_OPTIMIZATION`** + `release` preset
   - `SYMUSIC_FAST_BUILD` → **`CMakePresets.json` `dev` preset** (`RelWithDebInfo`, IPO `OFF`)
   - `SYMUSIC_SANITIZE` → **`CMakePresets.json` `asan-ubsan` preset**
   - `SYMUSIC_ENABLE_COVERAGE` → **`CMakePresets.json` `coverage` preset**
   - `SYMUSIC_TIME_BUILD_RULES` → standard **`-DCMAKE_RULE_LAUNCH_COMPILE="cmake -E time"`**
-  - Draft `SYMUSIC_ENABLE_SYNTH` / `SYMUSIC_BUILD_FLUIDSYNTH` / `SYMUSIC_WITH_ABC` → **eliminated from core `symusic`** (synth & ABC live in `packages/symusic-{fluidsynth,prestosynth,abc}/`)
+  - Draft `SYMUSIC_ENABLE_SYNTH` / `SYMUSIC_BUILD_FLUIDSYNTH` / `SYMUSIC_WITH_ABC` → **eliminated from core `symusic`** (synth & ABC live in `packages/{symusic-fluidsynth,prestosynth,symusic-abc}/`)
   - Pre-0.6.1 aliases (`BUILD_SYMUSIC_*`, `ENABLE_LTO`, `ENABLE_COVERAGE`, `MEM_LEAK_WARNING`) → **deleted in 0.7**
 
 **Standard `CMakePresets.json` presets (`symusic`; `minimidi` & `pyvec` ship `dev`, `asan-ubsan`, `release`):**
@@ -215,7 +214,7 @@ Never reinvent standard CMake controls or mutate global `CMAKE_CXX_FLAGS_*` insi
 ```toml
 [project.optional-dependencies]
 fluidsynth  = ["symusic-fluidsynth>=0.7"]   # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-prestosynth = ["symusic-prestosynth>=0.7"]  # MIT               (packages/symusic-prestosynth/)
+prestosynth = ["prestosynth>=0.7"]          # MIT               (packages/prestosynth/)
 abc         = ["symusic-abc>=0.7"]          # GPL-2.0-or-later  (packages/symusic-abc/)
 
 [tool.scikit-build.sdist]
@@ -457,7 +456,7 @@ static inline int32_t symusic_qpm_to_mspq(double qpm) {
 #endif /* SYMUSIC_C_SCORE_ABI_H */
 ```
 
-**Deferred to 0.8+ (`bindings/c/include/symusic_c.h`):** The pure-MIT C99 engine library (`bindings/c/`) directly `#include`s `<symusic/c_score_abi.h>` and accepts/returns `SymusicCScore` directly alongside its first C-FFI consumer (`bindings/go` `cgo` in 0.8+) for MIDI codecs and WAV encoding, while optional synth backends (`packages/symusic-fluidsynth/`, `packages/symusic-prestosynth/`) expose their own C99 libraries taking `const SymusicCScore*` directly. Node and Bun link the C++ `ValueStorage` core directly via N-API for MIDI wire I/O while keeping `Score`/`Track`/events as native TypeScript objects ([JS & CLI](./js-cli.md)). In Go (`bindings/go`), `Score`, `Track`, and events are **native Go structs and slices** (so `score.Tracks[1].Notes[2].Pitch += 1` works natively with zero per-field `cgo` overhead and no `Score.Close()`), while `cgo` over `bindings/c/` handles MIDI I/O (`minimidi`) and optional synth packages handle FluidSynth (`defer synth.Close()`). The C99 ABI rules are fixed now so core changes stay compatible with it:
+**Deferred to 0.8+ (`bindings/c/include/symusic_c.h`):** The pure-MIT C99 engine library (`bindings/c/`) directly `#include`s `<symusic/c_score_abi.h>` and accepts/returns `SymusicCScore` directly alongside its first C-FFI consumer (`bindings/go` `cgo` in 0.8+) for MIDI codecs and WAV encoding, while optional synth backends (`packages/symusic-fluidsynth/`, `packages/prestosynth/`) expose their own C99 libraries taking `const SymusicCScore*` directly. Node and Bun link the C++ `ValueStorage` core directly via N-API for MIDI wire I/O while keeping `Score`/`Track`/events as native TypeScript objects ([JS & CLI](./js-cli.md)). In Go (`bindings/go`), `Score`, `Track`, and events are **native Go structs and slices** (so `score.Tracks[1].Notes[2].Pitch += 1` works natively with zero per-field `cgo` overhead and no `Score.Close()`), while `cgo` over `bindings/c/` handles MIDI I/O (`minimidi`) and optional synth packages handle FluidSynth (`defer synth.Close()`). The C99 ABI rules are fixed now so core changes stay compatible with it:
 
 | Rule | Contract |
 |---|---|
