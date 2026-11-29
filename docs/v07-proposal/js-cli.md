@@ -137,7 +137,10 @@ At `30000/1001` fps and 48 kHz, 900 video frames give `1,441,440` sample frames 
 
 ## Command Line
 
-The `symusic` CLI ships in the npm package (`npx symusic` / `bunx symusic`) on top of the JS API, needing no Python; Python wheels (`pip install symusic`) remain library-only unless a thin wrapper is requested later.
+The `symusic` CLI ships through **both PyPI and npm** from one shared specification (identical subcommands, flags, exit codes, `--json` `schemaVersion`, stream rules, and atomic writes, verified by the shared `conformance/` CLI suite):
+
+- **PyPI (`uvx symusic` / `pip install symusic`)**: exposed as `[project.scripts] symusic = "symusic._cli:main"` using Python's standard library over the installed wheel (zero extra runtime dependencies). Because the Python wheel already bundles `abcmidi` and FluidSynth, `uvx symusic` supports MIDI, ABC, and offline rendering out of the box.
+- **npm (`npx symusic` / `bunx symusic`)**: built on top of the JS/N-API package, needing no Python for Node, Bun, and Remotion video workflows.
 
 The first release covers the MIDI and soundtrack workflow:
 
@@ -150,7 +153,7 @@ symusic soundfont download musescore_general_sf3
 symusic soundfont presets gm.sf3 --json
 ```
 
-`resample` and `transpose` follow as single-operation commands. ABC conversion requires bundled `abcmidi` binaries in the npm distribution and reports `UNSUPPORTED` until then.
+`resample` and `transpose` follow as single-operation commands. ABC conversion works out of the box in the PyPI (`uvx`) distribution (bundled `abcmidi`), and reports `UNSUPPORTED` in the npm distribution until `abcmidi` binaries are bundled there.
 
 | Contract | Rule |
 |---|---|

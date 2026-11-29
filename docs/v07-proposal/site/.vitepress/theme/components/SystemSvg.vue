@@ -66,7 +66,7 @@ const mode = ref<'07' | '06'>('07')
         <g class="click-g" @click="go('/cli.html')">
           <rect x="720" y="46" width="144" height="72" rx="10" class="box-amber-dash" />
           <text x="792" y="76" text-anchor="middle" class="t-node">CLI</text>
-          <text x="792" y="102" text-anchor="middle" class="t-sub">npx / bunx</text>
+          <text x="792" y="102" text-anchor="middle" class="t-sub">uvx · npx · bunx</text>
         </g>
 
         <!-- Arrows down to Public C++ Header Boundary -->

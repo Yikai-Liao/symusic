@@ -46,8 +46,8 @@ const rows = [
     ver: '0.8+',
     tone: 'amber',
     link: '/cli.html',
-    descEn: 'Command-line tool shipped in npm symusic (no Python required) for video soundtrack clipping and rendering.',
-    descZh: '随 npm symusic 提供的无 Python 命令行工具，用于视频配乐裁剪、校验与离线渲染。'
+    descEn: 'Command-line tool shipped on both PyPI (uvx symusic) and npm (npx/bunx symusic) for MIDI validation, clipping, and offline rendering.',
+    descZh: '同时通过 PyPI（uvx symusic）与 npm（npx/bunx symusic）分发的命令行工具，用于 MIDI 校验、裁剪与离线渲染。'
   }
 ]
 </script>

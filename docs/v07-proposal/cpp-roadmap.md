@@ -32,4 +32,4 @@ Implementation status across stacked PRs [#129–#134](https://github.com/Yikai-
 > [!NOTE]
 > **Explicitly Deferred to 0.8+**
 >
-> The JS packages (Node & Bun N-API and WASM) and CLI ([direction](./js-cli.md)), the C99 algorithm library (`bindings/c/`, reusing `SymusicCScore` and optionally exposing a `SymusicCApiV1` function table via Python/Node handles) and Go (`cgo`) bindings, browser WASM synthesis (`fluidsynth.wasm`), and free-threaded Python `3.13t`/`3.14t` wheels.
+> The JS packages (Node & Bun N-API and WASM) and dual-channel CLI (`uvx symusic` via PyPI & `npx`/`bunx symusic` via npm, [direction](./js-cli.md)), the C99 algorithm library (`bindings/c/`, reusing `SymusicCScore` and optionally exposing a `SymusicCApiV1` function table via Python/Node handles) and Go (`cgo`) bindings, browser WASM synthesis (`fluidsynth.wasm`), and free-threaded Python `3.13t`/`3.14t` wheels.

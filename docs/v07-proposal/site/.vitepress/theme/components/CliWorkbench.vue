@@ -8,8 +8,8 @@ const cmds = [
   {
     id: 'render',
     cmd: 'symusic render input.mid --soundfont gm.sf3 --sample-rate 48000 --sample-frames 1440000 -o music.wav',
-    en: 'Offline FluidSynth render to exact frame count (no Python or audio device); never auto-downloads SoundFonts.',
-    zh: '离线渲染为 WAV，支持精确锁定采样帧数（无需 Python 与音频设备）；不自动联网下载 SoundFont 音源。'
+    en: 'Offline FluidSynth render to exact frame count (no audio device; runs via uvx on PyPI or npx/bunx on npm without Python); never auto-downloads SoundFonts.',
+    zh: '离线渲染为 WAV，支持精确锁定采样帧数（无需音频设备；支持 PyPI uvx 与无 Python 的 npm npx/bunx）；不自动联网下载 SoundFont 音源。'
   },
   {
     id: 'clip',
@@ -54,7 +54,7 @@ const cur = computed(() => cmds.find(c => c.id === sel.value)!)
   <div class="cli-wrap">
     <div class="cli-box">
       <div class="cli-top">
-        <span class="cli-lbl">npx / bunx symusic</span>
+        <span class="cli-lbl">uvx / npx / bunx symusic</span>
         <div class="cli-tabs">
           <button v-for="c in cmds" :key="c.id" :class="{ active: sel === c.id }" @click="sel = c.id">{{ c.id }}</button>
         </div>
