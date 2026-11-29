@@ -43,7 +43,7 @@ title: 总览
 
 | 阶段 | 交付范围 |
 |---|---|
-| **Wave 1** | 合并核心 PR 栈 `#129–#134`（核心安全、ABC 子进程、核心重构、FluidSynth、绑定重写、0.7 API），并在打 `v0.2.0` / `v0.10.0` 标签前用真实下游验证未发布版 `pyvec v0.2` 与 `minimidi`（Tier-1 + Tier-2）。 |
+| **Wave 1** | 合并核心 PR 栈 `#129–#134`（核心安全、ABC 子进程、核心重构、FluidSynth、绑定重写、0.7 API），并在打 `v0.2.0` / `v0.10.0` 标签前用真实下游验证未发布版 `pyvec v0.2` 与 `minimidi v0.10`（单头文件：`SmfView`/`SmfWriter` + Arena `MidiFile`）。 |
 | **Wave 2** | 锁定 `pyvec v0.2.0` 与 `minimidi v0.10.0`；将合成器后端与 ABC 分别独立打包至 `packages/symusic-{fluidsynth,prestosynth,abc}/`（`from symusic import FluidSynth, PrestoSynth` 与 `Score.*_abc` 懒加载，走 `c_score_abi.h`）；补齐全部 0.7 纯 MIT 核心 Python 与 C++20 终稿接口（`EventList[Note[Tick]]`、单参 `Score<T>` / `Track<T>`、`from_*`/`read_*`、`c_score_abi.h` + `Score.from_c_score`、`SYMZ v3`、`AudioBuffer`/`RenderOptions`/`Synthesizer` `Protocol`、7 处头文件缺陷修复、4 组过渡告警）。 |
 | **Wave 3** | 将 MIDI 线层解析、`{fmt}` 与 `*_impl.h` 移入 `src/`（`minimidi` 与 `fmt` 改 `PRIVATE`、纯标准库 `include/symusic/`、删 `vendor/` 与 `zpp_bits`），落地极简 8 入参纯 MIT 核心 CMake（`SYMUSIC_BUILD_*` / `SYMUSIC_INSTALL` / `SYMUSIC_PYTHON_*`）与 `CMakePresets.json`，CMake `3.21+` 4 级依赖与 4 项下游消费测试。 |
 | **Wave 4** | 无行为变更迁移目录至 `bindings/python/` 与 `packages/`；落地 `tools/check.py` + `prek` + CI 自动化门禁、`assets/soundfonts.json`、`conformance/semantics.md`（配共享测试夹具）与 `docs/README.md`。 |

@@ -175,12 +175,12 @@ const benches = [
 .st-tabs button:last-child { border-right: none; }
 .st-tabs button.active { background: #8b5cf6; color: #fff; }
 
-.svg-scroll { overflow-x: auto; background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider); border-radius: 9px; }
-.mem-svg { width: 100%; min-width: 850px; height: auto; display: block; }
-.t-b { font-size: 16.5px; font-weight: 750; fill: var(--vp-c-text-1); }
-.t-s { font-size: 15px; fill: var(--vp-c-text-2); }
-.t-mono { font-size: 15.5px; font-weight: 700; font-family: monospace; fill: var(--vp-c-text-1); }
-.t-mono-p { font-size: 15.5px; font-weight: 700; font-family: monospace; fill: var(--rev-purple-text); }
+.svg-scroll { overflow-x: auto; background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider); border-radius: 9px; padding: 8px 10px; }
+.mem-svg { width: 100%; max-width: 820px; margin: 0 auto; height: auto; display: block; }
+.t-b { font-size: 14px; font-weight: 750; fill: var(--vp-c-text-1); }
+.t-s { font-size: 12.5px; fill: var(--vp-c-text-2); }
+.t-mono { font-size: 13px; font-weight: 700; font-family: monospace; fill: var(--vp-c-text-1); }
+.t-mono-p { font-size: 13px; font-weight: 700; font-family: monospace; fill: var(--rev-purple-text); }
 .cell-g { fill: var(--rev-new-bg); stroke: var(--rev-new-border); stroke-width: 1.4; }
 .cell-p { fill: var(--rev-purple-bg); stroke: var(--rev-purple-border); stroke-width: 1.4; }
 .cell-n { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-divider); stroke-width: 1.2; }

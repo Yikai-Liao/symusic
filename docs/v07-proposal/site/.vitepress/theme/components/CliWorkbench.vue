@@ -26,8 +26,8 @@ const cmds = [
   {
     id: 'validate',
     cmd: 'symusic validate input.mid --soundfont gm.sf3',
-    en: 'Report raw Standard MIDI File (SMF) wire issues (via minimidi Tier-2 MidiFile), Score parse errors, <= 256 track / negative-time render checks, and preset fallbacks; never modifies input.',
-    zh: '报告原始 Standard MIDI File (SMF) 线层问题（经 minimidi Tier-2 MidiFile）、Score 解析错误、<=256 轨 / 负时间等渲染前置检查及音色回退，不修改原文件。'
+    en: 'Report raw Standard MIDI File (SMF) wire issues (via minimidi::MidiFile), Score parse errors, <= 256 track / negative-time render checks, and preset fallbacks; never modifies input.',
+    zh: '报告原始 Standard MIDI File (SMF) 线层问题（经 minimidi::MidiFile）、Score 解析错误、<=256 轨 / 负时间等渲染前置检查及音色回退，不修改原文件。'
   },
   {
     id: 'soundfont',

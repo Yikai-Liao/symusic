@@ -37,8 +37,8 @@ const rows = [
     ver: '0.7',
     tone: 'green',
     link: '/minimidi.html',
-    descEn: 'Tier-1 zero-alloc streaming Standard MIDI File (SMF) parser/writer and Tier-2 lossless MidiFile Document Object Model (DOM), linked PRIVATE in Core.',
-    descZh: 'Tier-1 零堆分配流式 Standard MIDI File (SMF) 读写与 Tier-2 无损 MidiFile 对象树，作为 PRIVATE 依赖隐藏在 Core 内部。'
+    descEn: 'Zero-dependency C++20 single-header Standard MIDI File (SMF) library (SmfView/SmfWriter + 24B arena MidiFile), linked PRIVATE in Core.',
+    descZh: '零依赖纯 C++20 单头文件 Standard MIDI File (SMF) 库（SmfView/SmfWriter + 24B Arena MidiFile），作为 PRIVATE 依赖隐藏在 Core 内部。'
   },
   {
     nameEn: 'CLI',

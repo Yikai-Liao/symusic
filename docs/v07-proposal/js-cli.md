@@ -163,7 +163,7 @@ symusic soundfont presets gm.sf3 --json
 | In place | Every writing command requires `-o`. A later `--in-place` gets its own definition. |
 | Time | Options that take times take `--unit` (`tick`, `quarter`, `second`), defaulting to the input score's `ttype` (`tick` for MIDI). Tick values use the input score's `tpq`; a quarter is a quarter note, not a beat of the time signature. |
 | Strictness | `strict` keeps the library's meaning and default; `--no-strict` clamps channel data bytes above 127. `validate` reports and never repairs. |
-| Validation | `validate` checks that the input decodes into a valid `Score` and satisfies render preconditions (`<= 256` note-bearing tracks, no negative event times, valid WAV/frame bounds, plus preset fallback diagnostics when `--soundfont` is passed), alongside raw-SMF wire reporting backed by `minimidi` Tier-2 `MidiFile`. |
+| Validation | `validate` checks that the input decodes into a valid `Score` and satisfies render preconditions (`<= 256` note-bearing tracks, no negative event times, valid WAV/frame bounds, plus preset fallback diagnostics when `--soundfont` is passed), alongside raw-SMF wire reporting backed by `minimidi::MidiFile`. |
 | SoundFonts | `render` never downloads. It takes `--soundfont`; `soundfont download` is the explicit step. |
 | Length | `--sample-frames` gives the exact length; without it, the natural length and `--tail-seconds` apply. |
 | JSON output | `--json` output on `info`, `validate` and `soundfont presets` has `schemaVersion` and fixed fields; new fields may be added. With `--json`, errors on stderr are JSON objects with `code` and `message`. |

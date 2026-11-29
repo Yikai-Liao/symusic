@@ -15,10 +15,10 @@
 | **Unified Meta-Standards** (naming, architecture, file layout, comments/docs, commits/PRs, CLI/CI enforcement) | [cpp-engineering.md §1](cpp-engineering.md#1-unified-engineering-meta-standards-cli--ci-enforcement) | `/headers.html#meta-standards` |
 | **Standardized CMake Options & Presets** (`SYMUSIC_*`, `MINIMIDI_*`, `PYVEC_*`) | [cpp-engineering.md §3](cpp-engineering.md#3-standardized-cmake-options-presets--universal-consumption) | `/headers.html#cmake-options` |
 | **Repo Directory Layouts** (`symusic` 0.6→0.7, `minimidi`, `pyvec`) | [cpp-engineering.md §2](cpp-engineering.md#2-repository-directory-layouts-06--07) | `/headers.html#layout-symusic` |
-| **`include/symusic/` C++20 Headers** (`mtype.h`, `event.h`, `track.h`, `score.h`, `ops.h`, `soa.h`, `pianoroll.h`, `synth.h`) | [cpp-core.md](cpp-core.md#finalized-c-07-api-synopsis) | `/headers.html#symusic-score` |
+| **`include/symusic/` C++20 Headers** (`mtype.h`, `event.h`, `track.h`, `score.h`, `ops.h`, `soa.h`, `pianoroll.h`, `audio.h`) | [cpp-core.md](cpp-core.md#finalized-c-07-api-synopsis) | `/headers.html#symusic-score` |
 | **`include/symusic/c_score_abi.h`** (0.7 zero-dep C99 AoS ABI) & **`bindings/c/include/symusic_c.h`** (0.8+) | [cpp-engineering.md §4](cpp-engineering.md#4-two-c99-headers-interchange-data-c_score_abih-07-vs-engine-library-symusic_ch-08) | `/headers.html#symusic-c-abi` |
 | **`pyvec/cpp/include/pyvec/pyvec.hpp`** (`PyVec<T>`, `FlatPin`, `make_pinned<T>`) | [cpp-boundaries.md §3](cpp-boundaries.md#3-pyvec-v02--zero-cycle-binding-vector-for-python) | `/headers.html#pyvec-hpp` |
-| **`minimidi/include/minimidi/`** (Tier-1 `minimidi.hpp` + Tier-2 `midi_file.hpp`) | [cpp-boundaries.md §1](cpp-boundaries.md#1-minimidi--standalone-smf-wire-library) | `/headers.html#minimidi-hpp` |
+| **`minimidi/include/minimidi/minimidi.hpp`** (single zero-dep stdlib header) | [cpp-boundaries.md §1](cpp-boundaries.md#1-minimidi--standalone-smf-wire-library) | `/headers.html#minimidi-hpp` |
 
 ## Building the Preview Site
 
@@ -42,7 +42,7 @@ bun run deploy    # build, sync assets to RandallFlare R2, and deploy the Worker
 | [migration.md](migration.md) | Full 73-entry 0.6 → 0.7 migration table (57 Python + 16 C++ Core), highlighting silent traps. |
 | [rfc-136.md](rfc-136.md) | Five open downstream feedback questions tracked in Issue #136. |
 | [cpp-core.md](cpp-core.md) | Layered multi-binding architecture, stdlib-only Native C++ 0.7 API synopsis, 7 verified `07/pr6-api` defects, and the decision to stay on C++20. |
-| [cpp-boundaries.md](cpp-boundaries.md) | Module boundaries across `minimidi` (Tier-1 SMF streaming + Tier-2 lossless `MidiFile` DOM), NoteOn/NoteOff pairing, `pyvec v0.2` (monotonic 3-state, zero-cycle `TaggedPtr`, `FlatPin`, finalized `make_pinned<T>`), pure-MIT core WAV/SoundFont base, and separately packaged `packages/symusic-{fluidsynth,prestosynth,abc}/`. |
+| [cpp-boundaries.md](cpp-boundaries.md) | Module boundaries across `minimidi v0.10` (single zero-dep header: streaming `SmfView`/`TrackView`, scoped `SmfWriter`, 24B arena `MidiFile`), NoteOn/NoteOff pairing, `pyvec v0.2` (monotonic 3-state, zero-cycle `TaggedPtr`, `FlatPin`, finalized `make_pinned<T>`), pure-MIT core WAV/SoundFont base, and separately packaged `packages/symusic-{fluidsynth,prestosynth,abc}/`. |
 | [cpp-engineering.md](cpp-engineering.md) | Unified 3-repo engineering meta-standards (`symusic` · `minimidi` · `pyvec`), automated CLI/CI enforcement (`tools/check.py` + `prek` + CI), repo directory layouts, standardized CMake options & `CMakePresets.json`, C99 ABI rules, and `tessera-order` docs ownership matrix. |
 | [cpp-roadmap.md](cpp-roadmap.md) | PR `#129–#134` stack summary, implemented vs remaining 0.7 scope, and 4-wave zero-conflict rollout plan. |
 | [js-cli.md](js-cli.md) | 0.8+ direction for the Node, Bun and WASM packages and the command-line tool, aimed at soundtracks for code-generated video. |

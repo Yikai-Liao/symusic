@@ -4,36 +4,35 @@ title: minimidi
 
 <TrackBanner
   track="Standalone minimidi v0.10"
-  version="0.7 Tier-1 & Tier-2 · PRIVATE"
+  version="0.7 Single Header · Pure Stdlib"
   versionTone="green"
   title="minimidi"
-  summary="Standalone C++20 Standard MIDI File (SMF) library linked PRIVATE in symusic: 0.7 ships both Tier-1 zero-allocation streaming (ticks per quarter (TPQ) and Society of Motion Picture and Television Engineers (SMPTE) timecode) and Tier-2 lossless MidiFile Document Object Model (DOM) backed by SmallBytes Small Buffer Optimization (SBO) with byte replay."
+  summary="Standalone C++20 stdlib-only Standard MIDI File (SMF) single header (<minimidi/minimidi.hpp>) linked PRIVATE in symusic: one unified Event model (4-byte ChannelMessage + zero-copy MetaView/SysExView), pull SmfView/TrackView streaming, scoped SmfWriter::write_track, and a 24-byte arena-backed lossless MidiFile Document Object Model (DOM) with byte replay."
 />
 
 <MinimidiSvg />
 
 <div class="rev-strip">
-  <span><strong>Direct links:</strong> <a href="/headers.html#minimidi-hpp">Tier-1 <code>minimidi.hpp</code></a> · <a href="/headers.html#minimidi-file">Tier-2 <code>midi_file.hpp</code></a> · <a href="/headers.html#layout-minimidi">Repo layout</a> · <a href="/headers.html#cmake-options">CMake <code>MINIMIDI_*</code> options</a></span>
+  <span><strong>Direct links:</strong> <a href="/headers.html#minimidi-hpp">Single header <code>minimidi/minimidi.hpp</code></a> · <a href="/headers.html#layout-minimidi">Repo layout</a> · <a href="/headers.html#cmake-options">CMake <code>MINIMIDI_*</code> options</a></span>
 </div>
 
-## Tier-1 Streaming Read & Checked Write (`include/minimidi/`)
+## 1. Unified Event Model, Streaming Views & Scoped Writer (`include/minimidi/minimidi.hpp`)
 
 ```cpp
 namespace minimidi {
 
-using ByteSpan   = std::span<const std::uint8_t>;
-using SmallBytes = ankerl::svector<std::uint8_t, 7>; // 8 bytes inline (7B payload + 1B size); 0 heap alloc for channel & common Meta
-
-enum class Control : std::uint8_t { Continue, Stop };
+using ByteSpan = std::span<const std::uint8_t>;
 
 // SMF Header timing division: ticks per quarter (TPQ) or Society of Motion Picture and Television Engineers (SMPTE) timecode
 struct TpqDivision {
     std::uint16_t ticks_per_quarter;
+    bool          operator==(const TpqDivision&) const = default;
 };
 
 struct SmpteDivision {
     std::int8_t  frames_per_second;
     std::uint8_t ticks_per_frame;
+    bool         operator==(const SmpteDivision&) const = default;
 };
 using Division = std::variant<TpqDivision, SmpteDivision>;
 
@@ -41,33 +40,81 @@ struct Header {
     std::uint16_t format      = 1; // SMF Format 0, 1, or 2
     std::uint16_t track_count = 0;
     Division      division    = TpqDivision{960};
+    bool          operator==(const Header&) const = default;
 };
 
-// EventKind::SysEx = System Exclusive message
-enum class EventKind : std::uint8_t { Channel, Meta, SysEx };
-enum class MessageType : std::uint8_t {
-    NoteOff = 0x80, NoteOn = 0x90, PolyPressure = 0xA0, ControlChange = 0xB0,
-    ProgramChange = 0xC0, ChannelPressure = 0xD0, PitchBend = 0xE0, SysEx = 0xF0, Meta = 0xFF
-};
 enum class MetaType : std::uint8_t {
     Text = 0x01, TrackName = 0x03, Lyric = 0x05, Marker = 0x06,
     EndOfTrack = 0x2F, SetTempo = 0x51, SmpteOffset = 0x54, TimeSignature = 0x58, KeySignature = 0x59
 };
 
-struct EventView {
-    std::uint32_t delta_tick;
-    std::uint64_t abs_tick;
-    EventKind     kind;
-    std::uint8_t  status;      // Raw status byte (Channel 0x8n..0xEn / 0xFF Meta / 0xF0 / 0xF7)
-    ByteSpan      payload;     // Points into input buffer (incl. >127 data bytes; for Meta, payload[0] is meta_type)
+struct TimeSignatureData {
+    std::uint8_t numerator               = 4;
+    std::uint8_t denominator             = 4;
+    std::uint8_t clocks_per_click        = 24;
+    std::uint8_t thirty_seconds_per_beat = 8;
+    bool         operator==(const TimeSignatureData&) const = default;
+};
 
-    [[nodiscard]] MessageType                 message_type() const noexcept;
-    [[nodiscard]] std::optional<std::uint8_t> channel() const noexcept;     // Channel messages only
-    [[nodiscard]] bool                        is_note_off() const noexcept; // 0x8n or 0x9n with velocity == 0
-    [[nodiscard]] std::uint8_t                data1() const noexcept;       // Channel data byte 1
-    [[nodiscard]] std::uint8_t                data2() const noexcept;       // Channel data byte 2 (0 for 1-byte msgs)
-    [[nodiscard]] std::optional<MetaType>     meta_type() const noexcept;   // Meta messages only (payload[0])
-    [[nodiscard]] ByteSpan                    meta_data() const noexcept;   // Meta payload after meta_type (payload.subspan(1))
+struct KeySignatureData {
+    std::int8_t fifths = 0; // -7..7
+    bool        minor  = false;
+    bool        operator==(const KeySignatureData&) const = default;
+};
+
+// Fixed-size channel voice payloads (1..2 B; preserve raw >127 data bytes verbatim)
+struct NoteOff         { std::uint8_t pitch = 0, velocity = 0; bool operator==(const NoteOff&) const = default; };
+struct NoteOn          { std::uint8_t pitch = 0, velocity = 0;
+                         [[nodiscard]] bool is_note_off() const noexcept { return velocity == 0; }
+                         bool operator==(const NoteOn&) const = default; };
+struct PolyPressure    { std::uint8_t pitch = 0, pressure = 0; bool operator==(const PolyPressure&) const = default; };
+struct ControlChange   { std::uint8_t number = 0, value = 0;   bool operator==(const ControlChange&) const = default; };
+struct ProgramChange   { std::uint8_t program = 0;             bool operator==(const ProgramChange&) const = default; };
+struct ChannelPressure { std::uint8_t pressure = 0;            bool operator==(const ChannelPressure&) const = default; };
+struct PitchBend {
+    std::uint8_t lsb = 0, msb = 64; // center = 0 (8192 -> lsb=0, msb=64)
+    [[nodiscard]] std::int16_t     value() const noexcept;          // symmetric 14-bit decode (-8192..8191)
+    [[nodiscard]] static PitchBend from_value(std::int16_t value);  // symmetric encode (only on PitchBend)
+    bool                           operator==(const PitchBend&) const = default;
+};
+
+using ChannelBody = std::variant<
+    NoteOff, NoteOn, PolyPressure, ControlChange,
+    ProgramChange, ChannelPressure, PitchBend>; // 3 B (2 B payload + 1 B tag)
+
+// Composed 4 B value shared identically by streaming TrackView and owning MidiTrack:
+// channel declared once (never repeated 7x), trivially copyable, zero heap allocations
+struct ChannelMessage {
+    std::uint8_t channel = 0; // 0..15
+    ChannelBody  body    = NoteOff{};
+
+    [[nodiscard]] bool is_note_off() const noexcept; // NoteOff or (NoteOn && velocity == 0)
+    bool               operator==(const ChannelMessage&) const = default;
+};
+
+// Zero-copy views for variable-length Meta & System Exclusive (SysEx):
+// explicit type/kind byte fixes the SMF wire gap where VLQ length sits between meta_type and data
+struct MetaView {
+    std::uint8_t type = 0;
+    ByteSpan     data = {};
+
+    [[nodiscard]] std::optional<std::uint32_t>     tempo_mspq() const noexcept;
+    [[nodiscard]] std::optional<TimeSignatureData> time_signature() const noexcept;
+    [[nodiscard]] std::optional<KeySignatureData>  key_signature() const noexcept;
+    [[nodiscard]] std::string_view                 text() const noexcept;
+};
+
+struct SysExView {
+    std::uint8_t kind = 0xF0; // 0xF0 or 0xF7
+    ByteSpan     data = {};
+};
+
+using EventBody = std::variant<ChannelMessage, MetaView, SysExView>;
+
+// Single unified Event type across the entire library (single time authority: monotonic u64 tick)
+struct Event {
+    std::uint64_t tick = 0;
+    EventBody     body = ChannelMessage{};
 };
 
 struct ParseError : std::runtime_error {
@@ -77,34 +124,54 @@ struct ParseError : std::runtime_error {
     ParseError(const std::string& msg, std::size_t off, std::size_t trk, std::size_t ev);
 };
 
-template<typename V>
-concept SmfVisitor = requires(V& v, const Header& h, std::size_t idx,
-                              const EventView& ev, std::size_t off) {
-    { v.on_header(h) }           -> std::same_as<Control>;
-    { v.on_track_begin(idx) }    -> std::same_as<Control>;
-    { v.on_event(ev, idx, off) } -> std::same_as<Control>;
-    { v.on_track_end(idx) }      -> std::same_as<Control>;
+// Lightweight MTrk chunk slice: zero heap alloc, supports O(1) track skip & parallel parsing
+class TrackView {
+public:
+    [[nodiscard]] std::size_t track_index() const noexcept;
+    [[nodiscard]] ByteSpan    raw_bytes() const noexcept;
+
+    // Streams Events in file order keeping cursor in registers; stops early if fn returns false; returns eot_delta
+    template<typename Fn>
+        requires(std::invocable<Fn&, const Event&>)
+    std::uint32_t for_each(Fn&& fn) const;
 };
 
-// Zero heap allocation on success; Stop halts without scanning further; exceptions propagate unchanged
-template<SmfVisitor Visitor>
-void read_smf(ByteSpan bytes, Visitor& visitor);
+// Pull SMF reader: O(1) header access, zero heap allocations, no 4-callback Visitor or Control enum
+class SmfView {
+public:
+    Header header{};
 
-// In-memory non-seeking writer: validates data <= 127, tpq 1..32767, mspq (microseconds per quarter) <= 16777215, delta < 2^28;
-// throws on invalid input and discards partial output
+    [[nodiscard]] static SmfView parse(ByteSpan bytes); // Validates MThd in O(1) without scanning tracks
+    [[nodiscard]] TrackRange     tracks() const noexcept; // Range yielding TrackView (for (TrackView t : smf.tracks()))
+};
+
+// Scoped non-copyable track writer passed into SmfWriter::write_track
 class TrackWriter {
 public:
-    void write_channel(std::uint32_t delta, std::uint8_t status, ByteSpan data);
-    void write_meta(std::uint32_t delta, std::uint8_t meta_type, ByteSpan data);
-    void write_sysex(std::uint32_t delta, std::uint8_t kind, ByteSpan data); // 0xF0 / 0xF7
-    void end_track(std::uint32_t eot_delta = 0); // Backfills MTrk chunk length
+    TrackWriter(const TrackWriter&)            = delete;
+    TrackWriter& operator=(const TrackWriter&) = delete;
+
+    void write(std::uint32_t delta, ChannelMessage msg);
+    void write(std::uint32_t delta, MetaView msg);
+    void write(std::uint32_t delta, SysExView msg);
+    void write(std::uint32_t delta, const EventBody& body);
+    void write_tempo(std::uint32_t delta, std::uint32_t mspq);
+    void write_time_signature(std::uint32_t delta, const TimeSignatureData& ts);
+    void write_key_signature(std::uint32_t delta, const KeySignatureData& ks);
+    void write_text(std::uint32_t delta, MetaType type, std::string_view text);
 };
 
+// In-memory non-seeking checked writer: validates data <= 127, tpq 1..32767, mspq <= 16777215, delta < 2^28
 class SmfWriter {
 public:
-    SmfWriter(std::uint16_t format, Division division);                // Supports both TpqDivision (1..32767) & SmpteDivision
-    SmfWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);  // Convenience; validates tpq 1..32767
-    [[nodiscard]] TrackWriter               begin_track();
+    SmfWriter(std::uint16_t format, Division division);
+    SmfWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
+
+    // Scoped track write: auto-writes EOT, backfills MTrk length, rolls back atomically on throw
+    template<typename Fn>
+        requires(std::invocable<Fn&, TrackWriter&>)
+    void write_track(Fn&& fn, std::uint32_t eot_delta = 0);
+
     [[nodiscard]] std::vector<std::uint8_t> finish();
     void                                    write_file(const std::filesystem::path& path); // Handles short writes
 };
@@ -112,95 +179,89 @@ public:
 } // namespace minimidi
 ```
 
-## Tier-2 Lossless `MidiFile` DOM (`include/minimidi/midi_file.hpp`)
+## 2. Arena-Backed Lossless `MidiFile` DOM (same `<minimidi/minimidi.hpp>`)
+
+No second `Message` / `MetaMessage` / `SysExMessage` hierarchy, zero third-party `ankerl::svector`, and no extra header file (`<vector>` is already included by `SmfWriter`): each `MidiTrack` stores **24-byte trivially copyable, trivially destructible** internal records (`uint64_t tick` + `variant<ChannelMessage, MetaRef, SysExRef>`) plus one contiguous `bytes_` arena for variable-length Meta/SysEx payloads (zero per-message `malloc`, zero destructor loop), and yields the **exact same `Event`** as `TrackView`.
 
 ```cpp
 namespace minimidi {
 
-struct Message {
-    std::uint32_t delta_tick = 0;
-    std::uint64_t abs_tick   = 0;
-    EventKind     kind       = EventKind::Channel;
-    std::uint8_t  status     = 0;   // Raw status byte (Channel / 0xFF Meta / 0xF0 / 0xF7)
-    SmallBytes    payload;          // 8B inline SBO (0 heap alloc <= 7B; keeps >127 data bytes verbatim)
+class MidiTrack {
+public:
+    std::uint32_t eot_delta = 0; // Preserved End-of-Track (EOT) delta
 
-    [[nodiscard]] static Message from_view(const EventView& ev);
-    // Safe typed factories (replacing legacy reinterpret_cast cast<NoteOn>() Undefined Behavior (UB))
-    [[nodiscard]] static Message note_on(std::uint64_t tick, std::uint8_t ch, std::uint8_t pitch, std::uint8_t velocity);
-    [[nodiscard]] static Message note_off(std::uint64_t tick, std::uint8_t ch, std::uint8_t pitch, std::uint8_t velocity = 0);
-    [[nodiscard]] static Message control_change(std::uint64_t tick, std::uint8_t ch, std::uint8_t num, std::uint8_t val);
-    [[nodiscard]] static Message program_change(std::uint64_t tick, std::uint8_t ch, std::uint8_t program);
-    [[nodiscard]] static Message pitch_bend(std::uint64_t tick, std::uint8_t ch, std::int16_t value);
-    [[nodiscard]] static Message set_tempo(std::uint64_t tick, std::uint32_t mspq);
-    [[nodiscard]] static Message time_signature(std::uint64_t tick, std::uint8_t num, std::uint8_t den);
-    [[nodiscard]] static Message key_signature(std::uint64_t tick, std::int8_t fifths, bool minor);
-    [[nodiscard]] static Message meta(std::uint64_t tick, MetaType type, ByteSpan data);
-    [[nodiscard]] static Message sysex(std::uint64_t tick, std::uint8_t kind, ByteSpan data);
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] bool        empty() const noexcept;
+    void                      reserve(std::size_t event_count, std::size_t payload_bytes = 0);
 
-    [[nodiscard]] MessageType                 message_type() const noexcept;
-    [[nodiscard]] std::optional<std::uint8_t> channel() const noexcept;
-    [[nodiscard]] bool                        is_note_off() const noexcept;
-    [[nodiscard]] std::uint8_t                data1() const noexcept;
-    [[nodiscard]] std::uint8_t                data2() const noexcept;
-    [[nodiscard]] std::optional<MetaType>     meta_type() const noexcept;
-    [[nodiscard]] ByteSpan                    meta_data() const noexcept;
-    bool operator==(const Message&) const = default;
-};
+    // Yields the exact same minimidi::Event as TrackView (Meta/SysEx spans borrow from bytes_ arena)
+    [[nodiscard]] Event  operator[](std::size_t i) const noexcept;
+    [[nodiscard]] Event  at(std::size_t i) const;
+    [[nodiscard]] auto   begin() const noexcept; // Random-access iterator yielding Event
+    [[nodiscard]] auto   end() const noexcept;
 
-struct MidiTrack {
-    std::vector<Message> messages;
-    std::uint32_t        eot_delta = 0; // Preserved End-of-Track (EOT) delta
-    void sort();                        // Stable sort by abs_tick & recompute delta_tick
-    bool operator==(const MidiTrack&) const = default;
+    void push(std::uint64_t tick, ChannelMessage msg);
+    void push(std::uint64_t tick, MetaView msg);
+    void push(std::uint64_t tick, SysExView msg);
+    void push(const Event& ev);
+    void push_tempo(std::uint64_t tick, std::uint32_t mspq);
+    void push_time_signature(std::uint64_t tick, const TimeSignatureData& ts);
+    void push_key_signature(std::uint64_t tick, const KeySignatureData& ks);
+    void push_text(std::uint64_t tick, MetaType type, std::string_view text);
+
+    void sort();    // Stable sort on 24 B POD records by tick (never touches bytes_ arena)
+    void clear() noexcept;
+    void compact(); // Reclaims unused bytes_ arena space if needed
+
+    [[nodiscard]] bool operator==(const MidiTrack& other) const noexcept;
 };
 
 struct MidiFile {
     Header                 header{};
     std::vector<MidiTrack> tracks;
 
-    // Built on Tier-1 read_smf(); preserves track order, division, SysEx, unknown Meta, and >127 data bytes
-    [[nodiscard]] static MidiFile             from_bytes(ByteSpan bytes);
-    [[nodiscard]] static MidiFile             read_file(const std::filesystem::path& path);
+    // Built on SmfView/TrackView; preserves track order, division, SysEx, unknown Meta, and >127 data bytes
+    [[nodiscard]] static MidiFile from_bytes(ByteSpan bytes);
+    [[nodiscard]] static MidiFile read_file(const std::filesystem::path& path);
 
-    void sort(); // Stable sort every track by abs_tick
+    void sort(); // Stable sort every track by tick
 
-    // Checked write (enforces all SMF wire limits via SmfWriter for both TpqDivision & SmpteDivision)
-    [[nodiscard]] std::vector<std::uint8_t>   to_bytes() const;
-    void                                      write_file(const std::filesystem::path& path) const;
+    // Checked write via SmfWriter (enforces all SMF wire limits; computes O(1) deltas from tick)
+    [[nodiscard]] std::vector<std::uint8_t> to_bytes() const;
+    void                                    write_file(const std::filesystem::path& path) const;
 
-    // Lossless byte replay (separate path: writes raw payloads unchanged, incl. >127 bytes)
-    [[nodiscard]] std::vector<std::uint8_t>   to_bytes_raw() const;
-    void                                      write_file_raw(const std::filesystem::path& path) const;
-    bool operator==(const MidiFile&) const = default;
+    // Separate lossless byte replay (writes raw payloads unchanged, incl. >127 data bytes)
+    [[nodiscard]] std::vector<std::uint8_t> to_bytes_raw() const;
+    void                                    write_file_raw(const std::filesystem::path& path) const;
+    bool                                    operator==(const MidiFile&) const = default;
 };
 
 } // namespace minimidi
 ```
 
-## Wire Contract, Fidelity Levels & Repo Layout
+## 3. Wire Contract, Fidelity Levels & Repo Layout
 
 | Area | Contract (MIDI 1.0 SMF only; MIDI 2.0 Universal MIDI Packet (UMP) gets its own types later) |
 |---|---|
-| **Input & Lifetime** | Single read-only `ByteSpan`; zero heap allocation on success. `EventView` lives during its callback; `payload` points into the caller's input buffer. |
-| **Header & Time** | Formats 0, 1, 2; `Division` (`TpqDivision` or `SmpteDivision`); header bytes beyond 6 skipped. Each event carries raw `delta_tick` and `u64 abs_tick`; Variable-Length Quantity (VLQ) `> 4` bytes is an error. |
-| **Visitor & Errors** | Fixed order: `on_header` → (`on_track_begin` → `on_event*` → `on_track_end`)*. `Control::Stop` halts immediately; exceptions propagate unchanged. Structural errors throw `ParseError` with `(byte_offset, track_index, event_index)`. |
-| **SMF Edge Rules** | End-of-Track (EOT) delta counts toward track length; trailing bytes after EOT and unknown chunks skip by declared length; `0xF0`/`0xF7` carry VLQ lengths; running status carries across Meta/System Exclusive (SysEx) for real-world files. |
-| **3 Fidelity Levels** | **Message semantics** (`symusic::Score` round-trip) · **Raw payload** (Tier-1 `EventView` bytes as written) · **Byte replay** (Tier-2 `to_bytes_raw()` / `write_file_raw()`, separate from checked `to_bytes()` / `write_file()`). |
+| **Input & Lifetime** | Single read-only `ByteSpan`; streaming reads allocate nothing on success. During `TrackView::for_each`, `MetaView`/`SysExView` spans point into the caller's input buffer (`ChannelMessage` is 4 B by value). On `MidiTrack`, spans borrow from the track's `bytes_` arena until the track is mutated or destroyed. |
+| **Header & Time** | Formats 0, 1, 2; `Division` (`TpqDivision` or `SmpteDivision`); header bytes beyond 6 skipped. `SmfView::parse()` reads the header in O(1). Single time authority `u64 tick` (delta computed O(1) as `ev.tick - prev_tick`); Variable-Length Quantity (VLQ) `> 4` bytes is an error. |
+| **Pull Tracks & Errors** | `for (TrackView t : smf.tracks())` yields `MTrk` chunks lazily (enabling O(1) skip & parallel parsing); `t.for_each(fn)` returns `eot_delta`, stops early if `fn` returns `false`, and propagates exceptions unchanged. Structural errors throw `ParseError(byte_offset, track_index, event_index)`. |
+| **SMF Edge Rules** | End-of-Track (EOT) delta counts toward track length; trailing bytes after EOT and unknown chunks skip by declared length; `0xF0`/`0xF7` carry VLQ lengths; running status carries across Meta/SysEx for real-world files. |
+| **3 Fidelity Levels** | **Message semantics** (`symusic::Score` round-trip) · **Raw payload** (streaming `Event` bytes as written) · **Byte replay** (`MidiFile::to_bytes_raw()` / `write_file_raw()`, separate from checked `to_bytes()` / `write_file()`). |
 
 <DetailBox title="Repository Layout & Legacy Parser Defects Fixed">
 
 ```text
 minimidi/
-  include/minimidi/           # Tier-1 streaming SMF + Tier-2 lossless MidiFile DOM headers (C++20)
-  include/minimidi/detail/    # Private VLQ, status-byte, SmallBytes (svector), and wire encoder helpers
-  tests/ & bench/             # Malformed VLQ/SMPTE/SysEx corpus & throughput benchmarks
-  cmake/                      # minimidi::minimidi install export + ConfigVersion.cmake
-  docs/ & AGENTS.md           # Wire-format contract, unified C++20 rules, agent routing
+  include/minimidi/minimidi.hpp  # Zero-dep C++20 single header (Event, SmfView/TrackView, SmfWriter, 24B arena MidiFile)
+  tests/ & bench/                # Malformed VLQ/SMPTE/SysEx corpus & throughput benchmarks
+  cmake/                         # minimidi::minimidi install export + ConfigVersion.cmake
+  docs/ & AGENTS.md              # Wire-format contract, unified C++20 rules, agent routing
 ```
 
-1. `0xFF` Meta `channel()` now returns `std::nullopt` instead of masking low nibble into channel 15.
-2. Eliminates buffer over-reads, `reinterpret_cast` type-punning Undefined Behavior (UB), and SMPTE timecode union UB.
-3. Preserves EOT delta and handles `0xF7` SysEx continuation packets.
-4. Bans `std::ios_base::failure`; structural errors report `byte_offset`, `track_index`, and `event_index`.
+1. Mutually exclusive sum types eliminate `0xFF` Meta channel masking (only `ChannelMessage` has `channel`) and prevent cross-event calls like `pitch_bend()` on a `NoteOn`.
+2. Explicit `MetaView::type` fixes the SMF wire gap where the VLQ length separates `meta_type` from `meta_data` (true zero-copy).
+3. Eliminates buffer over-reads, `reinterpret_cast` type-punning Undefined Behavior (UB), SMPTE timecode union UB, and public `ankerl::svector` dependency leaks.
+4. Preserves EOT delta, handles `0xF7` SysEx continuation packets, drops mutable derived `delta_tick`, and bans `std::ios_base::failure`.
 
 </DetailBox>

@@ -119,7 +119,7 @@ const mode = ref<'07' | '06'>('07')
         <g class="click-g" @click="go('/minimidi.html')">
           <rect x="16" y="364" width="272" height="74" rx="10" class="box-good-soft" />
           <text x="152" y="395" text-anchor="middle" class="t-node">minimidi + fmt</text>
-          <text x="152" y="422" text-anchor="middle" class="t-sub">{{ t('Tier-1 & Tier-2 · in src/', 'Tier-1/2 MIDI · src/ 私有') }}</text>
+          <text x="152" y="422" text-anchor="middle" class="t-sub">{{ t('Single-header MIDI · in src/', '单头 MIDI + fmt · src/ 私有') }}</text>
         </g>
 
         <g class="click-g" @click="go('/headers.html#layout-symusic')">
@@ -200,12 +200,12 @@ const mode = ref<'07' | '06'>('07')
 .sys-tabs button:last-child { border-right: none; }
 .sys-tabs button.active { background: var(--vp-c-brand-1); color: #fff; }
 
-.svg-stage { padding: 12px 14px; background: var(--vp-c-bg); overflow-x: auto; }
-.arch-svg { width: 100%; min-width: 850px; height: auto; display: block; }
+.svg-stage { padding: 14px 16px; background: var(--vp-c-bg); overflow-x: auto; }
+.arch-svg { width: 100%; max-width: 820px; margin: 0 auto; height: auto; display: block; }
 
-.lg-solid { fill: var(--rev-new-bg); stroke: var(--rev-new-border); stroke-width: 1.6; }
-.lg-dash  { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-text-3); stroke-width: 1.5; stroke-dasharray: 5 3; }
-.t-lg     { font-size: 15px; font-weight: 650; fill: var(--vp-c-text-1); }
+.lg-solid { fill: var(--rev-new-bg); stroke: var(--rev-new-border); stroke-width: 1.5; }
+.lg-dash  { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-text-3); stroke-width: 1.4; stroke-dasharray: 5 3; }
+.t-lg     { font-size: 12.5px; font-weight: 650; fill: var(--vp-c-text-1); }
 
 .box-soft { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-divider); stroke-width: 1.4; }
 .box-inner { fill: var(--vp-c-bg); stroke: var(--vp-c-divider); stroke-width: 1.2; }
@@ -218,16 +218,16 @@ const mode = ref<'07' | '06'>('07')
 .box-amber-dash { fill: var(--rev-warn-bg); stroke: var(--rev-warn-border); stroke-width: 1.5; stroke-dasharray: 5 3; }
 .pill-ok { fill: var(--vp-c-bg); stroke: var(--rev-new-border); stroke-width: 1.4; }
 
-.t-cap-r { font-size: 16px; font-weight: 800; fill: var(--rev-old-text); }
-.t-node { font-size: 16px; font-weight: 750; fill: var(--vp-c-text-1); }
-.t-sub { font-size: 15px; fill: var(--vp-c-text-2); }
-.t-ok { font-size: 15.5px; font-weight: 750; font-family: monospace; fill: var(--rev-new-text); }
-.t-ok-b { font-size: 16px; font-weight: 800; fill: var(--rev-new-text); }
-.t-err { font-size: 15px; font-weight: 700; fill: var(--rev-old-text); }
-.t-err-b { font-size: 16px; font-weight: 800; fill: var(--rev-old-text); }
-.t-mono { font-size: 15px; font-weight: 700; font-family: monospace; fill: var(--vp-c-text-2); }
-.t-mono-a { font-size: 15px; font-weight: 700; font-family: monospace; fill: var(--rev-warn-text); }
-.t-mono-err { font-size: 15px; font-weight: 650; font-family: monospace; fill: var(--rev-old-text); }
+.t-cap-r { font-size: 14px; font-weight: 800; fill: var(--rev-old-text); }
+.t-node { font-size: 13.5px; font-weight: 750; fill: var(--vp-c-text-1); }
+.t-sub { font-size: 12.5px; fill: var(--vp-c-text-2); }
+.t-ok { font-size: 13px; font-weight: 750; font-family: monospace; fill: var(--rev-new-text); }
+.t-ok-b { font-size: 14px; font-weight: 800; fill: var(--rev-new-text); }
+.t-err { font-size: 12.5px; font-weight: 700; fill: var(--rev-old-text); }
+.t-err-b { font-size: 14px; font-weight: 800; fill: var(--rev-old-text); }
+.t-mono { font-size: 12.5px; font-weight: 700; font-family: monospace; fill: var(--vp-c-text-2); }
+.t-mono-a { font-size: 12.5px; font-weight: 700; font-family: monospace; fill: var(--rev-warn-text); }
+.t-mono-err { font-size: 12.5px; font-weight: 650; font-family: monospace; fill: var(--rev-old-text); }
 
 .click-g { cursor: pointer; transition: opacity 0.12s ease; }
 .click-g:hover { opacity: 0.8; }

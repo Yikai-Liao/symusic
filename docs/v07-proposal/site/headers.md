@@ -46,8 +46,7 @@ title: Headers & Spec
       title: 'pyvec & minimidi (0.7)',
       items: [
         { id: 'pyvec-hpp',     label: 'pyvec/pyvec.hpp', path: 'pyvec/cpp/include/pyvec/pyvec.hpp', badge: 'v0.2', tone: 'purple', summary: 'Zero-dependency C++20 single header (Slice, PyVec<T>, FlatPin CoW export, finalized make_pinned<T>).' },
-        { id: 'minimidi-hpp',  label: 'minimidi/minimidi.hpp', path: 'minimidi/include/minimidi/minimidi.hpp', badge: 'v0.10', tone: 'green', summary: 'Tier-1 zero-allocation Standard MIDI File (SMF) streaming reader (EventView, TpqDivision/SmpteDivision) and checked SmfWriter/TrackWriter.' },
-        { id: 'minimidi-file', label: 'minimidi/midi_file.hpp', path: 'minimidi/include/minimidi/midi_file.hpp', badge: 'v0.10', tone: 'green', summary: 'Tier-2 lossless MidiFile Document Object Model (DOM) backed by SmallBytes Small Buffer Optimization (SBO) with checked write and separate raw byte replay.' }
+        { id: 'minimidi-hpp',  label: 'minimidi/minimidi.hpp', path: 'minimidi/include/minimidi/minimidi.hpp', badge: 'v0.10', tone: 'green', summary: 'Zero-dependency C++20 single header: unified Event (4B ChannelMessage + zero-copy MetaView/SysExView), pull SmfView/TrackView, scoped SmfWriter::write_track, and 24B arena-backed MidiFile + raw byte replay.' }
       ]
     }
   ]"
@@ -205,9 +204,7 @@ minimidi/
   CMakeLists.txt & CMakePresets.json  # CMake 3.21+, minimidi::minimidi target + dev/asan-ubsan/release presets
   cmake/                              # minimidiConfig.cmake + ConfigVersion.cmake
   include/minimidi/
-    minimidi.hpp                      # Tier-1 zero-alloc streaming read_smf, EventView, SmfWriter, TrackWriter
-    midi_file.hpp                     # Tier-2 lossless MidiFile / MidiTrack / Message (SmallBytes SBO) + raw replay
-    detail/                           # Private Variable-Length Quantity (VLQ), status-byte, SmallBytes (ankerl::svector), wire helpers
+    minimidi.hpp                      # Zero-dependency C++20 single header (Event, SmfView/TrackView, scoped SmfWriter, 24B arena MidiFile + raw replay)
   tests/ & bench/                     # Malformed VLQ/SMPTE/SysEx corpus & throughput benchmarks
   tools/check.py                      # Shared repo hygiene / header / commit checker CLI
   docs/ & AGENTS.md                   # Wire-format contract, unified C++20 rules, agent routing
@@ -1271,27 +1268,28 @@ template<typename T, typename... Args>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
 namespace minimidi {
 
-using ByteSpan   = std::span<const std::uint8_t>;
-using SmallBytes = ankerl::svector<std::uint8_t, 7>; // 8B inline SBO (0 heap alloc <= 7B)
-
-enum class Control : std::uint8_t { Continue, Stop };
+using ByteSpan = std::span<const std::uint8_t>;
 
 struct TpqDivision {
     std::uint16_t ticks_per_quarter;
+    bool          operator==(const TpqDivision&) const = default;
 };
 
 struct SmpteDivision {
     std::int8_t  frames_per_second;
     std::uint8_t ticks_per_frame;
+    bool         operator==(const SmpteDivision&) const = default;
 };
 using Division = std::variant<TpqDivision, SmpteDivision>;
 
@@ -1299,20 +1297,9 @@ struct Header {
     std::uint16_t format      = 1;
     std::uint16_t track_count = 0;
     Division      division    = TpqDivision{960};
+    bool          operator==(const Header&) const = default;
 };
 
-enum class EventKind : std::uint8_t { Channel, Meta, SysEx };
-enum class MessageType : std::uint8_t {
-    NoteOff         = 0x80,
-    NoteOn          = 0x90,
-    PolyPressure    = 0xA0,
-    ControlChange   = 0xB0,
-    ProgramChange   = 0xC0,
-    ChannelPressure = 0xD0,
-    PitchBend       = 0xE0,
-    SysEx           = 0xF0,
-    Meta            = 0xFF
-};
 enum class MetaType : std::uint8_t {
     Text          = 0x01,
     TrackName     = 0x03,
@@ -1325,20 +1312,105 @@ enum class MetaType : std::uint8_t {
     KeySignature  = 0x59
 };
 
-struct EventView {
-    std::uint32_t delta_tick;
-    std::uint64_t abs_tick;
-    EventKind     kind;
-    std::uint8_t  status;
-    ByteSpan      payload; // Points directly into caller's read-only input buffer
+struct TimeSignatureData {
+    std::uint8_t numerator               = 4;
+    std::uint8_t denominator             = 4;
+    std::uint8_t clocks_per_click        = 24;
+    std::uint8_t thirty_seconds_per_beat = 8;
+    bool         operator==(const TimeSignatureData&) const = default;
+};
 
-    [[nodiscard]] MessageType                 message_type() const noexcept;
-    [[nodiscard]] std::optional<std::uint8_t> channel() const noexcept;
-    [[nodiscard]] bool                        is_note_off() const noexcept;
-    [[nodiscard]] std::uint8_t                data1() const noexcept;
-    [[nodiscard]] std::uint8_t                data2() const noexcept;
-    [[nodiscard]] std::optional<MetaType>     meta_type() const noexcept;
-    [[nodiscard]] ByteSpan                    meta_data() const noexcept;
+struct KeySignatureData {
+    std::int8_t fifths = 0; // -7..7
+    bool        minor  = false;
+    bool        operator==(const KeySignatureData&) const = default;
+};
+
+// Fixed-size channel voice payloads (1..2 B; preserve raw >127 data bytes verbatim)
+struct NoteOff {
+    std::uint8_t pitch    = 0;
+    std::uint8_t velocity = 0;
+    bool         operator==(const NoteOff&) const = default;
+};
+
+struct NoteOn {
+    std::uint8_t       pitch    = 0;
+    std::uint8_t       velocity = 0;
+    [[nodiscard]] bool is_note_off() const noexcept { return velocity == 0; }
+    bool               operator==(const NoteOn&) const = default;
+};
+
+struct PolyPressure {
+    std::uint8_t pitch    = 0;
+    std::uint8_t pressure = 0;
+    bool         operator==(const PolyPressure&) const = default;
+};
+
+struct ControlChange {
+    std::uint8_t number = 0;
+    std::uint8_t value  = 0;
+    bool         operator==(const ControlChange&) const = default;
+};
+
+struct ProgramChange {
+    std::uint8_t program = 0;
+    bool         operator==(const ProgramChange&) const = default;
+};
+
+struct ChannelPressure {
+    std::uint8_t pressure = 0;
+    bool         operator==(const ChannelPressure&) const = default;
+};
+
+struct PitchBend {
+    std::uint8_t lsb = 0;
+    std::uint8_t msb = 64; // center = 0 (8192 -> lsb=0, msb=64)
+
+    [[nodiscard]] std::int16_t     value() const noexcept;
+    [[nodiscard]] static PitchBend from_value(std::int16_t value);
+    bool                           operator==(const PitchBend&) const = default;
+};
+
+using ChannelBody = std::variant<
+    NoteOff,
+    NoteOn,
+    PolyPressure,
+    ControlChange,
+    ProgramChange,
+    ChannelPressure,
+    PitchBend>; // 3 B (2 B payload + 1 B tag)
+
+// Composed 4 B value shared identically by streaming TrackView & owning MidiTrack
+struct ChannelMessage {
+    std::uint8_t channel = 0; // 0..15; declared once instead of repeated 7x
+    ChannelBody  body    = NoteOff{};
+
+    [[nodiscard]] bool is_note_off() const noexcept;
+    bool               operator==(const ChannelMessage&) const = default;
+};
+
+// Zero-copy views for variable-length Meta & SysEx (explicit type/kind byte)
+struct MetaView {
+    std::uint8_t type = 0;
+    ByteSpan     data = {};
+
+    [[nodiscard]] std::optional<std::uint32_t>     tempo_mspq() const noexcept;
+    [[nodiscard]] std::optional<TimeSignatureData> time_signature() const noexcept;
+    [[nodiscard]] std::optional<KeySignatureData>  key_signature() const noexcept;
+    [[nodiscard]] std::string_view                 text() const noexcept;
+};
+
+struct SysExView {
+    std::uint8_t kind = 0xF0; // 0xF0 or 0xF7
+    ByteSpan     data = {};
+};
+
+using EventBody = std::variant<ChannelMessage, MetaView, SysExView>;
+
+// Single unified Event yielded by both streaming TrackView and owning MidiTrack
+struct Event {
+    std::uint64_t tick = 0;
+    EventBody     body = ChannelMessage{};
 };
 
 struct ParseError : std::runtime_error {
@@ -1348,103 +1420,120 @@ struct ParseError : std::runtime_error {
     ParseError(const std::string& msg, std::size_t off, std::size_t trk, std::size_t ev);
 };
 
-template<typename V>
-concept SmfVisitor = requires(
-    V& v, const Header& h, std::size_t idx, const EventView& ev, std::size_t off
-) {
-    { v.on_header(h) } -> std::same_as<Control>;
-    { v.on_track_begin(idx) } -> std::same_as<Control>;
-    { v.on_event(ev, idx, off) } -> std::same_as<Control>;
-    { v.on_track_end(idx) } -> std::same_as<Control>;
+class TrackView {
+public:
+    [[nodiscard]] std::size_t track_index() const noexcept;
+    [[nodiscard]] ByteSpan    raw_bytes() const noexcept;
+
+    template<typename Fn>
+        requires(std::invocable<Fn&, const Event&>)
+    std::uint32_t for_each(Fn&& fn) const; // returns eot_delta; stops early if fn returns false
 };
 
-template<SmfVisitor Visitor>
-void read_smf(ByteSpan bytes, Visitor& visitor);
+class TrackRange {
+public:
+    class Iterator {
+    public:
+        [[nodiscard]] TrackView operator*() const noexcept;
+        Iterator&               operator++();
+        bool                    operator==(std::default_sentinel_t) const noexcept;
+    };
+
+    [[nodiscard]] Iterator               begin() const;
+    [[nodiscard]] std::default_sentinel_t end() const noexcept;
+};
+
+class SmfView {
+public:
+    Header header{};
+
+    [[nodiscard]] static SmfView parse(ByteSpan bytes); // O(1) header validation, 0 heap alloc
+    [[nodiscard]] TrackRange     tracks() const noexcept;
+};
 
 class TrackWriter {
 public:
-    void write_channel(std::uint32_t delta, std::uint8_t status, ByteSpan data);
-    void write_meta(std::uint32_t delta, std::uint8_t meta_type, ByteSpan data);
-    void write_sysex(std::uint32_t delta, std::uint8_t kind, ByteSpan data);
-    void end_track(std::uint32_t eot_delta = 0);
+    TrackWriter(const TrackWriter&)            = delete;
+    TrackWriter& operator=(const TrackWriter&) = delete;
+
+    void write(std::uint32_t delta, ChannelMessage msg);
+    void write(std::uint32_t delta, MetaView msg);
+    void write(std::uint32_t delta, SysExView msg);
+    void write(std::uint32_t delta, const EventBody& body);
+    void write_tempo(std::uint32_t delta, std::uint32_t mspq);
+    void write_time_signature(std::uint32_t delta, const TimeSignatureData& ts);
+    void write_key_signature(std::uint32_t delta, const KeySignatureData& ks);
+    void write_text(std::uint32_t delta, MetaType type, std::string_view text);
 };
 
 class SmfWriter {
 public:
     SmfWriter(std::uint16_t format, Division division);
     SmfWriter(std::uint16_t format, std::uint16_t ticks_per_quarter);
-    [[nodiscard]] TrackWriter               begin_track();
+
+    template<typename Fn>
+        requires(std::invocable<Fn&, TrackWriter&>)
+    void write_track(Fn&& fn, std::uint32_t eot_delta = 0);
+
     [[nodiscard]] std::vector<std::uint8_t> finish();
     void                                    write_file(const std::filesystem::path& path);
 };
 
-} // namespace minimidi
-```
+// Arena-backed owning track: 24 B trivially copyable/destructible records + single contiguous bytes_ arena.
+// Zero per-message malloc, zero destructor loop, zero third-party deps; yields the exact same Event as TrackView.
+class MidiTrack {
+public:
+    std::uint32_t eot_delta = 0;
 
-</template>
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] bool        empty() const noexcept;
+    void                      reserve(std::size_t event_count, std::size_t payload_bytes = 0);
 
-<template #minimidi-file>
+    [[nodiscard]] Event operator[](std::size_t i) const noexcept;
+    [[nodiscard]] Event at(std::size_t i) const;
 
-```cpp
-#pragma once
+    class Iterator {
+    public:
+        [[nodiscard]] Event operator*() const noexcept;
+        Iterator&           operator++() noexcept;
+        bool                operator==(const Iterator&) const noexcept = default;
+    };
 
-#include <cstdint>
-#include <filesystem>
-#include <optional>
-#include <vector>
+    [[nodiscard]] Iterator begin() const noexcept;
+    [[nodiscard]] Iterator end() const noexcept;
 
-#include "minimidi/minimidi.hpp"
+    void push(std::uint64_t tick, ChannelMessage msg);
+    void push(std::uint64_t tick, MetaView msg);
+    void push(std::uint64_t tick, SysExView msg);
+    void push(const Event& ev);
+    void push_tempo(std::uint64_t tick, std::uint32_t mspq);
+    void push_time_signature(std::uint64_t tick, const TimeSignatureData& ts);
+    void push_key_signature(std::uint64_t tick, const KeySignatureData& ks);
+    void push_text(std::uint64_t tick, MetaType type, std::string_view text);
 
-namespace minimidi {
+    void sort(); // Stable sort on 24 B POD records by tick
+    void clear() noexcept;
+    void compact();
 
-struct Message {
-    std::uint32_t delta_tick = 0;
-    std::uint64_t abs_tick   = 0;
-    EventKind     kind       = EventKind::Channel;
-    std::uint8_t  status     = 0;
-    SmallBytes    payload; // 8B inline SBO (0 heap alloc <= 7B; preserves >127 data bytes verbatim)
+    [[nodiscard]] bool operator==(const MidiTrack& other) const noexcept;
 
-    [[nodiscard]] static Message from_view(const EventView& ev);
-    [[nodiscard]] static Message note_on(
-        std::uint64_t tick, std::uint8_t ch, std::uint8_t pitch, std::uint8_t velocity
-    );
-    [[nodiscard]] static Message note_off(
-        std::uint64_t tick, std::uint8_t ch, std::uint8_t pitch, std::uint8_t velocity = 0
-    );
-    [[nodiscard]] static Message control_change(
-        std::uint64_t tick, std::uint8_t ch, std::uint8_t num, std::uint8_t val
-    );
-    [[nodiscard]] static Message program_change(
-        std::uint64_t tick, std::uint8_t ch, std::uint8_t program
-    );
-    [[nodiscard]] static Message pitch_bend(
-        std::uint64_t tick, std::uint8_t ch, std::int16_t value
-    );
-    [[nodiscard]] static Message set_tempo(std::uint64_t tick, std::uint32_t mspq);
-    [[nodiscard]] static Message time_signature(
-        std::uint64_t tick, std::uint8_t num, std::uint8_t den
-    );
-    [[nodiscard]] static Message key_signature(
-        std::uint64_t tick, std::int8_t fifths, bool minor
-    );
-    [[nodiscard]] static Message meta(std::uint64_t tick, MetaType type, ByteSpan data);
-    [[nodiscard]] static Message sysex(std::uint64_t tick, std::uint8_t kind, ByteSpan data);
-
-    [[nodiscard]] MessageType                 message_type() const noexcept;
-    [[nodiscard]] std::optional<std::uint8_t> channel() const noexcept;
-    [[nodiscard]] bool                        is_note_off() const noexcept;
-    [[nodiscard]] std::uint8_t                data1() const noexcept;
-    [[nodiscard]] std::uint8_t                data2() const noexcept;
-    [[nodiscard]] std::optional<MetaType>     meta_type() const noexcept;
-    [[nodiscard]] ByteSpan                    meta_data() const noexcept;
-    bool                                      operator==(const Message&) const = default;
-};
-
-struct MidiTrack {
-    std::vector<Message> messages;
-    std::uint32_t        eot_delta = 0;
-    void                 sort();
-    bool                 operator==(const MidiTrack&) const = default;
+private:
+    struct MetaRef {
+        std::uint32_t offset;
+        std::uint32_t len;
+        std::uint8_t  type;
+    };
+    struct SysExRef {
+        std::uint32_t offset;
+        std::uint32_t len;
+        std::uint8_t  kind;
+    };
+    struct Record {
+        std::uint64_t                                   tick = 0;
+        std::variant<ChannelMessage, MetaRef, SysExRef> body = ChannelMessage{};
+    };
+    std::vector<Record>       records_;
+    std::vector<std::uint8_t> bytes_;
 };
 
 struct MidiFile {
@@ -1456,7 +1545,7 @@ struct MidiFile {
 
     void sort();
 
-    // Checked SMF writer (enforces all wire limits)
+    // Checked SMF writer (enforces all wire limits; computes O(1) deltas from tick)
     [[nodiscard]] std::vector<std::uint8_t> to_bytes() const;
     void                                    write_file(const std::filesystem::path& path) const;
 

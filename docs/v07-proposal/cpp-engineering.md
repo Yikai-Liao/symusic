@@ -127,9 +127,7 @@ minimidi/
   CMakeLists.txt & CMakePresets.json # CMake 3.21+, minimidi::minimidi target + dev/asan-ubsan/release presets
   cmake/                             # minimidiConfig.cmake + ConfigVersion.cmake
   include/minimidi/
-    minimidi.hpp                     # Tier-1 zero-alloc streaming read_smf, EventView, SmfWriter, TrackWriter
-    midi_file.hpp                    # Tier-2 lossless MidiFile / MidiTrack / Message (SmallBytes SBO) + raw replay
-    detail/                          # Private VLQ, status-byte, SmallBytes (ankerl::svector), wire helpers
+    minimidi.hpp                     # Zero-dep C++20 single header: unified Event, SmfView/TrackView, scoped SmfWriter, 24B arena MidiFile + raw replay
   tests/ & bench/                    # Malformed VLQ/SMPTE/SysEx corpus & throughput benchmarks
   tools/check.py                     # Shared repo hygiene / header / commit checker CLI
   docs/ & AGENTS.md                  # Wire-format contract, unified C++20 rules, agent routing
@@ -180,7 +178,7 @@ All three core repositories (`symusic`, `minimidi`, `pyvec`) require **CMake 3.2
 | Repo | Option | Type | Default | Purpose |
 |---|---|---|---|---|
 | `minimidi` | `MINIMIDI_BUILD_TESTS` | `BOOL` | `OFF` | Build unit & malformed-SMF corpus test suite |
-| `minimidi` | `MINIMIDI_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build Tier-1 streaming vs Tier-2 DOM benchmarks |
+| `minimidi` | `MINIMIDI_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build streaming (`SmfView`) vs owning (`MidiFile`) throughput benchmarks |
 | `minimidi` | `MINIMIDI_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}` | Install headers & `minimidiConfig.cmake` (`minimidi::minimidi`) |
 | `pyvec` | `PYVEC_BUILD_TESTS` | `BOOL` | `OFF` | Build C++20 cycle, `FlatPin` CoW & ASan/UBSan tests |
 | `pyvec` | `PYVEC_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build C++ benchmark harness |

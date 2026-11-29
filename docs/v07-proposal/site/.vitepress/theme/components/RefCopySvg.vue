@@ -95,22 +95,22 @@ const { t } = useLang()
   border: 1px solid var(--vp-c-divider);
   border-radius: 11px;
   background: var(--vp-c-bg-soft);
-  padding: 6px;
+  padding: 10px 12px;
   overflow-x: auto;
 }
-.rc-svg { width: 100%; min-width: 850px; height: auto; display: block; }
+.rc-svg { width: 100%; max-width: 820px; margin: 0 auto; height: auto; display: block; }
 .pane { fill: var(--vp-c-bg); stroke: var(--vp-c-divider); stroke-width: 1.3; }
 .n-neu { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-divider); stroke-width: 1.2; }
 .n-dim { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-divider); stroke-width: 1.1; stroke-dasharray: 4 3; opacity: 0.78; }
 .n-blue { fill: var(--rev-blue-bg); stroke: var(--rev-blue-border); stroke-width: 1.3; }
 .n-green { fill: var(--rev-new-bg); stroke: var(--rev-new-border); stroke-width: 1.3; }
 .n-purple { fill: var(--rev-purple-bg); stroke: var(--rev-purple-border); stroke-width: 1.3; }
-.t-code { font-size: 16px; font-weight: 750; font-family: monospace; fill: var(--vp-c-text-1); }
-.t-s { font-size: 15px; fill: var(--vp-c-text-2); }
-.t-m { font-size: 15px; fill: var(--vp-c-text-1); }
-.t-mb { font-size: 15px; font-weight: 700; font-family: monospace; fill: var(--rev-blue-text); }
-.t-mg { font-size: 15px; font-weight: 700; font-family: monospace; fill: var(--rev-new-text); }
-.t-mp { font-size: 15px; font-weight: 700; font-family: monospace; fill: var(--rev-purple-text); }
+.t-code { font-size: 14px; font-weight: 750; font-family: monospace; fill: var(--vp-c-text-1); }
+.t-s { font-size: 12.5px; fill: var(--vp-c-text-2); }
+.t-m { font-size: 13px; fill: var(--vp-c-text-1); }
+.t-mb { font-size: 13px; font-weight: 700; font-family: monospace; fill: var(--rev-blue-text); }
+.t-mg { font-size: 13px; font-weight: 700; font-family: monospace; fill: var(--rev-new-text); }
+.t-mp { font-size: 13px; font-weight: 700; font-family: monospace; fill: var(--rev-purple-text); }
 
 .rc-rows {
   border: 1px solid var(--vp-c-divider);
