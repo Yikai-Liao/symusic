@@ -34,7 +34,7 @@ const { t } = useLang()
       <rect x="494" y="16" width="372" height="296" rx="12" class="b-blue" />
       <text x="514" y="48" class="t-bl">symusic::ScoreBuilder</text>
       <text x="514" y="76" class="t-s">{{ t('Builds Score<Tick> inside src/', '在 src/ 内组装为 Score<Tick>') }}</text>
-      <text x="514" y="114" class="t-li">• {{ t('strict=false clamps >127 to 127', 'strict=false 将 >127 截断到 127') }}</text>
+      <text x="514" y="114" class="t-li">• {{ t('overflow=Clamp clamps >127 to 127', 'overflow=Clamp 将 >127 截断到 127') }}</text>
       <text x="514" y="146" class="t-li">• {{ t('First-In First-Out (FIFO) Note pairing', '按 (channel, pitch) 先进先出 (FIFO) 配对') }}</text>
       <text x="514" y="178" class="t-li">• {{ t('Split tracks by (channel, program)', '按 (channel, program) 拆分 Track') }}</text>
       <text x="514" y="210" class="t-li">• {{ t('i32 tick check · reject SMPTE timecode', '检查 i32 溢出 · 拒绝 SMPTE 时间码') }}</text>

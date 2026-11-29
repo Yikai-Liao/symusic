@@ -47,7 +47,7 @@ export default defineConfig({
             text: 'Contract & Audit',
             items: [
               { text: 'Shared Rules', link: '/semantics.html' },
-              { text: 'Migration (74)', link: '/migration.html' },
+              { text: 'Migration (89)', link: '/migration.html' },
               { text: 'RFC #136', link: '/rfc.html' }
             ]
           }
@@ -91,7 +91,7 @@ export default defineConfig({
             text: '契约与审计',
             items: [
               { text: '共享规则', link: '/zh/semantics.html' },
-              { text: '变更对照 (74)', link: '/zh/migration.html' },
+              { text: '变更对照 (89)', link: '/zh/migration.html' },
               { text: 'RFC #136', link: '/zh/rfc.html' }
             ]
           }

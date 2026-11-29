@@ -48,14 +48,14 @@ const decisions: Decision[] = [
   {
     id: 'rfc-3',
     scope: '0.7',
-    titleEn: '3. Strict MIDI Parsing by Default',
-    titleZh: '3. MIDI 读取默认 strict=True',
-    proposalEn: 'strict=True rejects channel data bytes > 127 with ParseError; pass strict=False to clamp to 127.',
-    proposalZh: '默认 strict=True，遇到大于 127 的通道数据字节抛出 ParseError；传入 strict=False 时截断至 127。',
-    altEn: 'Clamp out-of-range bytes by default and opt into strict checking.',
-    altZh: '默认截断越界字节，将严格校验改为可选参数。',
-    focusEn: 'Strict default surfaces corrupt files early; evaluate the migration cost of adding strict=False for legacy datasets.',
-    focusZh: '默认严格模式有助于及早暴露异常文件；需评估既有历史数据集改传 strict=False 的迁移成本。'
+    titleEn: '3. Raise on MIDI Data Bytes > 127 by Default',
+    titleZh: '3. MIDI 读取默认 overflow="raise"',
+    proposalEn: 'overflow="raise" (default) rejects channel data bytes > 127 with ParseError; pass overflow="clamp" to clamp to 127.',
+    proposalZh: '默认 overflow="raise"，遇到大于 127 的通道数据字节抛出 ParseError；传入 overflow="clamp" 时截断至 127。',
+    altEn: 'Clamp out-of-range bytes by default and opt into raising.',
+    altZh: '默认截断越界字节，将越界报错改为可选参数。',
+    focusEn: 'Raising by default surfaces corrupt files early; evaluate the migration cost of adding overflow="clamp" for legacy datasets.',
+    focusZh: '默认报错有助于及早暴露异常文件；需评估既有历史数据集改传 overflow="clamp" 的迁移成本。'
   },
   {
     id: 'rfc-4',
@@ -94,16 +94,16 @@ const decisions: Decision[] = [
     focusZh: '等待明确的实际需求后再评估是否维护新的序列化格式。'
   },
   {
-    id: 'q-abc',
+    id: 'q-wasm',
     scope: '0.8+',
-    titleEn: '7. Distributing GNU General Public License v2 (GPLv2) abcmidi in npm',
-    titleZh: '7. npm 包如何处理 GNU General Public License v2 (GPLv2) 许可的 abcmidi',
-    proposalEn: 'Report UNSUPPORTED (exit code 5) until optional platform packaging or host-installed lookup is finalized.',
-    proposalZh: '定型前返回 UNSUPPORTED（退出码 5），不将 GPLv2 二进制直接打包进主 npm 包。',
-    altEn: 'Publish optional per-platform npm subpackages with GPL notices and corresponding source offers.',
-    altZh: '以独立可选的平台子包分发，并附带 GPL 许可声明与源码获取说明。',
-    focusEn: 'Preserve MIT licensing for the base npm package and WebAssembly (WASM) bundle.',
-    focusZh: '保持主 npm 包与 WebAssembly (WASM) 构建产物的 MIT 许可边界。'
+    titleEn: '7. JS / Wasm Loader Injection & Optional Companion Registration',
+    titleZh: '7. JS / Wasm 模块加载注入与可选配套包注册方式',
+    proposalEn: 'Keep the JS/Wasm facade explicitly open until 0.8 (0.7 freezes only semantics.md and c_score_abi.h); support bundler/CSP/offline environments via explicit init({ wasm, fluidsynth, abc }) injection and optional WASI/Wasm companion packages.',
+    proposalZh: 'JS / Wasm 门面明确留到 0.8 定稿（0.7 仅冻结 semantics.md 与 c_score_abi.h）；面向打包器/CSP/离线环境提供显式 init({ wasm, fluidsynth, abc }) 注入与独立 WASI/Wasm 配套包。',
+    altEn: 'Auto-discover companion packages via dynamic imports without an explicit init() options object.',
+    altZh: '不设显式 init() 配置对象，改为运行期动态 import 自动探测可选配套包。',
+    focusEn: 'Preserve pure-MIT licensing for the base npm package while working reliably across Vite, Webpack, Cloudflare Workers, Deno, Bun, and offline browsers.',
+    focusZh: '保持主 npm 包纯 MIT 许可边界，同时确保在 Vite、Webpack、Cloudflare Workers、Bun 与离线浏览器中稳定加载。'
   }
 ]
 

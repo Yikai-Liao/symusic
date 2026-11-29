@@ -57,7 +57,7 @@ const { t } = useLang()
       <div class="nl-card in">
         <div class="nl-card-h">{{ t('1. Checked Constructor Inputs', '1. 构造参数入口检查') }}</div>
         <ul>
-          <li><code>Tick</code>: <code>int64_t</code> {{ t('(float overloads = delete)', '（浮点重载 = delete）') }}</li>
+          <li><code>Tick</code>: <code>int64_t</code> {{ t('(checked range → int32_t)', '（校验范围后缩窄到 int32_t）') }}</li>
           <li><code>Quarter</code> / <code>Second</code>: <code>double</code> {{ t('(rejects NaN / Inf)', '（拒绝 NaN / 无穷大）') }}</li>
           <li><code>pitch</code> / <code>velocity</code>: <code>int64_t</code> {{ t('(0..127, no silent wrap)', '（0..127，不静默回绕）') }}</li>
         </ul>
@@ -75,7 +75,7 @@ const { t } = useLang()
         <ul>
           <li><code>to_midi()</code>{{ t(': validates ticks per quarter (tpq), non-negative time & byte ranges', '：校验每四分音符 tick 数（tpq）、非负时间与字节范围') }}</li>
           <li><code>render()</code> / <code>to_wav()</code>{{ t(': validates channels, sample rate & finite samples', '：校验声道数、采样率与有限采样值') }}</li>
-          <li>Python <code>pickle</code>{{ t(': private SYMZ v3 binary snapshot codec (replaces zpp_bits)', '：私有二进制快照格式 SYMZ v3（取代 zpp_bits）') }}</li>
+          <li>Python <code>pickle</code>{{ t(': private same-version SYMZ v2 (zpp_bits in bindings/python/)', '：bindings/python/ 私有同版本 SYMZ v2（zpp_bits）') }}</li>
         </ul>
       </div>
     </div>

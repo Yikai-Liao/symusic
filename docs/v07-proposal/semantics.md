@@ -35,9 +35,9 @@ Each value is checked once where it enters an object: constructors, setters, `fr
 | Value | Accepted | Rejected |
 |---|---|---|
 | `Tick` time or duration | Integers, including any type with `__index__` such as NumPy integers | A float, even `1.0`, or a `bool`: `TypeError`. Outside `i32`: `OverflowError` |
-| `Quarter` or `Second` time or duration | Integers and floats | NaN or infinity: `ValueError`. Outside the finite `f32` range: `OverflowError` |
+| `Quarter` or `Second` time or duration | Integers and floats (rejecting `bool`) | A `bool`: `TypeError`. NaN or infinity: `ValueError`. Outside the finite `f32` range: `OverflowError` |
 | Duration | `>= 0` | Negative: `ValueError` |
-| Musical integer (pitch, velocity, program, controller number and value, pitch bend, `fifths`, `numerator`, `denominator`, `mspq`, `tpq`) | Integers within the field's range ([C++ synopsis](./cpp-core.md)) | Outside the range, whatever its size: `ValueError`. A float: `TypeError` |
+| Musical integer (pitch, velocity, program, controller number and value, pitch bend, `fifths`, `numerator`, `denominator`, `mspq`, `tpq`) | Integers within the field's range ([C++ synopsis](./cpp-core.md)), including any type with `__index__` such as NumPy integers | A float or a `bool`: `TypeError`. Outside the range, whatever its size: `ValueError` |
 
 In JavaScript, `1` and `1.0` are the same `number` and both are valid ticks. Check that each input is an integer within the field's range before narrowing to a typed array or a Wasm argument. See [JavaScript numbers and error codes](./js-cli.md#names-and-numbers).
 
@@ -71,7 +71,16 @@ A `from_numpy` column follows the rule of its field, and every row is checked be
 | Every other event | `time` |
 | `Track` in a `TrackList` | `(is_drum, program, name, note count)` |
 
-Because `ControlChange` sorts stably by `time` alone (neither `number` nor `value` is part of the key), same-time controller sequences—a CC64 release and press, Bank Select MSB/LSB (`CC0`, `CC32`), or RPN/NRPN selection followed by Data Entry (`CC101`, `CC100`, `CC6`)—stay in the order they were written. Descending order (`reverse=True`, `SortOrder::Descending`) reverses the comparison and keeps equal keys in their original order, as `list.sort(reverse=True)` does. `Score.sort()` and `Track.sort()` sort every contained event list and keep the track order. A sort computes every key first and then reorders once, so a key function that raises leaves the list unchanged.
+Because `ControlChange` sorts stably by `time` alone (neither `number` nor `value` is part of the key), same-time controller sequences—a CC64 release and press, Bank Select MSB/LSB (`CC0`, `CC32`), or RPN/NRPN selection followed by Data Entry (`CC101`, `CC100`, `CC6`)—stay in the order they were written. String keys (`Track.name`) compare lexicographically by **Unicode scalar value (code point)** order—matching unsigned UTF-8 byte order in C++ (`std::string::operator<`) and Python `str <`, while JS/TS compares code points rather than raw UTF-16 code units so supplementary-plane characters (`>= U+10000`) sort identically across every binding. Descending order (`reverse=True`, `SortOrder::Descending`) reverses the comparison and keeps equal keys in their original order, as `list.sort(reverse=True)` does. `Score.sort()` and `Track.sort()` sort every unique contained event list once and keep the track order. A sort computes every key first and then reorders once, so a key function that raises leaves the list unchanged.
+
+## Beats and downbeats
+
+`score.beats(start=0)` and `score.downbeats(start=0)` return beat and bar-start positions inside the half-open interval `[start, end())`, computed in `f64` quarters through the score's time-signature timeline and converted back to the score's `ttype` (rounding `Tick` half away from zero):
+
+- **Validation & empty result.** `start` follows [numeric input](#numeric-input) (`ValueError` on NaN/Inf). If `score.is_empty()` or `start >= end()`, both methods return an empty sequence (1-D `np.ndarray` in Python, `vec<unit>` in C++, empty `Array` in JS).
+- **Default & active meter.** Before the first `TimeSignature` event, the meter defaults to `4/4` (beat step `1.0` quarter, `4` beats per bar). Among multiple `TimeSignature` events at the same timestamp (within the float tolerance below for `Quarter`/`Second`), the **last** in list order is active (matching `Tempo` and `clip`).
+- **Simple vs compound meter.** A time signature `numerator / denominator` is compound when `numerator % 3 == 0 && numerator != 3` (e.g., `6/8`, `9/8`, `12/8`), giving beat step `12.0 / denominator` quarters and `numerator / 3` beats per bar; otherwise it is simple, giving beat step `4.0 / denominator` quarters and `numerator` beats per bar.
+- **Time signature changes & snapping.** Stepping starts at `start` in `f64` quarters using the meter active at `start`. Because `Quarter` and `Second` timestamps are stored in `f32`, float-unit scores use a tolerance `tol = 1e-4` quarters (matching 0.6's `1e-4f` beat snap guard; exact `tol = 0` for `Tick` arithmetic in `f64` where integer ticks are exact) for active-meter lookup at `start`, equal-time `TimeSignature` grouping, change-point snapping (`next_beat >= t_ts - tol`), and upper-bound exclusion (`< end() - tol`). When the next stepped beat reaches or passes a later `TimeSignature` change timestamp `t_ts`, the beat snaps to `t_ts`, resets the bar phase (so `t_ts` is a downbeat), and continues with the new meter. Beats strictly before `end()` (minus `tol` for float units) are kept; a beat landing at or beyond `end()` is excluded. `downbeats(start)` emits the bar-start subset (`beat_index % beats_per_bar == 0` within each meter segment) from that exact timeline.
 
 ## Shifting
 
@@ -118,8 +127,18 @@ Because `ControlChange` sorts stably by `time` alone (neither `number` nor `valu
 ## Copies and references
 
 - Events, tracks and scores compare by value, including their time unit.
-- A deep copy (`copy()` in Python, `clone()` in JS, copy construction in C++, value copy in Go) of a score, track or event shares nothing with its source; Python also provides shallow `copy.copy` ([python-api.md](./python-api.md#copies-and-references)). A returning transform (`clip`, `adjust_time`, `to`, `resample`) builds a fresh value even when nothing changes; `filtered` (Python) / `filter` (JS) returns a new list sharing the selected elements.
-- A serialized form (MIDI, a pickle) holds values: two places that refer to one note in memory become two notes.
+- Reference-semantic bindings (Python via `pyvec v0.2`, JS/TS via native JS object references) allow the same event, track, or container handle to appear in multiple slots, while value-semantic bindings (C++, Go, C ABI) copy elements by value. Across reference-semantic bindings, every operation follows one closed aliasing table:
+
+| Operation | Aliasing & identity contract |
+|---|---|
+| Counting (`len`, `note_count`), `pianoroll`, `render`, MIDI / C ABI export | **Per slot** — two slots pointing to the same `Note` count/render/export twice; MIDI and C ABI exports are value snapshots that intentionally drop alias identity. |
+| `shift_time`, `shift_pitch`, `shift_velocity` | **Once per unique reachable handle** (with atomic rollback on any range/overflow failure). |
+| `sort()` | **Once per unique underlying container** (two tracks sharing one `EventList` sort it once). |
+| `filtered(pred)` (Python) / `filter(pred)` (JS) | Returns a **new container sharing the selected element handles**. |
+| `copy.deepcopy(x)`, `score.copy()`, `track.copy()` (Python) | **Detached from source, preserving internal aliases** (`[n, n]` copies to `[m, m]`) and honoring caller `memo`. |
+| Returning transforms (`clip`, `adjust_time`, `to`, `resample`) | **Detached from source with fresh independent elements** (no internal alias sharing in the returned value, even when nothing changes). |
+| `pickle` (`SYMZ v2`, Python) | **Same-version value snapshot** (private `zpp_bits` codec inside `bindings/python/`; intentionally drops alias identity and raises `ValueError` on version mismatch; no cross-version compatibility promise). |
+
 - In a binding that hands out references into lists (Python via `pyvec`, and JS/TS via native JS object references in [JS](./js-cli.md#object-model)), a reference keeps pointing at the same element through sorting, insertion and deletion of other elements, and an element removed from its list stays valid and keeps its values. Value-semantic bindings (C++, Go, C ABI) copy elements by value and never hand out a reference that silently moves to another element.
 
 Python's copy protocols, `deepcopy` memo and identity rules are in [python-api.md](./python-api.md#copies-and-references).
@@ -128,29 +147,36 @@ Python's copy protocols, `deepcopy` memo and identity rules are in [python-api.m
 
 `to_midi()` writes a Standard MIDI File, format 1, at the score's `tpq`. A `Quarter` or `Second` score is first converted to `Tick` by the [rules above](#converting-between-units).
 
-**Values.** Export raises `ValueError` for a `tpq` outside `1..32767`, a tempo with `mspq` above `16777215`, or an event at a negative time.
+**Values.** Export raises `ValueError` for a `tpq` outside `1..32767`, a tempo with `mspq` above `16777215`, or an event at a negative time. Export raises `OverflowError` if any note's `end()` (`time + duration`) overflows `i32` or if any consecutive SMF delta time reaches or exceeds `2^28` (`268,435,456`, the 4-byte VLQ ceiling). Exporting an empty score (or one with no exportable track events) writes a valid SMF Format 1 file containing Track 0 (the meta track with any score-level meta events and `EndOfTrack`).
 
 **Tracks and channels.** Each track holding at least one exportable event (a non-silent note, control, pitch bend or lyric) becomes one MIDI track; tracks without exportable events write no channel messages and are omitted. Drum tracks use channel 9 (zero-based). Melodic tracks take the other fifteen channels (`0–8`, `10–15`) in track order, counting non-empty melodic tracks only, and wrap after fifteen. Names, lyrics and markers are written as UTF-8. At tick 0, any tick-0 Bank Select controls (`CC0`, `CC32`) on the track precede its initial `Program Change` (`track.program`); when `CC0` or `CC32` appears at a later tick `t > 0`, `Program Change` (`track.program`) is re-emitted immediately after that tick's Bank Select controls so external MIDI 1.0 players activate the bank just as `render()` does.
 
-**Notes.**
+**Notes & complete same-tick order.**
 
 - Silent notes (`velocity == 0` or `duration == 0`, i.e. `note.is_silent()`) are skipped, matching `render()`: SMF encodes a velocity-0 NoteOn as NoteOff, and a zero-duration NoteOn/NoteOff pair would retrigger external synthesizers and split overlapping same-pitch notes under FIFO pairing.
-- At one tick, a track writes its non-note messages first (with Bank Selects followed by `Program Change` as above), then NoteOffs, then NoteOns.
+- At any equal tick `t`, events emit in a complete deterministic order (preserving list order within each kind):
+  - **Meta track (Track 0):** `TimeSignature` → `KeySignature` → `Tempo` → `TextEvent` (`markers`).
+  - **Instrument tracks:** `Track Name` (`FF 03`, at tick 0 only) → `TextEvent` (`lyrics`) → Bank Select (`CC0`/`CC32`) → `Program Change` (initial at tick 0, or re-emitted after `t > 0` Bank Select) → remaining `ControlChange` → `PitchBend` → `NoteOff` → `NoteOn`.
 - The writer orders a copy of each list stably by time. The score need not be sorted, and events at equal times keep their list order.
 
 **Round trip.** Reading the file back with `from_midi` gives the source score, converted to `Tick` and without its silent notes (`is_silent()`), once both are sorted, when these hold:
 
 - Every track holds at least one exportable event (a non-silent note, control, pitch bend or lyric). A track without exportable events writes no channel message and does not come back.
 - No two non-silent notes of the same pitch in one track overlap with one inside the other. The reader pairs NoteOn and NoteOff first-in first-out, so a nested note comes back with a different duration.
+- At any equal tick on a track, Bank Select controls (`CC0`/`CC32`) already precede non-Bank-Select `ControlChange` events (since export emits same-tick `CC0`/`CC32` immediately before `Program Change` and remaining `ControlChange`s).
 
 Channel sharing does not break the round trip, because the reader groups notes per MIDI track. It matters to players that merge channels across tracks: with more than fifteen melodic tracks, some share a channel and its controller state, and drum tracks always share channel 9.
 
 ## MIDI import
 
 - **Pairing.** Within each MIDI track, a NoteOff closes the earliest open NoteOn of the same channel and pitch, across program changes. A NoteOn with velocity 0 is a NoteOff. An unmatched NoteOff is ignored, and a NoteOn still open at the end of the track is dropped.
-- **Tracks & leading controls.** Each MIDI track splits into one symusic track per `(channel, program)`, with the program starting at 0 until a Program Change. Channel 9 gives a drum track. Controls and pitch bends follow their channel's current group, and Bank Selects (`CC0`, `CC32`) stay ordinary controls and never split tracks. To preserve round trips when `to_midi()` emits Bank Select before a track's initial `Program Change`, any controls or pitch bends arriving on a channel **before** that channel's first note (or a lyric carrying an explicit `FF 20` MIDI Channel Prefix for that channel) are buffered until that channel's initial `Program Change`, its first note / channel-prefixed lyric, or end of track: if a `Program Change` arrives first, buffered controls attach to the newly selected `(channel, program)` group (whether notes follow or the track is control-only, so `Track(program=40, controls=[CC0=8 at 0])` round-trips cleanly without spawning a spurious program-0 track); if that channel's note, channel-prefixed lyric, or end of track arrives with no `Program Change`, buffered controls flush onto `(channel, 0)`. Channel-less SMF `FF 05` lyrics (no preceding `FF 20` MIDI Channel Prefix) follow track-level lyric assignment and **never** implicitly flush any channel's buffered leading controls. After a channel's active group is established, cross-Program-Change `CC64` sustain-pedal release continues to close an open pedal on the previous program group before routing subsequent controls to the new program (retaining PR #134's tested sustain-pedal behavior). A group with controls or pitch bends but no notes still becomes a track.
-- **Strictness.** With `strict` (the default), a channel data byte above 127 raises `ParseError`; with `strict = False` it is clamped to 127. Structural errors raise `ParseError` in both modes.
-- **Unsupported input.** SMPTE time division raises `ParseError`.
+- **Tracks, Bank Select & lyrics.** Each MIDI track splits into one symusic track per `(channel, program)`, with the program starting at 0 until a Program Change. Channel 9 gives a drum track. Controls and pitch bends follow their channel's current group, and Bank Selects (`CC0`, `CC32`) stay ordinary controls and never split tracks. Two orthogonal rules keep round trips clean without stateful multi-tick buffering:
+  1. **Same-tick Bank Select before Program Change:** At any tick (including tick 0), `CC0`/`CC32` immediately preceding a same-tick `Program Change` on the same channel attaches to that target `(channel, program)` group rather than spawning a spurious previous-program track.
+  2. **Channel-less `FF 05` lyrics:** Lyrics with no preceding `FF 20` MIDI Channel Prefix collect per MIDI track (never interacting with channel control state) and attach at track finish to the MIDI track's sole/first note-bearing `(channel, program)` group (or, if none, its first `Program Change` group, else `(0, 0)`). Empty `TextEvent` payloads (`""`) in lyrics and markers are preserved unchanged.
+  After a channel's active group is established, cross-Program-Change `CC64` sustain-pedal release continues to close an open pedal on the previous program group before routing subsequent controls to the new program (retaining PR #134's tested sustain-pedal behavior). A group with controls or pitch bends but no notes still becomes a track.
+- **Text encoding.** Valid UTF-8 in Track Name (`FF 03`), Lyrics (`FF 05`), and Markers (`FF 06`) is preserved unchanged. Invalid non-UTF-8 byte sequences (common in legacy Shift-JIS / Latin-1 / GBK MIDI files) are decoded lossily using the **Unicode / WHATWG maximal-subpart** rule—replacing each maximal subpart of an ill-formed UTF-8 sequence with `U+FFFD` (matching Python `bytes.decode("utf-8", errors="replace")` and JS `TextDecoder("utf-8", {fatal: false})`, replacing legacy `utfcpp`) so Python `str` and JS `string` access never fail with `UnicodeDecodeError` (`minimidi` still preserves raw payload bytes verbatim).
+- **Channel byte overflow & invalid Meta events.** With `overflow="raise"` (the default; C++ `ByteOverflow::Raise`), a 7-bit channel data byte above 127 raises `ParseError`; with `overflow="clamp"` (C++ `ByteOverflow::Clamp`) it is clamped to 127. Structural errors and semantically invalid Meta events—`SetTempo` with `mspq == 0`, `TimeSignature` with `numerator == 0` or `denominator_pow >= 8` (`denominator > 128`), and `KeySignature` with `fifths` outside `-7..7` or `minor` outside `0..1`—raise `ParseError` in **both** modes.
+- **Unsupported input.** SMPTE time division and **SMF Format 2** (which stores independent sequential patterns rather than simultaneous tracks on one timeline) raise `ParseError` in `Score.from_midi` / `read_midi` (`minimidi` still parses Format 2 wire events losslessly).
 
 ## Pianoroll
 
@@ -158,7 +184,7 @@ Channel sharing does not break the round trip, because the reader groups notes p
 
 - Axes are `(mode, pitch, time)` for a track and `(mode, track, pitch, time)` for a score. The mode axis follows the order of `modes`, by default `(frame, onset)`.
 - `pitch_range` is half-open, `[low, high)` with `0 <= low < high <= 128`; notes outside it are skipped.
-- The time axis has `end() + 1` cells (`1` cell of zeros when empty). Any event at a negative time raises `ValueError`, and `end() == INT32_MAX` or a total cell count overflowing `size_t` raises `OverflowError`.
+- **Horizon.** Validation runs across **all** notes first: any note at a negative time or negative duration (even with `velocity == 0` or outside `pitch_range`) raises `ValueError`. After validation, the time axis has `last_note_end + 1` cells, where `last_note_end` is the latest `end()` among notes with `velocity > 0` inside `pitch_range` (or `0`, giving `1` cell of zeros, when no such notes exist)—late non-note events such as markers, lyrics, or controls never inflate the pianoroll with trailing zero frames. `last_note_end == INT32_MAX` or a total cell count overflowing `size_t` raises `OverflowError`.
 - `onset` writes the cell at the note's time, `frame` fills `[time, end)`, and `offset` writes the cell at its end. A zero-duration note writes its onset and offset cells and no frame.
 - A cell holds `1`, or the velocity with `encode_velocity`. Velocity-0 notes are skipped. Where notes overlap, the later note in list order wins.
 
@@ -169,8 +195,8 @@ Channel sharing does not break the round trip, because the reader groups notes p
 ### Universal `Synthesizer` & `RenderOptions` contract (all backends)
 
 - **Output layout & validation.** Returns `f32` samples shaped `(sample_frames, channels)` (interleaved `L, R, ...` in C++; stereo `channels=2` by default, mono `(sample_frames, 1)` averages L and R). Silent notes (`velocity == 0` or `duration == 0`) are skipped. Any event at a negative time in any track or score list raises `ValueError`; shift the score first.
-- **Length.** By default the output has `ceil((end_seconds + tail_seconds) × sample_rate)` frames, where `end_seconds` is the score's `end()` in seconds and `tail_seconds` defaults to `1.0` (`>= 0`, finite); an empty score gives `tail_seconds` of silence. With `sample_frames = N`, the output has exactly `N` frames whatever the score's length: synthesis continues up to `N`, events at or after `N` do not sound, notes still sounding at `N` stop at `N` without a fade, `tail_seconds` is ignored, and an empty score gives `N` frames of silence.
-- **Independence, cancellation & windows.** Every render starts from fresh synthesizer state, so concurrent renders on one synthesizer are safe while nothing mutates `score`. Cancelling via `RenderOptions::stop_token` (JS `AbortSignal`) stops at the next render block boundary, leaves inputs unchanged, and raises `CancelledError` (`AbortError` in JS). Output is not promised bit-exact across platforms, backend versions, or `cpu_cores`; tests compare within a tolerance. Rendering a [clip](#clip) is not a slice of the full render because pre-window notes, controller/pedal state, and reverb tails are absent; slice a full render where audio must match.
+- **Length (audible horizon).** By default the output has `ceil((audible_end_seconds + tail_seconds) × sample_rate)` frames, where `audible_end_seconds` is the latest `end()` in seconds among all **non-silent notes** (or `0` when no non-silent notes exist) and `tail_seconds` defaults to `1.0` (`>= 0`, finite)—so a late `marker`, `lyric`, `TimeSignature`, or `KeySignature` after the last note never allocates minutes of dead silence, and an empty/note-free score gives `tail_seconds` of silence. With `sample_frames = N`, the output has exactly `N` frames whatever the score's length: synthesis continues up to `N`, events at or after `N` do not sound, notes still sounding at `N` stop at `N` without a fade, `tail_seconds` is ignored, and an empty score gives `N` frames of silence.
+- **Independence, cancellation & windows.** Every render starts from fresh synthesizer state, so concurrent renders on one synthesizer are safe while nothing mutates `score`. Cancelling via `RenderOptions::stop_token` (C++), `cancel: threading.Event | None = None` (Python), or `AbortSignal` (JS) stops at the next render block boundary, leaves inputs unchanged, and raises `CancelledError` (`DOMException` with `name === "AbortError"` in JS). Output is not promised bit-exact across platforms, backend versions, or `cpu_cores`; tests compare within a tolerance. Rendering a [clip](#clip) is not a slice of the full render because pre-window notes, controller/pedal state, and reverb tails are absent; slice a full render where audio must match.
 
 ### Backend-specific rendering semantics (`packages/*`)
 
@@ -180,7 +206,6 @@ Controller, sustain, pitch-bend, block-size, and preset-fallback guarantees belo
   - **Channels & controls:** Each track renders on its own synthesizer channel so tracks never share controller state; a score with more than 256 tracks holding notes raises `ValueError`. Schedules notes, controls (`CC64` sustain, Bank Select, volume, and all other CCs), and pitch bends, emitting same-time Bank Selects (`CC0`, `CC32`) before `Program Change` (`track.program`) both at time 0 and whenever `CC0`/`CC32` changes mid-track, matching [MIDI export](#midi-export). Unclosed `CC64 >= 64` presses are not released automatically at `end()`, so held notes ring or decay through `tail_seconds`.
   - **Bank & GM fallback:** A melodic track starts at bank `0`, updates its SoundFont bank from `CC0` (FluidSynth's default GS/SoundFont mapping `bank = CC0` in `0..127`; `CC32` is forwarded as a controller without shifting the SoundFont bank), and selects `(bank, program)`, falling back to `(0, program)` and then `(0, 0)` (General MIDI fallback). A drum track stays locked on percussion bank `128` regardless of `CC0`/`CC32` and selects `(128, program)`, falling back to `(128, 0)` (Standard Kit); if `(128, 0)` is absent, drum notes stay silent rather than playing a melodic instrument. Only a SoundFont with no melodic `(0, 0)` preset when rendering a melodic track raises `ValueError`.
   - **Block timing:** Processes audio in FluidSynth blocks (`B = 64` frames by default, `1.33 ms` at 48 kHz). An event schedules at `B × ceil(frame / B)` (late by less than one block); a note ends at `max(B × ceil(off / B), on_scheduled + B)` unless cut earlier by `sample_frames` (lengthening a sub-block note to one block). Audible onset also depends on the instrument's attack inside the SoundFont.
-- **`PrestoSynth` (`packages/prestosynth/`, MIT):** Fast lightweight renderer scheduling **notes and bank/program selection only**; does not schedule arbitrary CCs, `CC64` sustain pedals, or pitch bends. Callers requiring full MIDI controller/sustain/pitch-bend fidelity must use `FluidSynth`.
 
 ## Audio buffers and WAV
 
@@ -190,7 +215,7 @@ WAV output (`to_wav`, `write_wav`) checks the buffer first: one or two channels,
 
 | Encoding | WAV format | Sample |
 |---|---|---|
-| `pcm16` (default) | PCM, 16-bit little-endian | The sample clamped to `[-1, 1]`, times 32767, rounded to nearest |
+| `pcm16` (default) | PCM, 16-bit little-endian | The sample clamped to `[-1, 1]`, widened to **`f64`** (`static_cast<double>(clamp(s, -1.0f, 1.0f)) * 32767.0`), and **rounded half away from zero** to `i16` (matching `Tick` rounding and `qpm_to_mspq`, avoiding `f32` multiply tie drift) |
 | `float32` | IEEE float, 32-bit little-endian | The sample unchanged |
 
 Output beyond the 4 GiB limit of a RIFF file, or a `sample_rate` whose WAV byte rate (`sample_rate × channels × bytes_per_sample`) exceeds `UINT32_MAX`, raises `OverflowError`. `write_wav` reports file errors as an `OSError` subclass chosen by `errno`.

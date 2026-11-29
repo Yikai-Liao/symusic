@@ -16,7 +16,7 @@ title: Overview
 <SystemSvg />
 
 <div class="rev-strip">
-  <span><strong>100% Pure-MIT Core &amp; <code>packages/</code> Split:</strong> Every core <code>symusic</code> distribution has zero GPL, zero LGPL, zero <code>dlopen</code>, and zero <code>Threads</code>; synthesizer backends (<code>packages/symusic-fluidsynth/</code> LGPL, <code>packages/prestosynth/</code> MIT) and ABC (<code>packages/symusic-abc/</code> GPL) are packaged separately via <code>c_score_abi.h</code>, installed on demand via <code>pip install "symusic[fluidsynth|prestosynth|abc]"</code>, and excluded from core 0.7 API stability.</span>
+  <span><strong>100% Pure-MIT Static Core &amp; <code>packages/</code> Split:</strong> Every core <code>symusic</code> distribution has zero GPL, zero LGPL, zero <code>dlopen</code>, and zero <code>Threads</code>; FluidSynth (<code>packages/symusic-fluidsynth/</code> LGPL) and ABC (<code>packages/symusic-abc/</code> GPL) are packaged separately via <code>c_score_abi.h</code> or MIDI bytes, installed on demand via <code>pip install "symusic[fluidsynth|abc]"</code>, and excluded from core 0.7 API stability (legacy 0.6 <code>prestosynth</code> is removed from <code>symusic</code>).</span>
 </div>
 
 ## Modules
@@ -30,24 +30,26 @@ title: Overview
   <span><strong>Model scope unchanged:</strong> MIDI 1.0 performance events only; notation (measures, voices, ties) belongs to an upper layer.</span>
 </div>
 
-| Surface | Promise | Notes |
+| Surface | Promise (Takes Effect Once 0.7.0 Freezes) | Notes |
 |---|---|---|
-| **Core Python API** | `0.7 → 1.x` | Core `symusic` code without `FutureWarning` keeps working; 4 deprecated 0.6 groups (5 rows) warn in 0.7 and leave in 0.8 |
-| **Core C++20 source** | `0.7 → 1.x` | Covers `include/symusic/` (excluding `detail/`); no binary C++ ABI promise |
-| **C99 Interchange ABI** | `0.7 → 1.x` | Zero-dep `c_score_abi.h` (`SymusicCScore` v1 + `Score.from_c_score()` / `PyCapsule("symusic_c_score")`) for first-party `packages/*` & third-party extensions |
-| **Companion `packages/*`** | **Pre-1.0 (not covered)** | `symusic-fluidsynth` (LGPL), `prestosynth` (MIT), and `symusic-abc` (GPL) version independently and may still make breaking API changes |
-| **Shared rules** | Part of API | Rounding, sort keys, `clip`, MIDI round-trip, and WAV/render rules apply across all bindings |
-| **Interchange** | MIDI across versions | Python `pickle` private binary snapshots (`SYMZ v3` codec replacing `zpp_bits`) are same-version only |
+| **Core Python API** | `0.7 → 1.x` | Core `symusic` code without `FutureWarning` keeps working; 5 deprecated 0.6 rows warn in 0.7 and are cleaned up in 0.8 before 1.0 |
+| **Core C++20 source** | `0.7 → 1.x` | Covers `include/symusic/` (excluding `detail/`); static-only `symusic::symusic` (zero DLL export macros); no binary C++ ABI promise |
+| **C99 Interchange ABI** | **Experimental `0.x`** | Simple copying snapshot `c_score_abi.h` (real typed `const SymusicCNote*` pointers, `release()`, `Score.from_c_score()`); freezes as `v1` in 0.8+ once `bindings/c/` & Go exercise it |
+| **Companion `packages/*`** | **Pre-1.0** | `symusic-fluidsynth` (LGPL, `>=0.7,<0.8` both ways with ABI version check) and `symusic-abc` (GPL, `>=0.7`, MIDI-bytes subprocess); `[all]` is an opt-in mixed-license bundle |
+| **JS / Wasm & full CLI (`0.8+`)** | **Open 0.8 design** | NOT frozen by 0.7; 0.7 freezes `semantics.md` |
+| **Shared rules** | Part of API | Rounding, sort keys, `beats`/`downbeats`, `clip`, MIDI round-trip, note-end horizons, and WAV/render rules apply across all bindings |
+| **Pickles (`SYMZ v2`)** | Same-version only | Private `zpp_bits` inside `bindings/python/` with full validation (removed from C++ core); use MIDI for cross-version/cross-tool interchange |
 
-<DetailBox title="4-Wave Rollout Plan (Pull Requests #129–#134) & Docs Ownership Matrix">
+<DetailBox title="4-Wave Rollout Plan, Pre-Tag 0.7.0 Freeze Gate & Docs Ownership Matrix">
 
 | Wave | Scope |
 |---|---|
 | **Wave 1** | Merge PR stack `#129–#134` (`core-safety`, `abc-python`, `core-refactor`, `fluidsynth`, `bindings`, `0.7 API`) while validating unreleased `pyvec v0.2` & `minimidi v0.10` (single header: `MidiFileReader`/`MidiFileWriter` + arena `MidiFile`) against live consumers before tagging `v0.2.0` / `v0.10.0`. |
-| **Wave 2** | Tag `pyvec v0.2.0` & `minimidi v0.10.0`; package synth backends & ABC into independently versioned `packages/{symusic-fluidsynth,prestosynth,symusic-abc}/` (`from symusic import FluidSynth, PrestoSynth`, lazy `Score.*_abc` over `c_score_abi.h`); ship finalized 0.7 pure-MIT core Python & C++20 API (`EventList[Note[Tick]]`, single-param `Score<T>` / `Track<T>`, `from_*`/`read_*`, `c_score_abi.h` + `Score.from_c_score`, `SYMZ v3`, `AudioBuffer`/`RenderOptions`/`Synthesizer` `Protocol`, 7 header defect fixes, 4 deprecation shims). |
-| **Wave 3** | Move MIDI wire parsing, `{fmt}`, and `*_impl.h` into `src/` (`minimidi` & `fmt` `PRIVATE`, stdlib-only `include/symusic/`, delete `vendor/` & `zpp_bits`), minimal 7-option core CMake (`SYMUSIC_BUILD_*`, `SYMUSIC_INSTALL`, `SYMUSIC_PYTHON_STUB`) + `CMakePresets.json`, CMake `3.21+` 4-tier deps & 4 Continuous Integration (CI) consumer tests. |
-| **Wave 4** | Reorganize into `bindings/python/` and `packages/` with zero behavior change; land `tools/check.py` + `prek` + CI governance gates, `assets/soundfonts.json`, `conformance/semantics.md` (with shared test fixtures), and `docs/README.md`. |
-| **0.8+ Deferred** | TypeScript/Wasm package for Node.js, Bun and browsers, with a CLI for Node.js and Bun, C99 algorithm library (`bindings/c/` + optional `SymusicCApiV1` table) & Go (`bindings/go`), Python `symusic.midi` wrapper, MusicXML (`symusic::musicxml`), the optional FluidSynth Wasm renderer, and free-threaded Python `3.13t`/`3.14t`. |
+| **Wave 2** | Tag `pyvec v0.2.0` & `minimidi v0.10.0`; package FluidSynth (`>=0.7,<0.8`) & ABC (`>=0.7`) into `packages/{symusic-fluidsynth,symusic-abc}/` (`ImportError` if absent; drop 0.6 `prestosynth`); implement 0.7 pure-MIT static core Python & C++20 API (`EventList[Note[Tick]]`, closed `TType` & `TimeEvent`, checked native `i64`/`f64` inputs, `overflow="raise" \| "clamp"` / `ByteOverflow`, experimental `0.x` copying `c_score_abi.h` + `c_score.h`, header-only `EventColumns<E>`, private `zpp_bits` `SYMZ v2` pickle, `py.typed`, `AudioBuffer`/`RenderOptions`/`Synthesizer` `Protocol` with `cancel: threading.Event \| None`, 7 header defect fixes, 5 deprecated 0.6 rows). |
+| **Wave 3** | Move MIDI wire parsing, `{fmt}`, and out-of-line `*_impl.h` definitions into `src/` (keeping complete stdlib-only class declarations in `include/symusic/`, `minimidi` & `fmt` `PRIVATE`, delete `vendor/`, move `zpp_bits` privately into `bindings/python/`), minimal 7-option static-only core CMake + `CMakePresets.json`, CMake `3.21+` 4-tier deps & GCC/Clang/MSVC static CI consumer tests. |
+| **Wave 4** | Reorganize into `bindings/python/` and `packages/` with zero behavior change; bundle 0.7 `click` skill CLI (`symusic skill show\|path\|install [--force]`, `version [--json]`), drop `pySmartDL` and fast-refresh progress bars; wire `clice`/`ruff`/`mypy`/`pyright` + CMake stdlib-only header compile tests into `prek` & CI, and add `assets/soundfonts.json`, `conformance/semantics.md`, and `docs/README.md`. |
+| **Pre-Tag 0.7.0 Freeze Gate** | Runs **after Wave 4**: close RFC `#136`; pass `mypy` & `pyright` (`ty` advisory) on installed base & extras wheels; pass standalone stdlib-only header compile & GCC/Clang/MSVC static `find_package` tests; pass full C++ Catch2 / Python pytest semantics & copying C ABI tests (overflow, `to_c_score(s).get()`, `symusic_c_score_move`, exact `struct_size`); verify automated 0.6→0.7 public diff migration coverage. |
+| **0.8+ Open Design** | Freezing `c_score_abi.h` as `v1` alongside the C99 engine (`bindings/c/`) & Go (`bindings/go`), cross-language `conformance/` fixture runner, TypeScript/Wasm package for Node.js, Bun and browsers (NOT frozen in 0.7), full MIDI/render CLI across PyPI & npm (`@symusic/all`), Python `symusic.midi` wrapper, MusicXML (`symusic::musicxml`), optional FluidSynth Wasm renderer, and free-threaded Python `3.13t`/`3.14t`. |
 
 | Concern (`tessera-order` single-owner rule) | Single Owning Document |
 |---|---|

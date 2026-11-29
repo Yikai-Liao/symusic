@@ -81,9 +81,9 @@ const { t } = useLang()
         <span class="rc-desc">{{ t('Honors caller memo — preserves [n, n] and parent-child aliasing', '透传 memo — 保留 [n, n] 与父子对象共享关系') }}</span>
       </div>
       <div class="rc-row">
-        <code class="rc-pill amber">pickle.dumps(x)  (SYMZ v3)</code>
+        <code class="rc-pill amber">pickle.dumps(x)  (SYMZ v2)</code>
         <span class="rc-arr" aria-hidden="true">→</span>
-        <span class="rc-desc">{{ t('Same-version value snapshot via Python-private binary codec SYMZ v3 (replaces zpp_bits)', '同版本纯值快照（Python 私有二进制格式 SYMZ v3，取代 zpp_bits）') }}</span>
+        <span class="rc-desc">{{ t('Same-version binary snapshot SYMZ v2 (private zpp_bits in bindings/python/ with full validation; rejects version mismatch)', '同版本二进制快照 SYMZ v2（bindings/python/ 私有 zpp_bits，完整校验字段并拒绝版本不匹配）') }}</span>
       </div>
     </div>
   </div>

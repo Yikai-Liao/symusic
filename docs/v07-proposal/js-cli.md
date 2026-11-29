@@ -1,7 +1,7 @@
 # JavaScript Packages and CLI
 
 > [!NOTE]
-> The Python skill CLI is planned for 0.7. The JavaScript package and the MIDI and soundtrack CLI are planned for 0.8+. The [compatibility promise](./README.md#compatibility-promise) covers the core interfaces these packages build on.
+> **0.7 vs 0.8+ Scope:** Only the minimal Python skill CLI (`symusic skill show|path|install`, `symusic version [--json]`) ships in 0.7. The TypeScript/Wasm JavaScript package and the full MIDI/soundtrack CLI are **open 0.8+ design directions** and are **NOT frozen** by 0.7—0.7 freezes only [semantics.md](./semantics.md) and `include/symusic/c_score_abi.h`.
 
 The target user writes code that produces a video, for example with Remotion, often with an AI agent writing that code, and needs a soundtrack that matches the cuts. They build scores programmatically in TypeScript (with ordinary loops, helpers and constants) or load MIDI, choose SoundFont presets and render exactly as many audio frames as the video is long, on a build machine with no audio device and no Python. The npm package `symusic` (for Node.js, Bun and browsers) and the `symusic` command line serve that path first; MIDI editing comes with them because it uses the same objects.
 
@@ -35,7 +35,7 @@ score.tracks[0].notes[1].pitch += 1; // native in-place edit; no Score.free() ne
 const sm = await init();
 
 // Reading & writing MIDI files: host reads/writes bytes (fs in Node/Bun, fetch in browser)
-const loaded = sm.fromMidi(await readFile("piece.mid"), { strict: false });
+const loaded = sm.fromMidi(await readFile("piece.mid"), { overflow: "clamp" });
 loaded.tracks[0].notes[0].pitch += 2;
 await writeFile("out.mid", sm.toMidi(loaded));
 
@@ -71,7 +71,7 @@ Node.js, Bun and browsers share a TypeScript object model. Scores, tracks and ev
 - **Straightforward `Score`/`Track` operations run directly in TypeScript** (`start`, `end`, `isEmpty`, `noteCount`, `trackCount`, `pedals`, `sort`, `shiftTime`, `shiftPitch`, `shiftVelocity`, `clip`, `adjustTime`, `to`, `resample`, `beats`, `downbeats`, `pianoroll`) with zero FFI overhead, verified byte-for-byte / rule-for-rule against the shared `conformance/` test suite in CI.
 - **MIDI I/O and rendering operate on batches of events.** `sm.fromMidi(bytes)` returns ordinary TS objects. `sm.toMidi(score)` and `synth.render(score, options)` take snapshots of those objects. [Score interchange with Wasm](#score-interchange-with-wasm) describes the memory layout.
 - **Bulk column helpers match Python's `to_numpy` / `from_numpy`.** `notes.toColumns()` exports typed arrays (`Int32Array` for `Tick` times, `Float32Array` for `Quarter`/`Second` times, `Int8Array` for `pitch`/`velocity`/`fifths`), and `EventList.fromColumns(kind, columns, { ttype })` builds validated event lists from typed arrays for numeric/WebGL/ML pipelines.
-- **Audio and pianorolls are ordinary JS memory.** `AudioBuffer` (`sampleRate`, `channels`, `sampleFrames`, interleaved `Float32Array`) and `pianoroll()` (`modes`, `pitchRange`, `shape`, row-major `Uint8Array`) own JS typed arrays directly and need no `dispose()`.
+- **Audio and pianorolls are ordinary JS memory.** `PcmBuffer` (avoiding collision with the browser Web Audio API global `AudioBuffer`; exposes `sampleRate`, `channels`, `sampleFrames`, interleaved `Float32Array`, `toWav()`) and `pianoroll()` (`modes`, `pitchRange`, `shape`, row-major `Uint8Array`) own JS typed arrays directly and need no `dispose()`.
 
 Domain mutators (`shiftTime`, `shiftPitch`, `shiftVelocity`) return `undefined` and transforms (`clip`, `adjustTime`, `to`, `resample`) return fresh objects; list container methods follow standard JS `Array` conventions (`push` returns the new length, `pop` returns the removed item, `splice` returns removed items, `sort` sorts in place and returns the array). Copies, value equality and alias preservation follow [copies and references](./semantics.md#copies-and-references).
 
@@ -79,7 +79,7 @@ Domain mutators (`shiftTime`, `shiftPitch`, `shiftVelocity`) return `undefined` 
 
 JS callers and plugins exchange `Score` objects or typed event columns. When a Wasm function accepts `const SymusicCScore*`, the binding can pack JS events directly into records in that module's memory (12 bytes per note). A consumer in the same memory can borrow these records for the lifetime of the export. Importing them into a mutable C++ score with `score_from_c_score` makes an independent copy.
 
-A `SymusicCScore*` is an offset into a particular Wasm memory. Use the layout compiled for that target and derive JS views from its `memory.buffer`. Recreate views after ordinary non-shared memory grows. Across independent modules or Workers, transfer event data and build the descriptors in the destination. Calling an owned score's `release` uses the producer's runtime. Modules linked to share memory and a compatible function table can use the C ABI directly. See the [C99 ownership contract](./cpp-engineering.md#anti-dangling--lifetime-safety-contract).
+A `SymusicCScore*` is an offset into a particular Wasm memory. Use the layout compiled for that target and derive JS views from its `memory.buffer`. Recreate views after ordinary non-shared memory grows. Across independent modules or Workers, transfer event data and build the descriptors in the destination. Calling an owned score's `release` uses the producer's runtime. Modules linked to share memory and a compatible function table can use the C ABI directly. See the [C99 ownership contract](./cpp-engineering.md#lifetime--validation-contract).
 
 ## Names and Numbers
 
@@ -103,22 +103,22 @@ Names follow JS conventions; the meaning stays the Python one.
 
 Numbers follow [numeric input](./semantics.md#numeric-input). A JS `number` represents every `i32` and `u32` exactly. `Tick` times use signed `i32`. Constructors and setters check `Number.isSafeInteger(value)` and the field's range before narrowing to a typed array or a Wasm argument. For `Tick`, `1` and `1.0` are the same valid value, fractions and booleans raise `TYPE`, and an integer outside `i32` raises `OVERFLOW`. Bulk imports validate the values present in each column. Writing `value | 0` or assigning to `Int32Array` before validation can wrap an out-of-range integer. `Quarter` and `Second` round to `f32` with `Math.fround`.
 
-Use `bigint` at a JS boundary that exposes the full range of an `i64` or `u64`, such as a raw SMF event's absolute tick if exposed. Read unsigned Wasm memory fields with unsigned accessors (`DataView.getUint32` or `getBigUint64`, little-endian). Convert a `bigint` to `number` only after checking the destination range. Public `Score` tick fields use `number`.
+Use `bigint` at a JS boundary that exposes the full range of an `i64` or `u64`, such as a raw SMF event's absolute tick if exposed. Read unsigned Wasm memory fields with unsigned accessors (`DataView.getUint32` or `getBigUint64`, little-endian), and normalize unsigned Wasm export return values explicitly (`>>> 0` for `u32`, `BigInt.asUintN(64, v)` for `u64`, since Wasm returns signed `i32`/`i64` to JS). Convert a `bigint` to `number` only after checking the destination range. Public `Score` tick fields use `number`.
 
 ## Errors
 
-Errors are built-in JS classes (or `DOMException` for `AbortError`) with a stable `code`; tests compare codes, never messages.
+Errors are built-in JS classes with a stable `code` property—except cancellation, which uses standard `DOMException` (`err.name === "AbortError"`; never assign a string to `DOMException.code`, which is a read-only numeric WebIDL getter). Tests compare `err.code` (or `err.name === "AbortError"` for cancellation), never messages.
 
-| Semantics | JS class | `code` |
+| Semantics | JS class | Match criterion |
 |---|---|---|
-| Wrong type | `TypeError` | `TYPE` |
-| Value out of range (`ValueError`) | `RangeError` | `RANGE` |
-| Value beyond the stored type (`OverflowError`) | `RangeError` | `OVERFLOW` |
-| Malformed MIDI | `SyntaxError` | `PARSE` |
-| File or network failure (`symusic/node` & CLI) | `Error`, with the system error as `cause` | `IO` |
-| Missing optional Wasm renderer or ABC converter | `Error` | `UNSUPPORTED` |
-| Disposed `Synthesizer` handle | `Error` | `DISPOSED` |
-| Cancelled render (`AbortSignal`) | `DOMException` (`name: "AbortError"`) | `ABORT_ERR` |
+| Wrong type | `TypeError` | `err.code === "TYPE"` |
+| Value out of range (`ValueError`) | `RangeError` | `err.code === "RANGE"` |
+| Value beyond the stored type (`OverflowError`) | `RangeError` | `err.code === "OVERFLOW"` |
+| Malformed MIDI | `SyntaxError` | `err.code === "PARSE"` |
+| File or network failure (`symusic/node` & CLI) | `Error`, with the system error as `cause` | `err.code === "IO"` |
+| Missing optional Wasm renderer or ABC converter | `Error` | `err.code === "UNSUPPORTED"` |
+| Disposed `Synthesizer` handle | `Error` | `err.code === "DISPOSED"` |
+| Cancelled render (`AbortSignal`) | `DOMException` | `err.name === "AbortError"` |
 
 ## Rendering
 
@@ -149,10 +149,10 @@ The `symusic` CLI rolls out in two stages as **thin host-language dispatch shell
 - **0.7 Minimal AI-Native CLI (PyPI, `click`):** Ships directly in 0.7 as `[project.scripts] symusic = "symusic._cli:main"` using **`click`** (BSD-3, ~300 KB, zero `rich` / ANSI color bloat — clean plain-text and `--json` for AI agents; lazily imported only inside `_cli` so `import symusic` has zero startup overhead). Inspired by `agent-browser`, 0.7 bundles the version-matched `skills/symusic/` inside the wheel so any coding agent can fetch exact 0.7 API guidance offline without hallucinating 0.6 patterns:
   - `symusic skill show` — print the bundled 0.7 `SKILL.md` to `stdout`
   - `symusic skill path` — print the installed `skills/symusic/` directory path
-  - `symusic skill install [--target agents|claude|codex|cursor|project] [--global]` — install the version-matched skill into `.agents/skills/symusic/` or the chosen agent directory
-  - `symusic version [--json]` — print version, available optional backends (`fluidsynth`, `prestosynth`, `abc`), and `c_score_abi.h` include path (`symusic.get_include()`)
-- **0.8+ Full MIDI & Soundtrack CLI — PyPI (`symusic`)**: Extends the exact same `click` app (`symusic._cli:main`, ~200–300 lines of thin dispatch + stdlib `urllib.request`) over the pure-MIT wheel. Recommended global CLI setup: `uv tool install "symusic[all]"` (after which plain `symusic ...` and `uvx symusic ...` reuse that environment with zero flags, 100% honoring user PyPI mirrors/proxies). Inside a project declaring `symusic[fluidsynth]`/`symusic[abc]`/`symusic[all]`, `uv run symusic ...` runs with zero flags; cold one-shot invocations run MIT commands (`skill`, `version`, `info`, `clip`, `validate`) via `uvx symusic ...` or full commands via `uvx --from "symusic[all]" symusic render ...`.
-- **0.8+ MIDI and soundtrack CLI on npm.** `symusic` exposes `bin.symusic` from `bindings/js/src/cli.ts`. The CLI uses the package's TypeScript and Wasm APIs for `skill`, MIDI operations and rendering. `symusic` declares `@symusic/fluidsynth` and `@symusic/abc` in `peerDependencies` and marks both optional in `peerDependenciesMeta`. Each companion supplies its own Wasm binaries. A project importing `symusic` declares it and the companions it uses as direct dependencies. The `@symusic/all` meta-package depends on all three packages and forwards `bin.symusic` for CLI users. Install it with `npm i -g @symusic/all`, `pnpm add -g @symusic/all` or `bun add -g @symusic/all`, or run `npx @symusic/all render ...` once. The base CLI runs as `npx symusic info ...`.
+  - `symusic skill install [--target agents|claude|codex|cursor|project] [--global] [--force]` — install the version-matched skill into `.agents/skills/symusic/` or the chosen agent directory (refusing to overwrite an existing install without `--force`, and keeping the existing `symusic.skill.path()` / `symusic.skill.install(directory, force=False)` Python API and `python -m symusic.skill` entry point compatible)
+  - `symusic version [--json]` — print version, available optional backends (`fluidsynth`, `abc`), and `c_score_abi.h` include path (`symusic.get_include()`)
+- **0.8+ Full MIDI & Soundtrack CLI — PyPI (`symusic`)**: Extends the exact same `click` app (`symusic._cli:main`, ~200–300 lines of thin dispatch + stdlib `urllib.request`) over the pure-MIT wheel. Recommended global CLI setup: `uv tool install "symusic[all]"` (explicit opt-in mixed-license bundle including LGPL FluidSynth and GPL ABC; after installation plain `symusic ...` and `uvx symusic ...` reuse that environment with zero flags, 100% honoring user PyPI mirrors/proxies). Inside a project declaring `symusic[fluidsynth]`/`symusic[abc]`/`symusic[all]`, `uv run symusic ...` runs with zero flags; cold one-shot invocations run MIT commands (`skill`, `version`, `info`, `clip`, `validate`) via `uvx symusic ...` or full commands via `uvx --from "symusic[all]" symusic render ...`.
+- **0.8+ MIDI and soundtrack CLI on npm.** `symusic` exposes `bin.symusic` pointing to the compiled JS entry **`bindings/js/dist/cli.js`** (built from `bindings/js/src/cli.ts`, since Node.js forbids executing `.ts` files inside `node_modules/`). The CLI uses the package's TypeScript and Wasm APIs for `skill`, MIDI operations and rendering. `symusic` declares `@symusic/fluidsynth` and `@symusic/abc` in `peerDependencies` and marks both optional in `peerDependenciesMeta`. Each companion supplies its own Wasm binaries. A project importing `symusic` declares it and the companions it uses as direct dependencies. The `@symusic/all` meta-package (opt-in mixed-license convenience bundle: MIT + LGPL + GPL) depends on all three packages and forwards `bin.symusic` for CLI users. Install it with `npm i -g @symusic/all`, `pnpm add -g @symusic/all` or `bun add -g @symusic/all`, or run `npx @symusic/all render ...` once. The base CLI runs as `npx symusic info ...`.
 - The host package managers distribute the engines and honor registry and proxy settings. The npm CLI resolves its Wasm assets from the installed packages. Native Python companions retain their own system-library and executable lookup rules. Both CLIs use host HTTPS for explicit SoundFont downloads and share the library's structured diagnostics.
 
 0.7 ships the AI-Native skill commands (`symusic skill show|path|install`, `symusic version --json`); 0.8 adds the full MIDI and soundtrack workflow:
@@ -182,7 +182,7 @@ symusic soundfont presets gm.sf3 --json
 | Overwriting | An existing output file is an error unless `--force` is given. Output goes to a temporary file in the target directory, renamed on success. |
 | In place | Every writing command requires `-o`. A later `--in-place` gets its own definition. |
 | Time | Options that take times take `--unit` (`tick`, `quarter`, `second`), defaulting to the input score's `ttype` (`tick` for MIDI). Tick values use the input score's `tpq`; a quarter is a quarter note, not a beat of the time signature. |
-| Strictness | `strict` keeps the library's meaning and default; `--no-strict` clamps channel data bytes above 127. `validate` reports and never repairs. |
+| Byte overflow | `--overflow raise\|clamp` keeps the library's meaning and default (`raise`); `--overflow clamp` clamps channel data bytes above 127. `validate` reports and never repairs. |
 | Validation | `validate` checks that the input decodes into a valid `Score` and satisfies render preconditions (`<= 256` note-bearing tracks, no negative event times, valid WAV/frame bounds, plus preset fallback diagnostics when `--soundfont` is passed), alongside raw-SMF wire reporting backed by `minimidi::MidiFile`. |
 | SoundFonts | `render` never downloads. It takes `--soundfont`; `soundfont download` is the explicit step. |
 | Length | `--sample-frames` gives the exact length; without it, the natural length and `--tail-seconds` apply. |
@@ -208,7 +208,11 @@ Run the same package and soundtrack case on Node.js, Bun and a browser. Use the 
 - All three hosts reconstruct the same TS score and MIDI events. Compare rendered PCM within the specified tolerance.
 - Round-trip both signed `i32` limits and an unsigned `0xffffffff` through the Wasm boundary. Reject fractional ticks and integers one step outside either `i32` limit before packing. Round-trip `INT64_MIN` and `UINT64_MAX` through a Wasm test export using `bigint`. At `30000/1001` fps and 48 kHz, video frame `1,000,000,000,004` must map to sample frame `1,601,600,000,006,406`. The result fits a JS safe integer even though the intermediate product exceeds `Number.MAX_SAFE_INTEGER`.
 
-## Open Questions
+## Open Questions (0.8+ Design — Not Frozen in 0.7)
 
+- **Concrete JS/TS facade details to close before 0.8.0:**
+  - **Container runtime model (`EventList` vs plain `Array` + standalone `toColumns(notes)`):** Whether `track.notes` is a custom `EventList` class (preserving `.toColumns()` through `.filter()`) or a plain `Array` paired with free `toColumns()` / `fromColumns()` helpers.
+  - **Explicit optional Wasm plugin registration & loader injection:** Passing `@symusic/fluidsynth` / `@symusic/abc` modules and pre-fetched `WebAssembly.Module` / `URL` / `ArrayBuffer` loaders explicitly into `init({ wasm, fluidsynth, abc })` (with ABI version handshake) so Vite/esbuild/Webpack bundlers, strict CSP environments, and offline apps never break on dynamic optional-peer imports.
+  - **Concurrent `render()`, `dispose()`, and `AbortSignal` lifecycle:** Exact rejection error (`DISPOSED` vs `AbortError`) and Worker termination behavior when `synth.dispose()` or `sm.dispose()` runs while a `render()` promise is in flight.
 - **Whether a standalone Score JSON format is worth shipping.** In code-generated video workflows, AI agents already write executable TypeScript or Python against `Score` using loops, variables and helper functions, whereas whether models can reliably author and maintain flat JSON arrays of raw note events is unproven. Score JSON is therefore **not** committed for 0.8. If empirical testing later justifies a text score interchange format, it must be cross-language (`snake_case` derived from C++ `detail::event_fields` as a single validation authority, carrying top-level `tpq` and canonical integer `mspq` for lossless MIDI round-tripping) rather than a JS-only schema.
 - **Stems, streaming PCM, real-time playback and framework-specific video adapters** come later and must not change `Score` or the rendering rules. Stems are not promised to sum bit-exactly to the full mix, since polyphony limits and effects are shared.

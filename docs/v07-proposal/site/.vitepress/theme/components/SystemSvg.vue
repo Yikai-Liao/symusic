@@ -65,8 +65,8 @@ const mode = ref<'07' | '06'>('07')
         <line x1="716" y1="82" x2="686" y2="82" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#aa)" />
         <g class="click-g" @click="go('/cli.html')">
           <rect x="720" y="46" width="144" height="72" rx="10" class="box-amber-dash" />
-          <text x="792" y="76" text-anchor="middle" class="t-node">CLI</text>
-          <text x="792" y="102" text-anchor="middle" class="t-sub">uvx · npx · bunx</text>
+          <text x="792" y="76" text-anchor="middle" class="t-node">CLI (0.7 / 0.8+)</text>
+          <text x="792" y="102" text-anchor="middle" class="t-sub">{{ t('skill · full 0.8+', 'skill · 完整 0.8+') }}</text>
         </g>
 
         <!-- Arrows down to Public C++ Header Boundary -->
@@ -101,7 +101,7 @@ const mode = ref<'07' | '06'>('07')
         <g class="click-g" @click="go('/bindings.html')">
           <rect x="664" y="248" width="200" height="52" rx="9" class="box-future" />
           <text x="764" y="271" text-anchor="middle" class="t-node">C99 / Go (0.8+)</text>
-          <text x="764" y="292" text-anchor="middle" class="t-sub">cgo · EventColumns</text>
+          <text x="764" y="292" text-anchor="middle" class="t-sub">cgo · SymusicCScore</text>
         </g>
 
         <!-- Arrows down from symusic::symusic to Isolated Backends -->
@@ -124,8 +124,8 @@ const mode = ref<'07' | '06'>('07')
 
         <g class="click-g" @click="go('/headers.html#layout-symusic')">
           <rect x="304" y="364" width="272" height="74" rx="10" class="box-soft" />
-          <text x="440" y="395" text-anchor="middle" class="t-node">FluidSynth · PrestoSynth</text>
-          <text x="440" y="422" text-anchor="middle" class="t-sub">{{ t('LGPL / MIT · packages/*', 'LGPL / MIT · 独立分包') }}</text>
+          <text x="440" y="395" text-anchor="middle" class="t-node">symusic-fluidsynth</text>
+          <text x="440" y="422" text-anchor="middle" class="t-sub">{{ t('LGPL · packages/* (c_score_abi)', 'LGPL · 独立分包（c_score_abi）') }}</text>
         </g>
 
         <g class="click-g" @click="go('/headers.html#layout-symusic')">

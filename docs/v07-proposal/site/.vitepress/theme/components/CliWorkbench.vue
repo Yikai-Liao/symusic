@@ -20,8 +20,8 @@ const cmds = [
   {
     id: 'clip',
     cmd: 'symusic clip input.mid --start 0 --end 30 --unit second -o cut.mid',
-    en: '0.8+ window-slice using shared clip rules (--unit defaults to input time unit; --no-strict clamps channel bytes > 127).',
-    zh: '0.8+ 按共享 clip 规则截取窗口（--unit 默认沿用输入时间单位；--no-strict 将 >127 通道字节截断到 127）。'
+    en: '0.8+ window-slice using shared clip rules (--unit defaults to input time unit; --overflow clamp clamps channel bytes > 127).',
+    zh: '0.8+ 按共享 clip 规则截取窗口（--unit 默认沿用输入时间单位；--overflow clamp 将 >127 通道字节截断到 127）。'
   },
   {
     id: 'info',
