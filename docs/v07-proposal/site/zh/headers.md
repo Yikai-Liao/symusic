@@ -142,6 +142,7 @@ title: 头文件与规范
 fluidsynth  = ["symusic-fluidsynth>=0.7"]   # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
 prestosynth = ["prestosynth>=0.7"]          # MIT               (packages/prestosynth/)
 abc         = ["symusic-abc>=0.7"]          # GPL-2.0-or-later  (packages/symusic-abc/)
+all         = ["symusic-fluidsynth>=0.7", "prestosynth>=0.7", "symusic-abc>=0.7"]
 
 [tool.scikit-build.sdist]
 exclude = ["packages/**", "3rdparty/abcmidi/**", "3rdparty/prestosynth/**"]
