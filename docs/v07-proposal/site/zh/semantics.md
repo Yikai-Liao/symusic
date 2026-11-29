@@ -51,7 +51,7 @@ title: 共享规则
 
 | 规则 | 0.7 跨绑定契约 |
 |---|---|
-| **数值输入（`Tick`）** | 仅接受整数（C++ `i64`、Python `__index__`、JS 安全整数）；拒绝 `float` 与 `bool`（抛 `TypeError`，C++ 浮点重载 `= delete`）；超出 `i32` 抛 `OverflowError`。 |
+| **数值输入（`Tick`）** | C++ 接受 `i64` 输入，Python 接受实现 `__index__` 的整数，并拒绝浮点数和布尔值。JS 接受整数值的 `number`，`1` 和 `1.0` 是同一个值。三者都要求结果在 `i32` 范围内。JS 在缩窄类型前校验，小数报 `TYPE`，超范围的整数报 `OVERFLOW`。 |
 | **数值输入（`Quarter` / `Second`）** | 接收有限 `f64` 并舍入为存储 `f32`（JS 用 `Math.fround`）；拒绝 `NaN` / `±Inf`（`ValueError`），有限值超出 `f32` 抛 `OverflowError`。 |
 | **平移（`shift_*`）** | `shift_time` 对每个可达事件仅平移一次；`shift_pitch` / `shift_velocity` 对每个可达 `Note`（含鼓轨）仅平移一次；任意越界或溢出均原子回滚。 |
 | **钢琴卷帘（仅 `Tick`）** | `Track` 轴序 `(mode, pitch, time)`、`Score` 轴序 `(mode, track, pitch, time)`；半开音域 `pitch_range = [low, high)`，时间长度 `end() + 1`。跳过 `velocity == 0` 音符，零时长音符标记 `onset` 与 `offset`；重叠按列表顺序覆盖（`encode_velocity` 写力度否则写 `1`）；体量溢出抛 `OverflowError`。 |

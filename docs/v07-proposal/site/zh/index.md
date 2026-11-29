@@ -47,7 +47,7 @@ title: 总览
 | **Wave 2** | 锁定 `pyvec v0.2.0` 与 `minimidi v0.10.0`；将合成器后端与 ABC 分别独立打包至 `packages/{symusic-fluidsynth,prestosynth,symusic-abc}/`（`from symusic import FluidSynth, PrestoSynth` 与 `Score.*_abc` 懒加载，走 `c_score_abi.h`）；补齐全部 0.7 纯 MIT 核心 Python 与 C++20 终稿接口（`EventList[Note[Tick]]`、单参 `Score<T>` / `Track<T>`、`from_*`/`read_*`、`c_score_abi.h` + `Score.from_c_score`、`SYMZ v3`、`AudioBuffer`/`RenderOptions`/`Synthesizer` `Protocol`、7 处头文件缺陷修复、4 组过渡告警）。 |
 | **Wave 3** | 将 MIDI 线层解析、`{fmt}` 与 `*_impl.h` 移入 `src/`（`minimidi` 与 `fmt` 改 `PRIVATE`、纯标准库 `include/symusic/`、删 `vendor/` 与 `zpp_bits`），落地极简 7 入参纯 MIT 核心 CMake（`SYMUSIC_BUILD_*` / `SYMUSIC_INSTALL` / `SYMUSIC_PYTHON_STUB`）与 `CMakePresets.json`，CMake `3.21+` 4 级依赖与 4 项下游消费测试。 |
 | **Wave 4** | 无行为变更迁移目录至 `bindings/python/` 与 `packages/`；落地 `tools/check.py` + `prek` + CI 自动化门禁、`assets/soundfonts.json`、`conformance/semantics.md`（配共享测试夹具）与 `docs/README.md`。 |
-| **0.8+ 延后项** | Node/Bun/WebAssembly (WASM) JS 包与 CLI、C99 算法库（`bindings/c/` + 可选 `SymusicCApiV1` 函数表）与 Go (`bindings/go`)、Python `symusic.midi` 包装层、MusicXML (`symusic::musicxml`)、浏览器 `fluidsynth.wasm`、自由线程（无 Global Interpreter Lock, GIL）Python `3.13t`/`3.14t`。 |
+| **0.8+ 延后项** | Node.js、Bun 和浏览器共用的 TypeScript/Wasm 包及 Node.js、Bun 的 CLI、C99 算法库（`bindings/c/` + 可选 `SymusicCApiV1` 函数表）与 Go (`bindings/go`)、Python `symusic.midi` 包装层、MusicXML (`symusic::musicxml`)、可选的 FluidSynth Wasm 渲染器、自由线程（无 Global Interpreter Lock, GIL）Python `3.13t`/`3.14t`。 |
 
 | 职责（`tessera-order` 单一权威规则） | 唯一归属文档 |
 |---|---|

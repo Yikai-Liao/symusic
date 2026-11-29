@@ -117,7 +117,7 @@ include/symusic/            # Pure-MIT public C++20 declarations (stdlib-only) +
 src/                        # Pure-MIT C++20 sources + repo-private *_impl.h + private MIDI wire unit (0 GPL/LGPL/dlopen)
 bindings/
   python/                   # nanobind + pyvec v0.2 SharedStorage + SYMZ v3 pickle; PEP 562 lazy exports for packages/*
-  js/                       # Native TS model + Node/Bun Node-API (N-API) & WebAssembly (WASM) MIDI I/O (0.8+)
+  js/                       # TypeScript model + Wasm MIDI I/O on Node.js, Bun and browsers (0.8+)
   c/                        # Pure-MIT C99 MIDI/WAV engine library (bindings/c/include/symusic_c.h, 0.8+)
   go/                       # Native Go structs + Go-to-C bridge (cgo) over bindings/c (0.8+)
 packages/                   # Separately licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 promise)
@@ -798,7 +798,7 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 <DetailBox title="Companion packages/ Isolation, SoundFont Manifest & Stability Boundary">
 
 - **100% pure-MIT core**: Core `symusic` drops `dlopen`, `Threads`, FluidSynth, PrestoSynth, and `abcmidi` completely—leaving only 7 core CMake options and a ~1–2 MB default Python wheel.
-- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam), `packages/prestosynth/` (MIT fast notes-only renderer), and `packages/symusic-abc/` (GPL-2.0-or-later, per-call subprocess on Python / WASI `.wasm` on JS) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and interchange with core `symusic` zero-copy over `c_score_abi.h` (or MIDI).
+- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam), `packages/prestosynth/` (MIT fast notes-only renderer), and `packages/symusic-abc/` (GPL-2.0-or-later, per-call subprocess on Python / WASI `.wasm` on JS) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and consume the C Score ABI in the same address space or exchange MIDI bytes.
 - **`assets/soundfonts.json`**: Keeps `libcurl` and HTTPS / Transport Layer Security (TLS) out of core; one declarative JSON manifest (preset ID, URL, SHA-384 digest, license) is shared across every SoundFont synth backend.
 
 </DetailBox>

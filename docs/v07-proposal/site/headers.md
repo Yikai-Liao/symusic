@@ -185,7 +185,7 @@ symusic/                              # 100% pure-MIT core (root LICENSE = MIT)
     repr.cpp                          # [MOVED] Private {fmt} formatting (no public include/symusic/repr.h)
   bindings/                           # [NEW] Multi-binding root (replaces top-level py_src/ & python/)
     python/                           # [MOVED] nanobind + pyvec v0.2 + SYMZ v3 pickle; PEP 562 lazy exports
-    js/                               # [0.8+] Native TS model + Node/Bun N-API & WASM MIDI I/O
+    js/                               # [0.8+] TypeScript model + Wasm MIDI I/O on Node.js, Bun and browsers
     c/                                # [0.8+] Pure-MIT C99 MIDI/WAV engine (bindings/c/include/symusic_c.h)
     go/                               # [0.8+] Native Go structs + cgo over bindings/c/
   packages/                           # [NEW] Independently licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 promise)

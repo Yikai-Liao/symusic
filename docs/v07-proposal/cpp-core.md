@@ -1,12 +1,12 @@
 # Native C++ API & Language Standard
 
-symusic 0.7 establishes a **100% pure MIT**, C++-first **C++20** core (`symusic::symusic`, default `ValueStorage`). The Python binding uses it in 0.7; the Node/Bun, WASM and Go bindings that follow share it ([JS & CLI direction](./js-cli.md)). Public headers under `include/symusic/` expose declarations only and depend solely on the C++20 standard library: `minimidi` and `{fmt}` are `PRIVATE` implementation dependencies, storage-generic `*_impl.h` templates live in repo-private `src/`, and the core links no `pyvec`, no `zpp_bits`, no `libcurl`/TLS, no `dlopen`/`Threads`, and nothing under the GPL or LGPL (synthesizer backends and ABC live in separately packaged `packages/{symusic-fluidsynth,prestosynth,symusic-abc}/` over `c_score_abi.h`). Behaviour that every binding must reproduce, such as clip windows, rounding and MIDI export, is specified once in [semantics.md](./semantics.md); this page gives the C++ spelling.
+symusic 0.7 establishes a **100% pure MIT**, C++-first **C++20** core (`symusic::symusic`, default `ValueStorage`). The Python binding uses it in 0.7; the TypeScript binding uses its Wasm build on Node.js, Bun and browsers, and Go uses the C ABI ([JS & CLI direction](./js-cli.md)). Public headers under `include/symusic/` expose declarations only and depend solely on the C++20 standard library: `minimidi` and `{fmt}` are `PRIVATE` implementation dependencies, storage-generic `*_impl.h` templates live in repo-private `src/`, and the core links no `pyvec`, no `zpp_bits`, no `libcurl`/TLS, no `dlopen`/`Threads`, and nothing under the GPL or LGPL (synthesizer backends and ABC live in separately packaged `packages/{symusic-fluidsynth,prestosynth,symusic-abc}/` over `c_score_abi.h`). Behaviour that every binding must reproduce, such as clip windows, rounding and MIDI export, is specified once in [semantics.md](./semantics.md); this page gives the C++ spelling.
 
 ## Layered Architecture
 
 ```text
 bindings/python (nanobind + pyvec v0.2 SharedStorage + SYMZ v3 pickle; lazy extras for packages/*)
-bindings/js (TS model + Node/Bun N-API & WASM MIDI I/O)   bindings/c & bindings/go (Go structs + cgo)   C++ (find_package)
+bindings/js (TS model + Wasm MIDI I/O on all JS hosts)   bindings/c & bindings/go (Go structs + cgo)   C++ (find_package)
         │                                                           │                         │
         └─────────────────────────────┬─────────────────────────────┴─────────────────────────┘
                                       ▼

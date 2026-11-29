@@ -51,7 +51,7 @@ title: Shared Rules
 
 | Area | 0.7 Cross-Binding Contract |
 |---|---|
-| **Numeric input (`Tick`)** | Accepts integers only (`i64` in C++, `__index__` in Python, safe integer in JS). Rejects `float` and `bool` with `TypeError` (C++ `= delete`); throws `OverflowError` outside `i32`. |
+| **Numeric input (`Tick`)** | C++ accepts `i64` input and Python accepts `__index__` integers and rejects floats and booleans. JS accepts integer-valued `number` inputs (`1` and `1.0` are identical). All three require the stored value to fit `i32`. JS rejects fractional inputs with `TYPE` and out-of-range integers with `OVERFLOW` before narrowing. |
 | **Numeric input (`Quarter` / `Second`)** | Accepts finite `f64` and rounds to stored `f32` (`Math.fround` in JS); rejects `NaN` / `±Inf` with `ValueError` and finite overflow outside `f32` with `OverflowError`. |
 | **Shifting (`shift_*`)** | `shift_time` moves every reachable event once; `shift_pitch` / `shift_velocity` move every reachable `Note` (drums included) once. Atomic rollback on any range/overflow failure. |
 | **Pianoroll (`Tick`-only)** | Axes `(mode, pitch, time)` for `Track` and `(mode, track, pitch, time)` for `Score`; half-open `pitch_range = [low, high)`; time length `end() + 1`. Skips `velocity == 0` notes; marks `onset` and `offset` for zero-duration notes; overlap resolves in list order (`encode_velocity` writes velocity else `1`); volume overflow throws `OverflowError`. |

@@ -185,7 +185,7 @@ symusic/                              # 100% 纯 MIT 核心（根 LICENSE = MIT�
     repr.cpp                          # [迁移] 私有 {fmt} 格式化实现（无公开 include/symusic/repr.h）
   bindings/                           # [新增] 多语言绑定根目录（取代顶层 py_src/ 与 python/）
     python/                           # [迁移] nanobind + pyvec v0.2 + SYMZ v3 pickle；PEP 562 延迟导入
-    js/                               # [0.8+] 原生 TS 模型 + Node/Bun N-API 与 WASM MIDI I/O
+    js/                               # [0.8+] 原生 TS 对象，Node.js、Bun 和浏览器共用 Wasm MIDI 编解码器
     c/                                # [0.8+] 纯 MIT C99 MIDI/WAV 引擎（bindings/c/include/symusic_c.h）
     go/                               # [0.8+] 原生 Go 结构体 + cgo 对接 bindings/c/
   packages/                           # [新增] 独立许可证/版本的配套包（排除在 symusic sdist/CMake 与 0.7 稳定承诺之外）

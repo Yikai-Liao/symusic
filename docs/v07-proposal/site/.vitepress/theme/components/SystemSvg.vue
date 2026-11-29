@@ -58,8 +58,8 @@ const mode = ref<'07' | '06'>('07')
 
         <g class="click-g" @click="go('/bindings.html')">
           <rect x="448" y="46" width="234" height="72" rx="10" class="box-future" />
-          <text x="565" y="76" text-anchor="middle" class="t-node">JavaScript / WASM</text>
-          <text x="565" y="102" text-anchor="middle" class="t-sub">Node-API · WebAssembly</text>
+          <text x="565" y="76" text-anchor="middle" class="t-node">TypeScript + Wasm</text>
+          <text x="565" y="102" text-anchor="middle" class="t-sub">{{ t('Node.js · Bun · Browser', 'Node.js · Bun · 浏览器') }}</text>
         </g>
 
         <line x1="716" y1="82" x2="686" y2="82" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#aa)" />

@@ -7,7 +7,7 @@ title: 语言绑定
   version="Python & 扩展 ABI 0.7 · 多端 0.8+"
   versionTone="blue"
   title="语言绑定"
-  summary="Python 0.7 独用 pyvec v0.2 在 C++ 核心上保持元素引用稳定，同步提供跨语言零依赖 C99 交换协议（c_score_abi.h + Score.from_c_score），并通过 PEP 562 顶层懒导入对接仓内独立分包 packages/*（FluidSynth、PrestoSynth、ABC）；0.8+ 的 JavaScript / TypeScript (JS/TS) 与 Go 均在宿主侧原生持有 Score / Track 与事件，仅将 MIDI 读写经 Node-API (N-API)、WebAssembly (WASM) 或纯 MIT C99 Application Binary Interface (ABI) / cgo 交给 C++。"
+  summary="Python 0.7 通过 pyvec v0.2 保持元素引用稳定，通过 c_score_abi.h 和 Score.from_c_score 交换乐谱，并按 PEP 562 延迟加载合成与 ABC 配套包。0.8+ 的 Node.js、Bun 和浏览器共用 TypeScript 乐谱对象和 Wasm MIDI 编解码器。Go 使用自己的乐谱对象，通过 cgo 调用 C99 引擎。"
 />
 
 <div class="rev-strip">
@@ -221,7 +221,7 @@ write_wav("out.wav", audio, 48000)  # 纯 MIT 内置 WAV；FLAC/MP3 直接交 so
 
 | 头文件 | 版本 | 需要链接库？ | 定位与职责 |
 |---|---|---|---|
-| `include/symusic/c_score_abi.h` | **0.7** | **不需要**（复制单头或 `symusic.get_include()`） | **零拷贝打包字节视图结构体数组（Array of Structures, AoS）数据格式层（名词）**：只定义与 C++/Go/Rust/GPU 字节级对齐的 `SymusicCScore`（`SymusicCNote` 12 B、其余数值事件 8 B，数值数组统一为 `const void*` 字节视图 + `symusic_c_*_at()` `memcpy` 访问器消除严格别名 UB，仅变长文本用 Arrow 偏移）与无状态领域公式；第三方扩展零耦合传 `Score`，不做 AoS ↔ 数组结构体（Structure of Arrays, SoA）转置 |
+| `include/symusic/c_score_abi.h` | **0.7** | **不需要**（复制单头或 `symusic.get_include()`） | **零拷贝打包字节视图结构体数组（Array of Structures, AoS）数据格式层（名词）**：按目标平台的 ABI 定义 `SymusicCScore`，并为兼容的消费端定义固定宽度的事件记录（`SymusicCNote` 12 B、其余数值事件 8 B，数值数组统一为 `const void*` 字节视图 + `symusic_c_*_at()` `memcpy` 访问器消除严格别名 UB，仅变长文本用 Arrow 偏移）与无状态领域公式；第三方扩展零耦合传 `Score`，不做 AoS ↔ 数组结构体（Structure of Arrays, SoA）转置 |
 | `bindings/c/include/symusic_c.h` | **0.8+** | **需要**（链接 `libsymusic_c`） | **纯 MIT 引擎函数层（动词）**：`#include <symusic/c_score_abi.h>`，直接收发 `SymusicCScore` 调用 MIDI 编解码与无依赖 WAV 编码（零不透明句柄，供 Go `cgo` / Rust / C）；可选合成器包（`packages/symusic-fluidsynth/`）自带独立 C99 头文件直接接收 `const SymusicCScore*` |
 
 <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;margin:14px 0 18px;border:1px solid var(--vp-c-divider);border-radius:10px;background:var(--vp-c-bg-soft);">
@@ -239,16 +239,16 @@ write_wav("out.wav", audio, 48000)  # 纯 MIT 内置 WAV；FLAC/MP3 直接交 so
 | **Rust / MusicXML → `Score.from_c_score`** | 单块 12 B 连续内存顺序扫描校验并导入，**无转置**（跨 wheel 安全线性拷贝，约 `0.03 ms / 10 万音符`） | 拆 4 份再拼回 12 B 结构体 |
 | **变长文本 (`lyrics` / `markers`) 与 NumPy** | 仅变长 UTF-8 用 Arrow 偏移避免 N 次堆分配；NumPy 分析继续走 `to_numpy()` | 全部事件都被迫按列拆分 |
 
-### 六端数据载体与算法复用
+### 各宿主如何交换乐谱
 
 | 宿主 / 扩展语言 | `SymusicCScore` 载体 | 配套函数与算法复用 |
 |---|---|---|
 | **C++**（0.7） | `into_c_score(Score&&)`（拥有型 `OwnedCScore`）/ `borrow_c_score(const Score&)`（作用域视图 `CScoreView`，右值 `= delete`）/ `score_from_c_score`（借用 + 消费双重载） | `find_package(symusic)` 直接调用全部纯 MIT C++20 核心 API |
 | **Python**（0.7） | `score.__symusic_c_score__(*, max_version=None)` → `PyCapsule("symusic_c_score")` → `"used_symusic_c_score"`（`Flat` 态 `PyVec::FlatPin` CoW 零拷贝导出 / `Score.from_c_score(obj)` 鸭子类型 + 原始 capsule 双兼容） | `import symusic` 直接复用 `to()`/`clip()`/`pedals()`/`pianoroll()`，配套 `packages/{symusic-fluidsynth,prestosynth}` 零拷贝消费 |
 | **Go**（0.8+） | `cgo` 经 `runtime.Pinner` 钉住 `[]Note` 切片后零拷贝同步传给 `libsymusic_c` | 原生 Go `Score` 方法 + 重型 MIDI/WAV 编解码调 `libsymusic_c` |
-| **Node / Bun**（0.8+） | `napi_external` 包装 `SymusicCScore*`（`fromCScore` / `exportCScore`） | 原生 TS `Score` 方法（可选 WASI `.wasm` 版 `packages/symusic-abc/` 零额外运行时） |
-| **Rust**（0.7 / 0.8+） | 零依赖 `#[repr(C)]` 镜像 crate `symusic-abi`（同 12 B / 8 B 布局） | 一套 crate 同时喂给 Python/Go/Node/C++；独立使用时可链 `libsymusic_c`（0.8+） |
-| **浏览器 JS / WASM**（0.8+） | 同构 `TypedArray` 列式对象（`toColumns()` / `Score.fromColumns()`） | 原生 TS `Score`/`Track`/`Event` 类，无需原始 C 指针 |
+| **JavaScript**（Node.js、Bun、浏览器，0.8+） | `Score` 对象和类型化事件列（`toColumns()` / `EventList.fromColumns()`） | TypeScript 编辑乐谱。调用 Wasm 时，绑定把快照写入消费模块的线性内存。 |
+| **Rust**（0.7 / 0.8+） | `symusic-abi` 中的 `#[repr(C)]` 使用编译目标的原生或 Wasm 布局 | 原生程序可链接 `libsymusic_c`。Wasm 扩展使用自身编译目标的布局。 |
+| **Wasm C/C++ 扩展**（0.8+） | `const SymusicCScore*` 在同一块线性内存中借用事件记录 | 跨独立内存或 Worker 时传递事件数据，由接收端重建描述符。拥有所有权的导出对象由生产端释放。 |
 
 ### 防悬垂与生命周期安全契约
 
@@ -289,17 +289,18 @@ audio = synth.render(sec)
 | **选型原因** | 100% 纯 MIT 权威值语义核心 | 循环慢 + 确定性引用计数 → `pyvec v0.2` | `Array.push` 传引用 + JS 引擎快 + 无 C++ 垃圾回收（Garbage Collection, GC）终结器 | 无 `[]` 重载 + 单次 `cgo` 切栈贵 |
 | **存储与释放** | `std::vector` · RAII（Resource Acquisition Is Initialization） | `pyvec v0.2` · 引用计数 + Stable ABI (`abi3`) | 原生 TS 类与数组（GC；仅可选合成包需 `dispose()`） | 原生 Go 结构体与 `[]Note`（GC；核心零不透明句柄） |
 | **元素读写** | `tracks[1].notes[2].pitch += 1` (`Note&`) | `tracks[1].notes[2].pitch += 1`（`sort()` 后有效） | `tracks[1].notes[2].pitch += 1`（`sort()` 后有效）；`toColumns()` | `Tracks[1].Notes[2].Pitch += 1`（`12 B` 连续切片） |
-| **纯 MIT 核心 C++ 边界** | 全量核心（零 GPL/LGPL/`dlopen`） | `nanobind` 全量绑定；可选 `packages/*` 延迟导入 | N-API / WASM 仅做 MIDI/WAV 编解码（`EventColumns`）；`packages/symusic-abc` 可用 WASI `.wasm` | `cgo` / C99 仅做 MIDI/WAV 编解码（`SymusicCScore`）；合成包自带 C99 头 |
-| **异步渲染（配套包）** | 同步 + `std::stop_token` | 释放 Global Interpreter Lock (GIL) | Native: `napi_create_async_work`；WASM: Worker + `AbortSignal` | 块边界原子轮询 `const uint8_t* cancel_flag` |
+| **纯 MIT 核心 C++ 边界** | 全量核心（零 GPL/LGPL/`dlopen`） | `nanobind` 全量绑定；可选 `packages/*` 延迟导入 | 主包内置 Wasm MIDI 编解码器。ABC 和 FluidSynth 由可选 Wasm 包提供。 | `cgo` / C99 仅做 MIDI/WAV 编解码（`SymusicCScore`）；合成包自带 C99 头 |
+| **异步渲染（配套包）** | 同步 + `std::stop_token` | 释放 Global Interpreter Lock (GIL) | 三个宿主均使用常驻渲染 Worker 和 `AbortSignal` | 块边界原子轮询 `const uint8_t* cancel_flag` |
 | **错误处理** | C++ 异常 | Python 标准异常子类 | JS `Error` + `err.code`（`PARSE`/`RANGE`/`DISPOSED`/`ABORT_ERR`） | `int32_t` 状态码 + `symusic_error_t*`（不用 Thread-Local Storage, TLS） |
 
-### JS / TS 示例（Node · Bun · WASM，0.8+）
+### Node.js 和 Bun 的 TypeScript 示例（0.8+）
+
+安装 `symusic` 和 `@symusic/fluidsynth` 即可运行本例中的 MIDI 读写和音频渲染。
 
 ```ts
 import { readFile, writeFile } from "node:fs/promises";
 import { Score, init } from "symusic";
 import { downloadSoundfont } from "symusic/node";
-import { FluidSynth } from "@symusic/fluidsynth"; // 可选独立 LGPL 包
 
 // 1. 纯 TS 同步构造与原地修改（无需 await init()，无需 Score.free()）
 const rate = 48000;
@@ -316,17 +317,18 @@ const loaded = sm.fromMidi(await readFile("piece.mid"), { strict: false });
 loaded.tracks[0].notes[0].pitch += 1;
 await writeFile("out.mid", sm.toMidi(loaded));
 
-// 3. 可选独立合成包（同样排除在核心 0.7 稳定承诺之外）
-using synth = new FluidSynth(await readFile(await downloadSoundfont()), { sampleRate: rate });
+// 3. 使用配套包中的 FluidSynth Wasm 渲染音频
+using synth = new sm.Synthesizer(await readFile(await downloadSoundfont()), { sampleRate: rate });
 const audio = await synth.render(score, { sampleFrames: 30 * rate }); // 精确 30 s
-await writeFile("music.wav", sm.toWav(audio));
+await writeFile("music.wav", audio.toWav());
 ```
 
-<DetailBox title="JS 打包加载、稳定错误码与 Wasm 3.0 GC 细节">
+<DetailBox title="JavaScript 包、数值类型与错误码">
 
-- **打包与加载**：纯 MIT 单一 ECMAScript Modules (ESM) 核心包 `symusic`，通过 `optionalDependencies` 分发预编译 N-API `.node`（含 `linux-x64-musl` / `linux-arm64-musl`）并附 MIT WASM 回退。`Score`/`Track`/事件同步可用；`await init({ backend: "auto" | "native" | "wasm" })` 按需加载引擎（同进程支持双后端并存，`sm.capabilities` 报告能力）；浮点时间通过 `Math.fround` 对齐 `f32`。`packages/symusic-abc/` 在 Node / 浏览器侧可直接复用 188 KB 的 WebAssembly System Interface (WASI) `.wasm`（零额外运行时）。
+- **包与加载方式。** ESM 主包 `symusic` 内置 MIT 许可的 MIDI Wasm 模块，供 Node.js、Bun 和浏览器共用。TypeScript 乐谱对象支持同步操作。`await init()` 加载 MIDI 模块。可选包 `@symusic/abc` 提供 ABC 转换器，`@symusic/fluidsynth` 提供合成器。`sm.capabilities` 报告可用功能。
 - **稳定错误码**：`TYPE`（`TypeError`）、`RANGE` / `OVERFLOW`（`RangeError`）、`PARSE`（`SyntaxError`）、`IO` / `UNSUPPORTED` / 合成器 `DISPOSED`（`Error`）、`ABORT_ERR`（`DOMException`）。
-- **Wasm 3.0 GC 与线性内存**：C++20 核心运行在线性内存里，WasmGC 的 `struct`/`array` 堆不可被 C++ 指针寻址，也没有终结器释放 `shared_ptr` 引用计数。TS 与 Go 侧原生实现的 `Score`/`Track` 简单操作在持续集成（Continuous Integration, CI）中由共享 `conformance/` 测试集锁死与 C++ Core 一致。
+- **Wasm 内存。** C 代码可以借用同一块线性内存中的乐谱。内存增长后，从当前 `memory.buffer` 重建类型化视图。独立模块和渲染 Worker 接收事件数据，在各自的内存中重建描述符。
+- **整数精度。** JS `number` 可以精确表示全部 `i32` 刻和 `u32` 字段值。写入类型化数组或调用 Wasm 前，先按字段范围校验输入。完整的 64 位整数和视频帧换算的乘积使用 `bigint`。`Quarter` 和 `Second` 按 `f32` 舍入。
 - **列式数组互通**：JS `toColumns()` / `EventList.fromColumns(...)` 对称 Python 的 `to_numpy()` / `from_numpy()`。
 
 </DetailBox>

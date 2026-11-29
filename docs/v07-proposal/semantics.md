@@ -1,6 +1,6 @@
 # Shared Semantics
 
-Rules that every symusic binding reproduces: the Python package in 0.7, and the Node/Bun, WASM, C ABI and Go bindings that follow. [cpp-core.md](./cpp-core.md) and [python-api.md](./python-api.md) give the spelling in each language; this page gives the behaviour, so a binding that disagrees with it has a bug. [migration.md](./migration.md) lists where 0.6 behaved differently. In Wave 4 this page becomes `conformance/semantics.md`, backed by shared test cases ([rollout](./cpp-roadmap.md)).
+Rules that every symusic binding reproduces: the Python package in 0.7, and the TypeScript/Wasm, C ABI and Go bindings that follow. [cpp-core.md](./cpp-core.md) and [python-api.md](./python-api.md) give the spelling in each language; this page gives the behaviour, so a binding that disagrees with it has a bug. [migration.md](./migration.md) lists where 0.6 behaved differently. In Wave 4 this page becomes `conformance/semantics.md`, backed by shared test cases ([rollout](./cpp-roadmap.md)).
 
 ## Time units and precision
 
@@ -30,7 +30,7 @@ Intermediate computation runs in wider types to avoid `f32` narrowing before the
 
 ## Numeric input
 
-Each value is checked once where it enters an object: constructors, setters, `from_numpy`, readers, and operations that compute a new field value. Nothing is clamped or wrapped silently.
+Each value is checked once where it enters an object: constructors, setters, `from_numpy`, readers, and operations that compute a new field value. Nothing is clamped or wrapped silently. The table uses Python input types and exception names.
 
 | Value | Accepted | Rejected |
 |---|---|---|
@@ -38,6 +38,8 @@ Each value is checked once where it enters an object: constructors, setters, `fr
 | `Quarter` or `Second` time or duration | Integers and floats | NaN or infinity: `ValueError`. Outside the finite `f32` range: `OverflowError` |
 | Duration | `>= 0` | Negative: `ValueError` |
 | Musical integer (pitch, velocity, program, controller number and value, pitch bend, `fifths`, `numerator`, `denominator`, `mspq`, `tpq`) | Integers within the field's range ([C++ synopsis](./cpp-core.md)) | Outside the range, whatever its size: `ValueError`. A float: `TypeError` |
+
+In JavaScript, `1` and `1.0` are the same `number` and both are valid ticks. Check that each input is an integer within the field's range before narrowing to a typed array or a Wasm argument. See [JavaScript numbers and error codes](./js-cli.md#names-and-numbers).
 
 A `from_numpy` column follows the rule of its field, and every row is checked before any event is built. Arithmetic that leaves a type's range, such as `shift_time` past the `i32` limit, raises `OverflowError`. Writing a public C++ field directly is the one unchecked path; encoders check every value they write.
 

@@ -7,7 +7,7 @@ title: Bindings
   version="Python & Ext ABI 0.7 · Multi-Host 0.8+"
   versionTone="blue"
   title="Language Bindings"
-  summary="Python 0.7 uses pyvec v0.2 privately for C++-backed stable element handles, ships the cross-language zero-dependency C99 interchange protocol (c_score_abi.h + Score.from_c_score), and exposes optional packages/* (FluidSynth, PrestoSynth, ABC) via PEP 562 lazy top-level imports; 0.8+ JavaScript / TypeScript (JS/TS) and Go keep Score/Track/events natively on the host and call pure-MIT C++ via Node-API (N-API), WebAssembly (WASM), or C99 Application Binary Interface (ABI) / cgo strictly for MIDI I/O."
+  summary="Python 0.7 uses pyvec v0.2 for stable element handles, exchanges scores through c_score_abi.h and Score.from_c_score, and loads optional synthesis and ABC packages through PEP 562. In 0.8+, Node.js, Bun and browsers share TypeScript score objects and a Wasm MIDI codec. Go holds its own score objects and calls the C99 engine through cgo."
 />
 
 <div class="rev-strip">
@@ -221,7 +221,7 @@ write_wav("out.wav", audio, 48000)  # pure-MIT WAV; or soundfile.write for FLAC/
 
 | Header | Ships | Links `libsymusic`? | Role & Consumer |
 |---|---|---|---|
-| `include/symusic/c_score_abi.h` | **0.7** | **No** (copy-paste or `symusic.get_include()`) | **Zero-copy packed byte-view Array of Structures (AoS) data format (nouns):** defines `SymusicCScore` byte-identical to C++/Go/Rust/GPU (`SymusicCNote` 12 B, other numeric events 8 B, `const void*` numeric array views + `symusic_c_*_at()` `memcpy` accessors eliminating strict-aliasing UB, Arrow offsets for UTF-8 only) + stateless domain helpers; zero C++ ABI coupling and zero AoS ↔ Structure of Arrays (SoA) transpose |
+| `include/symusic/c_score_abi.h` | **0.7** | **No** (copy-paste or `symusic.get_include()`) | **Zero-copy packed byte-view Array of Structures (AoS) data format (nouns):** defines `SymusicCScore` for the consumer's target ABI and fixed-width event records for compatible consumers (`SymusicCNote` 12 B, other numeric events 8 B, `const void*` numeric array views + `symusic_c_*_at()` `memcpy` accessors eliminating strict-aliasing UB, Arrow offsets for UTF-8 only) + stateless domain helpers; zero C++ ABI coupling and zero AoS ↔ Structure of Arrays (SoA) transpose |
 | `bindings/c/include/symusic_c.h` | **0.8+** | **Yes** (`libsymusic_c`) | **Pure-MIT engine functions (verbs):** `#include`s `<symusic/c_score_abi.h>` and takes/returns `SymusicCScore` directly for MIDI codecs & WAV (zero opaque handles; Go `cgo` / Rust / C). Synth packages (`packages/symusic-fluidsynth/`) ship their own C99 headers taking `const SymusicCScore*` directly |
 
 ### Why AoS Instead of SoA? (True Zero-Copy)
@@ -233,16 +233,16 @@ write_wav("out.wav", audio, 48000)  # pure-MIT WAV; or soundfile.write for FLAC/
 | **Rust / MusicXML → `Score.from_c_score`** | Single 12 B validation + linear copy into `std::vector` / `Flat PyVec` (~0.03 ms / 100k notes; **no transpose, zero cross-allocator UB**) | Builds 4 arrays then re-interleaves into 12 B structs |
 | **Variable-length text (`lyrics`/`markers`) & NumPy** | Arrow offsets used only for UTF-8 strings (avoids N allocations); NumPy keeps `to_numpy()` | Forces every numeric event into split columns |
 
-### 6-Host Data Carrier & Helper Reuse
+### Score Interchange by Host
 
 | Host / Extension | `SymusicCScore` Carrier | Helper & Algorithm Reuse |
 |---|---|---|
 | **C++** (0.7) | `into_c_score(Score&&)` (`OwnedCScore`) / `borrow_c_score(const Score&)` (`CScoreView`, rvalue `= delete`) / `score_from_c_score(const SymusicCScore& \| OwnedCScore&&)` | `find_package(symusic)` uses the full C++20 core directly |
 | **Python** (0.7) | `PyCapsule("symusic_c_score")` → `"used_symusic_c_score"` (`PyVec::FlatPin` CoW zero-copy via `__symusic_c_score__(*, max_version=None)` / `Score.from_c_score(obj)` accepting protocol objects or raw capsules) | `import symusic` runs `to()`, `clip()`, `pedals()`, `pianoroll()` natively (0.8+ adds optional `symusic._C_API`) |
 | **Go** (0.8+) | `cgo` passes `runtime.Pinner`-pinned `[]Note` slices synchronously to `libsymusic_c` (zero-copy) | Native Go `Score` methods + `libsymusic_c` for codecs/synth |
-| **Node / Bun** (0.8+) | `napi_external` wrapping `SymusicCScore*` (`fromCScore` / `exportCScore`) | Native TS `Score` methods (0.8+ may expose `SymusicCApiV1`) |
-| **Rust** (0.7 / 0.8+) | Zero-dep `#[repr(C)]` crate `symusic-abi` (same 12 B / 8 B layout) | One crate feeds Python/Go/Node/C++; links `libsymusic_c` (0.8+) when standalone |
-| **Browser JS / WASM** (0.8+) | Isomorphic `TypedArray` column mirror (`toColumns()` / `Score.fromColumns()`) | Native TS `Score`/`Track`/`Event` classes; no raw C pointers |
+| **JavaScript** (Node.js, Bun, browsers, 0.8+) | `Score` objects and typed event columns (`toColumns()` / `EventList.fromColumns()`) | TypeScript edits the score. For Wasm calls the binding packs a snapshot into the consuming module's memory. |
+| **Rust** (0.7 / 0.8+) | `#[repr(C)]` in `symusic-abi` matches the native or Wasm target it is built for | Native consumers can link `libsymusic_c`. A Wasm extension uses the layout for its own Wasm target. |
+| **Wasm C/C++ extension** (0.8+) | `const SymusicCScore*` borrows records in the same linear memory | Transfer the event data to an independent memory or Worker and rebuild the descriptors there. Release owned exports through the producer. |
 
 ### Anti-Dangling & Lifetime Safety Contract
 
@@ -285,11 +285,13 @@ audio = symusic_gpu.render(sec, soundfont="gm.sf3")
 | **Why this model** | Value core; zero overhead | Slow loop + deterministic refcount → `pyvec v0.2` | `Array.push` is by-ref + fast JS engine + no C++ Garbage Collection (GC) finalizers | No `[]` overload + costly per-call `cgo` |
 | **Storage & Lifetime** | `std::vector` · RAII (Resource Acquisition Is Initialization) | `pyvec v0.2` · RefCount + Python Stable ABI (`abi3`) wheel | Native TS classes & arrays (GC; only `Synthesizer` uses `dispose()`) | Go native structs & `[]Note` (GC; only `Synthesizer` uses `Close()`) |
 | **Element Access** | `tracks[1].notes[2].pitch += 1` (`Note&`) | `tracks[1].notes[2].pitch += 1` (survives `sort()`) | `tracks[1].notes[2].pitch += 1` (survives `sort()`); `toColumns()` | `Tracks[1].Notes[2].Pitch += 1` (`12 B` slice) |
-| **C++ Core Boundary** | Full core | Full core via `nanobind` | MIDI I/O & FluidSynth via N-API / WASM (`EventColumns`) | MIDI I/O & FluidSynth via `cgo` / C99 (`SymusicCScore`) |
-| **Async Render** | Sync + `std::stop_token` | Releases Global Interpreter Lock (GIL) | Native: `napi_create_async_work`; WASM: Worker + `AbortSignal` | Atomic `const uint8_t* cancel_flag` per block |
+| **C++ Core Boundary** | Full core | Full core via `nanobind` | MIDI in the bundled Wasm module. ABC and FluidSynth in optional Wasm packages. | MIDI I/O & FluidSynth via `cgo` / C99 (`SymusicCScore`) |
+| **Async Render** | Sync + `std::stop_token` | Releases Global Interpreter Lock (GIL) | Persistent rendering Worker + `AbortSignal` on all three hosts | Atomic `const uint8_t* cancel_flag` per block |
 | **Errors** | C++ exceptions | Python built-in subclasses | JS `Error` + `err.code` (`PARSE`, `RANGE`, `Synthesizer DISPOSED`, `ABORT_ERR`) | `int32_t` status + `symusic_error_t*` (no Thread-Local Storage, TLS) |
 
-### JS / TS Example (Node · Bun · WASM, 0.8+)
+### TypeScript example for Node.js and Bun (0.8+)
+
+Install `symusic` and `@symusic/fluidsynth` to run the MIDI and rendering example.
 
 ```ts
 import { readFile, writeFile } from "node:fs/promises";
@@ -316,18 +318,19 @@ const audio = await synth.render(score, { sampleFrames: 30 * rate }); // exact 3
 await writeFile("music.wav", audio.toWav());
 ```
 
-<DetailBox title="JS Packaging, Error Codes & Wasm 3.0 GC Details">
+<DetailBox title="JavaScript packages, numeric types and errors">
 
-- **Packaging & Loading**: Single ECMAScript Modules (ESM)-only `symusic` package with prebuilt N-API `.node` addons (`optionalDependencies`, including `linux-x64-musl` / `linux-arm64-musl`) + MIT WASM fallback (100% GPL-free). `Score`/`Track`/events work synchronously; `await init({ backend: "auto" | "native" | "wasm" })` loads MIDI/FluidSynth lazily (two runtimes may coexist in one process; `sm.capabilities` reports available features). Float times round via `Math.fround`.
+- **Packages and loading.** The ESM package `symusic` ships the MIT MIDI Wasm module for Node.js, Bun and browsers. TS score objects work synchronously. `await init()` loads MIDI. The optional packages `@symusic/abc` and `@symusic/fluidsynth` provide the ABC converters and renderer. `sm.capabilities` reports available operations.
 - **Stable Error Codes**: `TYPE` (`TypeError`), `RANGE` / `OVERFLOW` (`RangeError`), `PARSE` (`SyntaxError`), `IO` / `UNSUPPORTED` / `DISPOSED` (synthesizer only) (`Error`), `ABORT_ERR` (`DOMException`).
-- **Wasm 3.0 GC vs linear memory**: C++20 runs in linear memory; WasmGC `struct`/`array` heaps are neither C++-addressable nor equipped with finalizers for `shared_ptr` refcounts. Simple Score/Track operations in TS and Go are verified in Continuous Integration (CI) against the shared `conformance/` suite.
+- **Wasm memory.** Within one linear memory, C code can borrow a packed score. After memory growth, rebuild typed views from the current `memory.buffer`. Independent modules and rendering Workers receive event data and build their own descriptors.
+- **Integer precision.** A JS `number` represents every `i32` tick and `u32` field exactly. Validate integer inputs against the field range before writing a typed array or calling Wasm. Use `bigint` for full-width 64-bit integers and for products in video-frame conversion. `Quarter` and `Second` round to `f32`.
 - **Column Interop**: JS `toColumns()` / `EventList.fromColumns(...)` mirror Python's `to_numpy()` / `from_numpy()`.
 
 </DetailBox>
 
 ### C99 Engine Library & Go `cgo` Boundary (`bindings/c/`, 0.8+)
 
-Pairs cleanly with 0.7's `c_score_abi.h`: pure-MIT `libsymusic_c` takes and returns `SymusicCScore` directly for MIDI codecs and WAV (zero opaque handles!) for Go `cgo`, Rust, and C callers, and may also expose `const SymusicCApiV1*` via Python `PyCapsule("symusic._C_API")` / Node `napi_external`, while optional synth packages (`packages/symusic-fluidsynth/`, `packages/prestosynth/`) expose their own C99 headers taking `const SymusicCScore*` directly. Every `extern "C"` entry catches all C++ exceptions, omits C `enum`, and passes UTF-8 strings/paths as `(const char*, size_t)` rejecting embedded NUL.
+Pairs cleanly with 0.7's `c_score_abi.h`: pure-MIT `libsymusic_c` takes and returns `SymusicCScore` directly for MIDI codecs and WAV (zero opaque handles!) for Go `cgo`, Rust, and C callers, and may also expose `const SymusicCApiV1*` via Python `PyCapsule("symusic._C_API")`, while optional synth packages (`packages/symusic-fluidsynth/`, `packages/prestosynth/`) expose their own C99 headers taking `const SymusicCScore*` directly. Every `extern "C"` entry catches all C++ exceptions, omits C `enum`, and passes UTF-8 strings/paths as `(const char*, size_t)` rejecting embedded NUL.
 
 <div class="rev-strip">
   <span><strong>Full C99 engine header (not collapsed):</strong> <a href="/headers.html#symusic-c-engine">Inspect complete <code>bindings/c/include/symusic_c.h</code> →</a></span>
