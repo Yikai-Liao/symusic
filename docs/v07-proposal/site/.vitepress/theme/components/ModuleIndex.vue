@@ -10,8 +10,8 @@ const rows = [
     ver: '0.7',
     tone: 'green',
     link: '/cpp.html',
-    descEn: 'Stdlib-only C++20 public headers, single-parameter Score<T>, FluidSynth 2.6+ audio backend.',
-    descZh: '公开头文件只依赖 C++20 标准库，单参数 Score<T>，音频后端换为 FluidSynth 2.6+。'
+    descEn: '100% pure-MIT stdlib-only C++20 headers, single-parameter Score<T>, zero-dep WAV, and C99 c_score_abi.h.',
+    descZh: '100% 纯 MIT 的纯标准库 C++20 头文件、单参数 Score<T>、零依赖 WAV 与 C99 交换协议 c_score_abi.h。'
   },
   {
     nameEn: 'Bindings',
@@ -19,17 +19,17 @@ const rows = [
     ver: 'Python 0.7 / 0.8+',
     tone: 'blue',
     link: '/bindings.html',
-    descEn: 'Python 0.7 binds C++ core with anchorvec; 0.8+ JS/TS and Go use native host models and call C++ for MIDI/ABC I/O & FluidSynth.',
-    descZh: 'Python 0.7 基于 anchorvec 全量绑定 C++ 核心；0.8+ 的 JS/TS 与 Go 采用宿主原生模型，仅 MIDI/ABC 读写与 FluidSynth 调 C++。'
+    descEn: 'Python 0.7 uses pyvec v0.2 + PEP 562 lazy extras for packages/*; 0.8+ JS/TS & Go keep native host models and call C++ for MIDI I/O.',
+    descZh: 'Python 0.7 独用 pyvec v0.2 并经 PEP 562 懒加载 packages/*；0.8+ 的 JS/TS 与 Go 宿主原生持有数据，仅 MIDI 读写调 C++。'
   },
   {
-    nameEn: 'anchorvec',
-    nameZh: 'anchorvec',
-    ver: '0.7',
+    nameEn: 'pyvec',
+    nameZh: 'pyvec',
+    ver: '0.7 (v0.2)',
     tone: 'purple',
-    link: '/anchorvec.html',
-    descEn: 'Python-only stable-reference container replacing pyvec: fixes reference cycles and 580× slice retention.',
-    descZh: '仅用于 Python 绑定的稳定引用容器（替代 pyvec）：解决循环引用，单元素切片内存降 580×。'
+    link: '/pyvec.html',
+    descEn: 'Python-only stable-reference container (v0.2 rewrite): eliminates reference cycles and cuts 1-element slice retention by 580×.',
+    descZh: '仅用于 Python 绑定的稳定引用容器（v0.2 重写）：消除循环引用，单元素切片内存滞留降 580×。'
   },
   {
     nameEn: 'minimidi',

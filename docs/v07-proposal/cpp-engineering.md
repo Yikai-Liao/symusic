@@ -1,95 +1,246 @@
-# Style Contract, Repo Layout & Universal CMake
+# Engineering Meta-Standards, Repo Layouts, CMake & C99 ABI
 
-One C++20 engineering contract across `symusic`, `minimidi`, and `anchorvec`, paired with a `tessera-order`-inspired repository layout, universal CMake consumption, and a minimal C99 ABI contract.
+One unified engineering contract across **`symusic`**, **`minimidi`**, and **`pyvec`**: naming, architecture, file and directory structure, comments and documentation, commits and pull requests, standardized CMake options and presets, automated CLI/CI enforcement, and the two-header C99 ABI.
 
-## 1. Unified C++ Style & Engineering Contract
+## 1. Unified Engineering Meta-Standards & CLI / CI Enforcement
 
-| Pillar | Enforceable Contract (`symusic` · `minimidi` · `anchorvec`) |
+Every rule below applies uniformly to `symusic`, `minimidi`, and `pyvec`. Anything that can be checked mechanically is enforced by **one shared checker CLI (`tools/check.py`)**, wired into both local git hooks (`prek.toml`) and GitHub Actions CI so local checks and CI gates never diverge.
+
+### 1.1 Naming Meta-Standard (C++20, C99 ABI, Files & Bindings)
+
+| Entity | Rule (`symusic` · `minimidi` · `pyvec`) | Examples & Bans |
+|---|---|---|
+| C++ types, concepts, enums, enumerators | `PascalCase` | `TimeSignature`, `TimeEvent`, `ClipMode::Cut`, `PyVec`, `MidiFile`; ban lowercase type names (replaces legacy `pycontainer::pyvec`) |
+| C++ functions, variables, public struct fields | `snake_case` | `shift_time`, `min_duration`, `note_count`; ban `get_` prefix, ban `*_inplace`, ban arbitrary abbreviations (`dur`, `vel`, `num`) except established MIDI units (`tpq`, `qpm`, `mspq`) & `ttype` |
+| Private `class` data members | `snake_case_` (trailing underscore) | `tpq_`, `ext_owners_`; never leading `_` + uppercase (`_Ty`) or double underscore (`__COUNT`, reserved by C++) |
+| Constants (`constexpr` / `static const`) | `kPascalCase` | `kDefaultTpq`, `kPageCap`, `kSortDoc` |
+| Template parameters | `PascalCase`; `T` unit, `E` event, `S` storage | `template<TType T>`, `template<TimeEvent E>`, `template<TType T, StoragePolicy S>` |
+| Boolean predicates | `is_*` on domain types (`is_empty`, `is_silent`, `is_sorted`) | STL sequence containers (`std::vector`, `pyvec::PyVec`) keep `.empty()`; bindings use host idiom (`isEmpty()` JS, `IsEmpty()` Go) |
+| Mutators vs producers & I/O verbs | Plain verb `void` mutates; `const` returning produces; `from_*`/`to_*` memory codecs vs `read_*`/`write_*` file/stream I/O | `score.shift_time(dt)` (`void`), `score.clip(...)` (`const`), `Score::from_midi` / `Score::read_midi`; never `inplace=` flags or fluent `self` chaining |
+| Preprocessor macros | `<REPO>_UPPER_CASE` (`SYMUSIC_*`, `MINIMIDI_*`, `PYVEC_*`) | Compiler/platform conditionals only (`SYMUSIC_COLD`); codegen macros (`REPEAT_ON`, X-macros) are banned |
+| Namespaces | Root `<repo>` + `<repo>::detail`; optional sub-modules `<repo>::<ext>` | `symusic`, `symusic::detail`, `symusic::py`, `minimidi`, `pyvec`; ban `using namespace` in headers and `namespace std` injection |
+| Files & headers | `snake_case.h`/`.cpp` (`symusic`); `snake_case.hpp` (standalone `minimidi`, `pyvec`) | `<lib>/<lib>.hpp` entry + `<lib>/detail/`; `*_impl.h` templates stay in repo-private `src/`; one concept per header |
+| C99 ABI (`c_score_abi.h` / `symusic_c.h`) | `SymusicC*` data structs; `symusic_*` functions & `symusic_*_t` types; `SYMUSIC_*` `#define`s | Zero C `enum` in ABI signatures/structs; explicit `<stdint.h>` widths & `(ptr, len)` strings |
+| Bindings & tests | PEP 8 `snake_case` (Python), `lowerCamelCase` (JS/TS), `PascalCase` exported (Go), `snake_case` (Rust); tests `test_<subject>_<case>` | Single spelling per concept across every binding; regression files in `tests/testcases/` named after issue/bug |
+
+### 1.2 Architecture & API Design Meta-Standard
+
+- **Unidirectional dependency DAG:** `bindings/*` → `symusic::symusic` (`ValueStorage`, C++20, **100% pure MIT**: zero GPL, zero LGPL, zero `dlopen`, zero `Threads`) → `PRIVATE` implementation deps (`minimidi`, `{fmt}`). `pyvec` is isolated inside `bindings/python/`. Companion backends live in separately packaged **`packages/`** subfolders (`packages/symusic-fluidsynth/` LGPL, `packages/symusic-prestosynth/` MIT, `packages/symusic-abc/` GPL), each consuming `c_score_abi.h` (`SymusicCScore`) or MIDI bytes with independent versioning outside core `symusic`'s 0.7 stability promise.
+- **One authority per piece of knowledge:** Event field descriptors, field ranges, closed-set enums, error mappings, and cross-binding rules (`conformance/semantics.md`) each live in one place.
+- **Validate at the boundary, trust the type inside:** Constructors, setters, parsers, `from_numpy`, and mutators validate every value before writing. Direct assignment to a public C++ struct field is unchecked, never compromises memory safety, and encoders validate every field they write.
+- **Strict CQS & strong exception guarantee:** Mutators return `void` (Python `None`) and validate/compute before committing so failures leave objects unchanged. Producers are `[[nodiscard]] const` returning fresh objects. Container protocols (`MutableSequence.pop`, `__iadd__`, `std::vector::erase`) keep host standard-library return values.
+- **Values own, views borrow:** Default to value semantics (`std::vector`, rule of zero, `explicit` 1-arg ctors, zero `new`/`delete`/`malloc`). `std::span` / `std::string_view` appear only as parameters or locals, never escaping or stored as members; `std::shared_ptr` appears only in `bindings/python/` (`pyvec::PyVec`).
+- **Options structs, never boolean flag chains:** Two or more optional settings (or an extensible set) take one namespace-scope aggregate `const *Options& opts = {}` with defaults for every field (append new fields at the end for designated initializers). A single closed choice takes an `enum class` (`SortOrder`), never `bool`.
+- **Fixed error taxonomy:** Only `std::invalid_argument`, `ParseError`, `std::overflow_error`, `std::out_of_range` (indexes only), `std::filesystem::filesystem_error`, `CancelledError`, `std::runtime_error`, and implicit `std::bad_alloc` (ban `std::range_error`, `std::length_error`, `std::ios_base::failure`, bare `std::exception`; zero exceptions across `extern "C"`).
+- **Safety, concurrency & integer aliases:** `noexcept` only where throwing is impossible (moves, `swap`, dtors); named casts only; zero union/`reinterpret_cast` type punning; `std::in_range` / checked narrowing; zero mutable globals (`I.2`/`I.22`), zero RTTI/`dynamic_cast`, zero virtual inheritance, zero `<iostream>` in core headers, no C++20 modules. Standalone `minimidi` and `pyvec` use `std::uint*_t`/`std::int*_t`; `symusic` keeps `u8..f64` inside `namespace symusic` and drops `using size_t` pollution.
+
+### 1.3 File & Header Structure Meta-Standard
+
+- **Stdlib-only public C++ headers:** Every file under `include/symusic/` exposes declarations and C++20 standard-library headers only (`<iosfwd>` in headers, `<ostream>` in `.cpp`, zero `<fmt/...>`, `<minimidi/...>`, `<pyvec/...>`, `<zpp_bits...>`, or `vendor/`). Storage-generic `*_impl.h` templates live in repo-private `src/` with explicit per-unit instantiations.
+- **Include guards & include ordering:** C++ headers use `#pragma once` only (no `#ifndef`); ISO C99 headers (`c_score_abi.h`, `symusic_c.h`) use strict `#ifndef SYMUSIC_*_H` guards. Strict IWYU in 4 blank-line-separated alphabetical groups: (1) own header, (2) C/C++ standard library `<...>`, (3) third-party `<...>`, (4) project `"..."`.
+- **Workspace & dependency hygiene:** Submodules live under `3rdparty/` pinned to release tags (never edited in place or tracking branch heads); optional GPL/LGPL build recipes live under `extras/`; build directories stay outside the source tree (only `build/` for `clice lint`).
+
+### 1.4 Comments & Documentation Meta-Standard
+
+- **Language:** All code, comments, logs, and canonical repository documentation are in English.
+- **Code comments:** Write the interface comment before implementing a public type or function (state what it hides, caller contract, units, and failure modes). Inline comments explain **invariants, units, ownership, alignment/aliasing, and non-obvious trade-offs**—never restate signatures, narrate edit history, or retain commented-out dead code. Every `TODO` must cite a `ROADMAP.md` item.
+- **Python docstrings:** Single source at the binding site (`kNameDoc` in `bindings/python/`), propagated into generated `_core.pyi` (never hand-edit generated stubs).
+- **Single-owner documentation (`tessera-order` rule):** Each architectural fact lives in **one** owning document (§5). Update the owning document and delete obsolete text; never accumulate dated reports or decision-record graveyards.
+- **User guides & skills (`skills/symusic/`):** Plain CommonMark + GitHub tables only (zero Sphinx/MyST directives, roles, or `(label)=` targets so agents, GitHub, and Read the Docs share one file). Document what callers cannot infer (semantics, units, defaults, copy vs mutate, pitfalls); every code snippet runs in CI; omit unmeasured performance claims and prose restating adjacent code; new Markdown paragraphs occupy one line.
+
+### 1.5 Commit Title, Commit Message & Pull Request Meta-Standard
+
+- **Title format (Commits & PRs, identical across all 3 repos):** [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) — `<type>(<scope>): <summary>` (or `<type>: <summary>` when repo-wide): **imperative, lowercase, no trailing period, at most 64 characters**. Append `!` before `:` for breaking changes (`feat(core)!: drop pyvec from public headers`).
+- **Allowed types:** `feat` (new public API/capability), `fix` (bug fix), `perf` (measured speedup), `refactor` (structure without behavior change), `docs` (docs/docstrings/comments), `test` (tests only), `ci` (workflows/CI scripts), `build` (CMake/packaging/deps), `style` (formatting only), `chore` (other maintenance), `revert`.
+- **Allowed scopes per repo:**
+  - `symusic`: `core`, `io`, `synth`, `pianoroll`, `abi`, `python`, `js`, `go`, `c`, `cli`, `typing`, `cmake`, `docs`, `deps`, `ci`
+  - `minimidi`: `stream`, `dom`, `writer`, `wire`, `cmake`, `bench`, `docs`, `ci`
+  - `pyvec`: `flat`, `paged`, `cow`, `pool`, `rust`, `cmake`, `bench`, `docs`, `ci`
+- **Commit body (when non-trivial):** Blank line after title, wrapped at 72 chars; explain **why** (problem, invariant, rejected alternative), not a line-by-line diff recap; include `Fixes #...` / `Refs #...` and `BREAKING CHANGE: <migration>` footer when applicable.
+- **Pull request discipline:** One clear goal per PR—keep behavior changes (`feat`/`fix`), structural refactors (`refactor`), and performance optimizations (`perf`) in **separate commits and PRs**. The PR title becomes the squash-merge commit and feeds auto-generated release notes. Every PR body states: (1) user-visible summary & motivation, (2) exact verification commands run & what is left to CI, (3) `benchmarks/ab.py` A/B table when touching `src/`/`include/` hot paths, and (4) AI-tool disclosure if AI-assisted.
+
+### 1.6 Automated CLI & CI/CD Enforcement Matrix
+
+Every mechanically checkable rule above runs through **one repo CLI (`uv run tools/check.py --all`)**, invoked identically by local git hooks (`prek.toml`) and GitHub Actions CI across `symusic`, `minimidi`, and `pyvec`:
+
+| Rule Category | Local CLI / Hook (`tools/check.py` · `prek.toml`) | CI/CD Gate (GitHub Actions) |
+|---|---|---|
+| **Formatting** | `prek run` (`clice format` / `.clang-format`, `ruff format --check`, trailing whitespace/EOF) | Required check on all 3 repos (identical `.clang-format`) |
+| **C++20 static lint & naming** | `clice lint` (`.clang-tidy`: `readability-identifier-naming`, `modernize-use-nodiscard`, `google-explicit-constructor`, `bugprone-exception-escape`, `bugprone-dangling-handle`, `cppcoreguidelines-owning-memory`, `avoid-non-const-global-variables`) | Required `lint` job using compiled `build/compile_commands.json` |
+| **Public header hygiene & stdlib-only gate** | `tools/check.py --headers`: scans `include/` for banned includes (`<fmt/`, `<minimidi/`, `<pyvec/`, `<zpp_bits`, `<iostream>`), `using namespace`, `#ifndef` in C++ headers, `*_inplace`, reserved `_[A-Z]`/`__`, banned exceptions (`range_error`/`length_error`/`ios_base::failure`), and compiles every public header standalone (`-std=c++20 -pedantic-errors -Wall -Wextra -Werror`) | Required `header-audit` job on Linux/macOS/Windows |
+| **C99 ABI & layout parity** | `tools/check.py --c-abi`: compiles `c_score_abi.h` (no `-lm`) & `symusic_c.h` with `gcc -std=c99 -pedantic-errors -Wall -Wextra -Werror` and runs C++20 `static_assert` checking `std::is_standard_layout_v`, `std::is_trivially_copyable_v`, `sizeof`, `alignof`, and `offsetof` parity | Required `c-abi` job + `cgo` `cgocheck=2` test (0.8+) |
+| **CMake option grammar & consumer matrix** | `tools/check.py --cmake`: validates every `option()`/`CACHE` var matches `<PREFIX>_{BUILD,INSTALL,<BINDING>}_*` (or `<PREFIX>_WITH_*` in optional packages), bans deprecated 0.6 aliases and `INTERFACE` LTO leaks | Required `cmake-consumers` matrix: `consumer_submodule`, `consumer_fetchcontent`, `consumer_find_package` (clean prefix), `consumer_host_fmt`, WASM configure, and CMake `3.21` floor |
+| **Sanitizers & Rust Miri** | `cmake --preset asan-ubsan && ctest --preset asan-ubsan`; `cargo +nightly miri test` (`pyvec/rust/`) | Required `sanitizers` (ASan + UBSan) on all 3 repos + `miri` on `pyvec` |
+| **File naming, comments & repo hygiene** | `tools/check.py --repo`: enforces `snake_case` filenames, English-only prose in code/comments, zero `3rdparty/` in-place edits, zero stray build artifacts, and `TODO` roadmap references | Required `repo-hygiene` job on all 3 repos |
+| **Python typing & stubs** | `ruff check`, `pytest tests/typecheck` (`mypy` on generated `_core.pyi`) | Required `python-typing` + cross-wheel stub AST diff check |
+| **Docs & skill guides** | `tools/check.py --docs` + `pytest tests/test_docs_examples.py` (executes snippets, checks links, rejects Sphinx/MyST directives in `skills/symusic/`) + `sphinx-build -W` | Required `docs` job (`sphinx -W` + `linkcheck` + example execution) |
+| **Commit title, message & PR title** | `prek` `commit-msg` hook (`tools/check.py --commit-msg`): enforces Conventional Commit regex, repo-specific scope allowlist, lowercase imperative, `<= 64` chars, no trailing period, 72-char body wrap warning | Required `pr-title` GitHub Action (validates PR title + warns on missing verification / hot-path A/B bench note) |
+| **Cross-binding semantics** | `conformance/` fixture runner (C++, Python, and 0.8+ JS/Go/CLI) | Required `conformance` matrix across every active binding |
+
+## 2. Repository Directory Layouts (`0.6 → 0.7`)
+
+### `symusic` (`0.6 → 0.7` Reorganization)
+
+```text
+symusic/
+  include/
+    symusic.h                   # Public umbrella header (C++20 stdlib-only)
+    symusic/                    # Public C++20 declarations (stdlib-only) + 0.7 C99 ABI
+      mtype.h                   # u8..f64 aliases, concepts, ParseError/CancelledError, enums, *Options
+      time_unit.h               # Tick / Quarter / Second time units
+      event.h                   # TimeStamp<T> empty tag + 8 standard-layout events + shift_time
+      track.h                   # Public single-param using Track<T = Tick> + derived pedals()
+      score.h                   # Public single-param using Score<T = Tick> (read-only tpq(), MIDI I/O)
+      ops.h                     # Free sort_tracks / sort_events / is_sorted
+      conversion.h              # Free convert_time / convert_times
+      soa.h                     # ColumnEvent + EventColumns<E> + events_from_columns
+      pianoroll.h               # TrackPianoroll / ScorePianoroll (vec<u8>, O(1) take())
+      audio.h                   # [NEW] Pure-MIT AudioBuffer, RenderOptions, to_wav/write_wav (replaces core synth.h)
+      c_score_abi.h             # [NEW] 0.7 zero-dep C99 AoS interchange ABI + OwnedCScore/CScoreView
+      detail/                   # Internal ABI/tag helpers required by public declarations only
+  src/                          # Pure-MIT C++20 core sources + repo-private *_impl.h (0 GPL, 0 LGPL, 0 dlopen, 0 Threads)
+    *_impl.h                    # [MOVED] Storage-generic BasicScore/BasicTrack/ops/soa templates
+    io/                         # [MOVED] Private minimidi adapter (no public include/symusic/io/)
+    repr.cpp                    # [MOVED] Private {fmt} formatting (no public include/symusic/repr.h)
+  bindings/                     # [NEW] Multi-binding root (replaces top-level py_src/ & python/)
+    python/                     # [MOVED] nanobind + pyvec v0.2 + SYMZ v3 pickle; PEP 562 lazy exports for packages/*
+    js/                         # [0.8+] Native TS model + Node/Bun N-API & WASM MIDI I/O
+    c/                          # [0.8+] Pure-MIT C99 MIDI/WAV engine library (bindings/c/include/symusic_c.h)
+    go/                         # [0.8+] Native Go structs + cgo over bindings/c/
+  packages/                     # [NEW] Independently licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 stability promise)
+    symusic-fluidsynth/         # [NEW] LGPL-2.1-or-later FluidSynth 2.6+ backend (`pip install "symusic[fluidsynth]"`, C99 + Python via c_score_abi.h)
+    symusic-prestosynth/        # [NEW] MIT fast notes-only PrestoSynth backend (`pip install "symusic[prestosynth]"`, via c_score_abi.h)
+    symusic-abc/                # [NEW] GPL-2.0-or-later ABC backend (`pip install "symusic[abc]"`, per-call subprocess on Python; WASI .wasm on JS/Node)
+  assets/soundfonts.json        # [NEW] Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses; shared across synth backends)
+  conformance/ & testdata/      # [NEW] Cross-binding semantic contracts & shared MIDI fixtures
+  bench/ & tools/               # [MOVED/NEW] Repeatable benchmarks & tools/check.py governance CLI
+  docs/ & skills/               # Single-owner docs (docs/README.md) & CommonMark agent skill
+  CMakePresets.json & cmake/    # [NEW] Standard presets (dev/debug/asan-ubsan/coverage/release/wasm) + ConfigVersion
+```
+
+**Removed from `symusic` core/distributions in 0.7:** `include/argparse.h`, `include/symusic/io/*`, `include/symusic/repr.h`, `include/symusic/synth.h`, `include/symusic/vendor/`, `src/io/zpp.cpp`, `src/synth.cpp`, `cmake/abcmidi/` & `py_src/utils/process_runner.cpp` & `python/symusic/_abc.py` (moved into separately packaged **`packages/symusic-{fluidsynth,prestosynth,abc}/`**, excluded from root `symusic` sdists, wheels, and CMake targets), `3rdparty/zpp_bits`, `3rdparty/MetaMacro.h`, `3rdparty/pdqsort`, dead `unordered_dense.h`, `MANIFEST.in`, redundant `setuptools`/`scikit-build` build deps, and stray `pre_commit.sh` / `build_docs_with_pagefind.sh`.
+
+### `minimidi` (`v0.10`)
+
+```text
+minimidi/
+  CMakeLists.txt & CMakePresets.json # CMake 3.21+, minimidi::minimidi target + dev/asan-ubsan/release presets
+  cmake/                             # minimidiConfig.cmake + ConfigVersion.cmake
+  include/minimidi/
+    minimidi.hpp                     # Tier-1 zero-alloc streaming read_smf, EventView, SmfWriter, TrackWriter
+    midi_file.hpp                    # Tier-2 lossless MidiFile / MidiTrack / Message (SmallBytes SBO) + raw replay
+    detail/                          # Private VLQ, status-byte, SmallBytes (ankerl::svector), wire helpers
+  tests/ & bench/                    # Malformed VLQ/SMPTE/SysEx corpus & throughput benchmarks
+  tools/check.py                     # Shared repo hygiene / header / commit checker CLI
+  docs/ & AGENTS.md                  # Wire-format contract, unified C++20 rules, agent routing
+```
+
+### `pyvec` (`v0.2` — C++ / Rust Miri Dual Monorepo)
+
+```text
+pyvec/
+  CMakeLists.txt & CMakePresets.json # Root CMake 3.21+ entry (pyvec::pyvec) + dev/asan-ubsan/release presets
+  Cargo.toml                         # Root Rust workspace for Miri UB verification companion
+  LICENSE                            # Dual-licensed MIT OR Apache-2.0
+  spec/                              # Shared invariants (3-state monotonicity, TaggedPtr, FlatPin CoW, zero cycles)
+  cpp/
+    include/pyvec/pyvec.hpp          # Zero-dependency C++20 single header (PyVec<T>, FlatPin, make_pinned<T>)
+    tests/                           # Self-reinsert, cross-list cycle, FlatPin CoW, is_flat, ASan/UBSan suite
+  rust/
+    pyvec/                           # Companion Rust crate with Miri CI verification
+  bench/ & tools/                    # Shared Bun PR benchmark harness & tools/check.py governance CLI
+```
+
+## 3. Standardized CMake Options, Presets & Universal Consumption
+
+All three core repositories (`symusic`, `minimidi`, `pyvec`) require **CMake 3.21+** (`PROJECT_IS_TOP_LEVEL`; companion `packages/symusic-fluidsynth/` explicitly checks **CMake 3.25+** when bundling FluidSynth), drop `LANGUAGES C` from core `project()`, export `VERSION` + `ConfigVersion.cmake`, and follow one strict 4-prefix option grammar:
+
+- **`<PREFIX>_BUILD_<TARGET>`** — extra targets, language bindings, tests, benchmarks, examples (all default `OFF` so `add_subdirectory` / `FetchContent` builds ONLY the pure-MIT core library!).
+- **`<PREFIX>_WITH_<FEATURE>`** — optional capability compiled at the library layer (reserved for companion packages; pure-MIT core `symusic` needs **zero** feature toggles because `dlopen`/`Threads`/FluidSynth/ABC live in `packages/*`!).
+- **`<PREFIX>_INSTALL`** — install & `find_package` export rules (default `${PROJECT_IS_TOP_LEVEL}`, so embedding never pollutes a parent project's `cmake --install`).
+- **`<PREFIX>_<BINDING>_<OPT>`** — binding-scoped knobs (`SYMUSIC_PYTHON_STUB`, `SYMUSIC_PYTHON_WARN_ON_LEAKS`).
+
+### 3.1 Pure-MIT Core `symusic` CMake Options (`SYMUSIC_*` — Only 8 Options!)
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `SYMUSIC_BUILD_PYTHON` | `BOOL` | `OFF` (`ON` via `pyproject.toml`) | Build `symusic._core` nanobind extension (`bindings/python/`, consumes `pyvec v0.2`) |
+| `SYMUSIC_BUILD_C_API` | `BOOL` | `OFF` *(0.8+)* | Build pure-MIT `libsymusic_c` C99 MIDI/WAV engine library (`bindings/c/`) |
+| `SYMUSIC_BUILD_TESTS` | `BOOL` | `OFF` | Build C++20 Catch2 test suite (`tests/cpp/`) |
+| `SYMUSIC_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build C++20 microbenchmarks (`bench/`) |
+| `SYMUSIC_BUILD_EXAMPLES` | `BOOL` | `OFF` | Build C++20 examples (`examples/cpp/`) |
+| `SYMUSIC_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}` (`OFF` in `pyproject.toml`) | Generate `install()` rules & `symusicConfig.cmake` (`symusic::symusic`) |
+| `SYMUSIC_PYTHON_STUB` | `FILEPATH` | `""` | Pre-generated `_core.pyi` from native build of the same revision (required for cross-compiling Python wheels) |
+| `SYMUSIC_PYTHON_WARN_ON_LEAKS` | `BOOL` | `OFF` | Enable nanobind shutdown reference-leak diagnostics (`SYMUSIC_BUILD_PYTHON=ON` only) |
+
+*(Companion packages under `packages/` own their own scoped `CMakeLists.txt` options—for example `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` inside `packages/symusic-fluidsynth/` requiring CMake `3.25+`—never polluting root `symusic`.)*
+
+### 3.2 `minimidi` (`MINIMIDI_*`) & `pyvec` (`PYVEC_*`) CMake Options
+
+| Repo | Option | Type | Default | Purpose |
+|---|---|---|---|---|
+| `minimidi` | `MINIMIDI_BUILD_TESTS` | `BOOL` | `OFF` | Build unit & malformed-SMF corpus test suite |
+| `minimidi` | `MINIMIDI_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build Tier-1 streaming vs Tier-2 DOM benchmarks |
+| `minimidi` | `MINIMIDI_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}` | Install headers & `minimidiConfig.cmake` (`minimidi::minimidi`) |
+| `pyvec` | `PYVEC_BUILD_TESTS` | `BOOL` | `OFF` | Build C++20 cycle, `FlatPin` CoW & ASan/UBSan tests |
+| `pyvec` | `PYVEC_BUILD_BENCHMARKS` | `BOOL` | `OFF` | Build C++ benchmark harness |
+| `pyvec` | `PYVEC_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}` | Install `<pyvec/pyvec.hpp>` & `pyvecConfig.cmake` (`pyvec::pyvec`) |
+
+### 3.3 Standard CMake Variables Honored & Retired 0.6 Flags
+
+Never reinvent standard CMake controls or mutate global `CMAKE_CXX_FLAGS_*` inside `CMakeLists.txt`:
+
+- **Honored standard CMake variables:** `CMAKE_BUILD_TYPE`, `BUILD_SHARED_LIBS`, `CMAKE_INTERPROCEDURAL_OPTIMIZATION` (applied to `symusic` core only, explicitly disabled on nanobind `_core` so binding compiles stay fast, and **never** leaked onto `INTERFACE`), `CMAKE_INSTALL_PREFIX`, `FETCHCONTENT_FULLY_DISCONNECTED` (forbids network fetch in offline/distro builds).
+- **Retired 0.6 / draft flags → 0.7 replacements:**
+  - `SYMUSIC_WARN_ON_LEAKS` → **`SYMUSIC_PYTHON_WARN_ON_LEAKS`**
+  - `SYMUSIC_ENABLE_LTO` → standard **`CMAKE_INTERPROCEDURAL_OPTIMIZATION`** + `release` preset
+  - `SYMUSIC_FAST_BUILD` → **`CMakePresets.json` `dev` preset** (`RelWithDebInfo`, IPO `OFF`)
+  - `SYMUSIC_SANITIZE` → **`CMakePresets.json` `asan-ubsan` preset**
+  - `SYMUSIC_ENABLE_COVERAGE` → **`CMakePresets.json` `coverage` preset**
+  - `SYMUSIC_TIME_BUILD_RULES` → standard **`-DCMAKE_RULE_LAUNCH_COMPILE="cmake -E time"`**
+  - Draft `SYMUSIC_ENABLE_SYNTH` / `SYMUSIC_BUILD_FLUIDSYNTH` / `SYMUSIC_WITH_ABC` → **eliminated from core `symusic`** (synth & ABC live in `packages/symusic-{fluidsynth,prestosynth,abc}/`)
+  - Pre-0.6.1 aliases (`BUILD_SYMUSIC_*`, `ENABLE_LTO`, `ENABLE_COVERAGE`, `MEM_LEAK_WARNING`) → **deleted in 0.7**
+
+**Standard `CMakePresets.json` presets (`symusic`; `minimidi` & `pyvec` ship `dev`, `asan-ubsan`, `release`):**
+
+| Preset | Configuration |
 |---|---|
-| Naming | `PascalCase` types, `snake_case` functions, variables and data members, `kPascalCase` constants (the [naming table](../development/conventions.md#names)); no `get_` prefix; uniform `is_*` predicates (`is_empty()`, `is_silent()`, `is_sorted()`) in C++ and Python, while later bindings follow their host's spelling (`isEmpty()` in JS, `IsEmpty()` in Go) (STL `.empty()` only on sequence containers like `std::vector` / `anchorvec`); English-only code, comments, and logs |
-| Namespace & Headers | Public `include/symusic/` exposes declarations and C++20 standard-library headers only (`<iosfwd>` in headers, `<ostream>` in `.cpp`, zero `<fmt/...>` or `<minimidi/...>`); storage-generic `*_impl.h` headers live in repo-private `src/`; internal sub-library headers live under `<lib>/detail/`; no `using namespace` in headers or `namespace std` injection; strict IWYU |
-| Ownership & Parameters | Pure `ValueStorage` (`std::vector`) by default; non-owning views (`span`, `string_view`) and explicit owning `const std::filesystem::path&` for filesystem paths; aggregate `*Options` structs instead of boolean flag chains |
-| Error Taxonomy | The [error contract](../development/conventions.md#errors) owns the list: `std::invalid_argument`, domain `ParseError`, `std::overflow_error`, `std::out_of_range` (indexes only), `std::filesystem::filesystem_error`, `CancelledError` and `std::runtime_error`; `std::range_error`, `std::length_error`, `std::ios_base::failure` and bare `std::exception` are banned; zero exceptions across `extern "C"` |
-| Qualifiers & Safety | `[[nodiscard]]` on pure/returning APIs, `const`-correctness, `noexcept` where non-throwing, strict aliasing/alignment/lifetime discipline (`std::uninitialized_copy` + `std::launder`, no union or `reinterpret_cast` type punning, checked narrowing) |
-| Integer Aliases | Standalone `minimidi` and `anchorvec` use standard `std::uint*_t` / `std::int*_t`; `symusic` keeps `u8..f64` inside `namespace symusic` and drops `using size_t` pollution |
-| Unified Tooling | Identical `.clang-format` and `.clang-tidy` across all 3 repos; `-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`; mandatory ASan + UBSan CI lanes |
+| `dev` | `RelWithDebInfo`, `SYMUSIC_BUILD_TESTS=ON`, `CMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF`, `CMAKE_EXPORT_COMPILE_COMMANDS=ON` |
+| `debug` | `Debug`, `SYMUSIC_BUILD_TESTS=ON`, `SYMUSIC_BUILD_EXAMPLES=ON`, `CMAKE_EXPORT_COMPILE_COMMANDS=ON` |
+| `asan-ubsan` | `Debug`, `SYMUSIC_BUILD_TESTS=ON`, `-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer` |
+| `coverage` | `Debug`, `SYMUSIC_BUILD_TESTS=ON`, `--coverage` |
+| `release` | `Release`, `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON` |
+| `wasm` | Emscripten toolchain (core already has zero `Threads`/`dlopen`!) |
 
-## 2. C++-First Multi-Binding Directory Layout
+**Root `pyproject.toml` wheel configuration (`scikit-build-core` — 100% pure MIT, ~1–2 MB default wheel):**
 
-**symusic**
+```toml
+[project.optional-dependencies]
+fluidsynth  = ["symusic-fluidsynth>=0.7"]   # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
+prestosynth = ["symusic-prestosynth>=0.7"]  # MIT               (packages/symusic-prestosynth/)
+abc         = ["symusic-abc>=0.7"]          # GPL-2.0-or-later  (packages/symusic-abc/)
 
-```text
-include/symusic/            # Public C++20 declarations (stdlib-only) + zero-dep C99 c_score_abi.h (0.7)
-src/                        # Core C++20 sources + repo-private *_impl.h + private MIDI wire unit + optional symusic::abc
-bindings/
-  python/                   # nanobind + anchorvec SharedStorage + private C++20 SYMZ v3 pickle codec
-  js/                       # Native TS model + Node/Bun (N-API) & WASM for MIDI/ABC/FluidSynth (deferred to 0.8+)
-  c/                        # C99 ABI for Go/Rust/C consumers (zero exceptions across extern "C"; deferred to 0.8+)
-  go/                       # cgo over bindings/c (deferred to 0.8+)
-extras/
-  abcmidi/                  # Shared GPLv2 external converter recipe
-  fluidsynth/               # Shared LGPL dynamic runtime recipe
-assets/soundfonts.json      # Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses)
-conformance/ & testdata/    # Cross-binding semantic contracts & shared MIDI/ABC fixtures
-bench/ & tools/             # Repeatable microbenchmarks & agent-first verification CLI
-docs/ & skills/             # Single-owner docs (docs/README.md) & bundled agent skill
-CMakePresets.json & cmake/  # Standard presets + ConfigVersion.cmake
+[tool.scikit-build.sdist]
+exclude = ["packages/**", "3rdparty/abcmidi/**", "3rdparty/prestosynth/**"]
+
+[tool.scikit-build.cmake.define]
+SYMUSIC_BUILD_PYTHON = "ON"
+SYMUSIC_INSTALL      = "OFF"
 ```
 
-**minimidi**
-
-```text
-include/minimidi/           # Tier-1 streaming SMF + Tier-2 lossless MidiFile DOM headers (C++20)
-include/minimidi/detail/    # Private VLQ, status-byte, and wire encoder helpers
-tests/ & bench/             # Malformed VLQ/SMPTE/SysEx corpus & throughput benches
-cmake/                      # minimidi::minimidi install export + ConfigVersion.cmake
-docs/ & AGENTS.md           # Wire-format contract, unified C++20 rules, agent routing
-```
-
-**anchorvec (C++ / Rust Dual Monorepo)**
-
-```text
-CMakeLists.txt              # Root CMake entry for C++20 single-header library
-Cargo.toml                  # Root Rust workspace
-LICENSE                     # Dual-licensed MIT OR Apache-2.0
-spec/                       # Shared invariants (3-state monotonicity, TaggedPtr, zero cycles)
-cpp/
-  include/anchorvec/anchorvec.hpp # Zero-dependency C++20 single header + make_pinned<T>
-  tests/                    # Self-reinsert, cross-list cycle, is_flat, ASan/UBSan suite
-rust/
-  anchorvec/                   # Companion Rust crate with Miri CI verification
-bench/                      # Shared tessera-order-style Bun PR benchmark & plotting harness
-```
-
-**Legacy Cleanup**
-
-```text
-- Remove MANIFEST.in (scikit-build-core uses pyproject.toml sdist rules)
-- Remove redundant setuptools & scikit-build from build-system.requires
-- Remove include/symusic/vendor/ (after moving MIDI wire parsing, formatting, and *_impl.h out of public headers)
-- Remove dead unordered_dense.h and stray pre_commit.sh / build_docs_with_pagefind.sh
-```
-
-## 3. Universal CMake Consumption
-
-### 4-Tier `PRIVATE` Dependency Resolution Pipeline (`fmt` & `minimidi`)
+### 3.4 4-Tier `PRIVATE` Dependency Resolution Pipeline (`fmt` & `minimidi`)
 
 ```text
 1. Existing TARGET (reuse host fmt::fmt / minimidi::minimidi at build time)
    └─▶ 2. find_package() (system / vcpkg / Conan)
        └─▶ 3. 3rdparty/ (offline git submodule)
-           └─▶ 4. FetchContent (online core-only fallback)
+           └─▶ 4. FetchContent (online core-only fallback; disabled when FETCHCONTENT_FULLY_DISCONNECTED=ON)
 ```
 
-Because both `fmt` and `minimidi` link **`PRIVATE`** (`$<BUILD_INTERFACE:...>`), installed `symusic::symusic` exports zero third-party include directories or `find_dependency()` calls, avoiding ODR clashes with host libraries such as `libtorch` or `spdlog`.
+Because both `fmt` and `minimidi` link **`PRIVATE`** (`$<BUILD_INTERFACE:...>`), installed `symusic::symusic` exports zero third-party include directories or `find_dependency()` calls, avoiding ODR clashes with host libraries such as `libtorch` or `spdlog`. At the CMake 3.21 floor this pipeline is written explicitly (`if(TARGET)`, `find_package`, `add_subdirectory`, `FetchContent`), because `FetchContent_Declare(... FIND_PACKAGE_ARGS)` requires CMake 3.24.
 
-### Key CMake Hygiene Rules
-
-- Require **CMake 3.21+** (for `PROJECT_IS_TOP_LEVEL`, controlling default test/install options while allowing host projects to opt into install explicitly). At this floor the 4-tier resolution above is written by hand (`if(TARGET)`, `find_package`, `add_subdirectory`, `FetchContent`), because `FetchContent_Declare(... FIND_PACKAGE_ARGS)` needs CMake 3.24.
-- Split **`SYMUSIC_ENABLE_SYNTH`** (compiles `Synthesizer` in the core; `OFF` drops `Threads` and `dlopen` for single-threaded WASM and embedded builds) from **`SYMUSIC_BUILD_FLUIDSYNTH`** (builds the bundled LGPL FluidSynth + `libsndfile` runtime in `extras/fluidsynth/`, which requires **CMake 3.25+** and checks the version explicitly).
 - **Prerequisite for zero-vendor public headers:** Move MIDI wire parsing (`midi_impl.h`), string formatting (`repr.h` / `<fmt/...>`), and storage-generic `*_impl.h` templates into `src/` **before** marking `minimidi` and `fmt` `PRIVATE` and deleting `include/symusic/vendor/`.
-- Export `VERSION` + `ConfigVersion.cmake`, ship `CMakePresets.json`, drop `LANGUAGES C` from core `project()`, and stop leaking LTO flags onto `INTERFACE`.
-- Enforce **4 mandatory CI consumer tests**: `consumer_submodule`, `consumer_fetchcontent`, `consumer_find_package` (in a clean prefix with no system `fmt`), and `consumer_host_fmt`.
+- **4 mandatory CI consumer tests:** `consumer_submodule`, `consumer_fetchcontent`, `consumer_find_package` (clean prefix with no system `fmt`), and `consumer_host_fmt`.
 
 ### Consumer Snippets
 
@@ -128,9 +279,9 @@ The two C99 headers split **data layout** from **engine calls**, with one single
 | Header | Ships | Links `libsymusic`? | Role & Consumer |
 |---|---|---|---|
 | `include/symusic/c_score_abi.h` | **0.7** | **No** (copy-paste or `symusic.get_include()`) | **Zero-copy AoS data format + stateless domain helpers:** defines `SymusicCScore` using byte-identical AoS structs (`SymusicCNote` 12 B, `SymusicCControl`/`PitchBend`/`Tempo`/`TimeSignature`/`KeySignature` 8 B, Arrow-style `SymusicCTexts` only for variable-length UTF-8) plus ~20 lines of `static inline` helpers (`qpm_to_mspq`, `key_tonic`, field predicates) so out-of-tree extensions (MusicXML, GPU renderers, Rust crates) exchange `Score` with zero C++ ABI coupling and zero AoS↔SoA transpose |
-| `bindings/c/include/symusic_c.h` | **0.8+** | **Yes** (`libsymusic_c`) | **C99 engine functions:** `#include`s `<symusic/c_score_abi.h>` and takes/returns `SymusicCScore` directly for MIDI/ABC codecs, WAV encoding, and FluidSynth (`symusic_synthesizer_t` is the sole opaque handle); serves Go `cgo`, Rust, and C callers (and may expose the same `const SymusicCApiV1*` function table to Python/Node plugins via `PyCapsule` / `napi_external`) |
+| `bindings/c/include/symusic_c.h` | **0.8+** | **Yes** (`libsymusic_c`) | **Pure-MIT C99 engine functions:** `#include`s `<symusic/c_score_abi.h>` and takes/returns `SymusicCScore` directly for MIDI codecs and WAV encoding (zero opaque handles; serves Go `cgo`, Rust, and C callers, and may expose `const SymusicCApiV1*` via `PyCapsule` / `napi_external`). Optional synth packages (e.g., `packages/symusic-fluidsynth/`) ship their own C99 headers taking `const SymusicCScore*` directly |
 
-**Why AoS (not SoA) in `c_score_abi.h`:** Every native consumer and producer in the ecosystem stores numeric events as contiguous AoS (`std::vector<Note<T>>` in C++, `Flat` `AnchorVec` in Python, `[]Note` in Go, `Vec<Note>` in Rust, and `cudaMemcpy` batches on GPU). Using AoS lets C++ `into_c_score` / `borrow_c_score`, Python `Flat` `AnchorVec` (via zero-allocation `FlatPin` Copy-on-Write pin released by `release()`), and Go `[]Note` → `libsymusic_c` achieve **true O(1) zero-copy export** without transposing 4 separate arrays at every boundary; only variable-length UTF-8 `lyrics`/`markers` use Arrow-style `(utf8_data, utf8_offsets)` to avoid per-string heap allocations, while NumPy columnar workflows keep `to_numpy()` / `from_numpy()`.
+**Why AoS (not SoA) in `c_score_abi.h`:** Every native consumer and producer in the ecosystem stores numeric events as contiguous AoS (`std::vector<Note<T>>` in C++, `Flat` `PyVec` in Python, `[]Note` in Go, `Vec<Note>` in Rust, and `cudaMemcpy` batches on GPU). Using AoS lets C++ `into_c_score` / `borrow_c_score`, Python `Flat` `PyVec` (via zero-allocation `FlatPin` Copy-on-Write pin released by `release()`), and Go `[]Note` → `libsymusic_c` achieve **true O(1) zero-copy export** without transposing 4 separate arrays at every boundary; only variable-length UTF-8 `lyrics`/`markers` use Arrow-style `(utf8_data, utf8_offsets)` to avoid per-string heap allocations, while NumPy columnar workflows keep `to_numpy()` / `from_numpy()`.
 
 Extensions reuse core logic across three layers without duplicating algorithms:
 
@@ -140,8 +291,8 @@ Extensions reuse core logic across three layers without duplicating algorithms:
 
 | Host / Extension | Data Carrier for `SymusicCScore` | Helper & Algorithm Reuse |
 |---|---|---|
-| **C++** (0.7) | `into_c_score(Score&&)` (`OwnedCScore`) / `borrow_c_score(const Score&)` (`CScoreView`, rvalue `= delete`) / `score_from_c_score` | `find_package(symusic)` accesses the full C++20 core directly |
-| **Python** (0.7) | `PyCapsule("symusic_c_score")` (`__symusic_c_score__()` zero-copy via `AnchorVec::FlatPin` CoW / `Score.from_capsule(obj)`) | `import symusic` runs `to()`, `clip()`, `pedals()`, `pianoroll()` natively (0.8+ adds optional `symusic._C_API` capsule) |
+| **C++** (0.7) | `into_c_score(Score&&)` (`OwnedCScore`) / `borrow_c_score(const Score&)` (`CScoreView`, rvalue `= delete`) / `score_from_c_score(const SymusicCScore& \| OwnedCScore&&)` | `find_package(symusic)` accesses the full C++20 core directly |
+| **Python** (0.7) | `PyCapsule("symusic_c_score")` (`__symusic_c_score__(*, max_version=None)` zero-copy via `PyVec::FlatPin` CoW / `Score.from_c_score(obj)` accepting protocol objects or raw capsules) | `import symusic` runs `to()`, `clip()`, `pedals()`, `pianoroll()` natively (0.8+ adds optional `symusic._C_API` capsule) |
 | **Go** (0.8+) | `cgo` passing `*C.SymusicCScore` directly over `runtime.Pinner`-pinned `[]Note` slices (zero-copy synchronous borrow) | `import symusic` uses native Go methods; heavy codecs/synth call `libsymusic_c` |
 | **Node / Bun** (0.8+) | `napi_external` wrapping `SymusicCScore*` (`sm.fromCScore` / `exportCScore`) | `import { Score } from "symusic"` uses native TS methods (0.8+ may expose `SymusicCApiV1`) |
 | **Rust** (0.7 / 0.8+) | Zero-dep `#[repr(C)]` mirror crate (`symusic-abi`) matching `c_score_abi.h` | One crate exports `SymusicCScore` to Python/Go/Node/C++ and links `libsymusic_c` (0.8+) when standalone |
@@ -153,9 +304,9 @@ Extensions reuse core logic across three layers without duplicating algorithms:
 |---|---|
 | **Arrow-style movable `SymusicCScore`** | `release(self)` frees **only** backing buffers in `private_data` (never `free(self)`), sets `self->release = NULL` and `self->private_data = NULL`, and never depends on `&self`. Works identically for stack-allocated structs in C/C++/Go and `PyCapsule` move-out (`SymusicCScore local = *ptr; ptr->release = NULL;` + rename to `"used_symusic_c_score"`, while the capsule destructor frees the outer shell and calls `ptr->release` only if unconsumed). Double-consume raises `ValueError`. |
 | **C++ compile-time escape prevention** | `into_c_score(Score&&)` returns move-only RAII `OwnedCScore` (100% self-contained, `.release_ownership()` for C/`PyCapsule`). `borrow_c_score(const Score&)` returns non-copyable, non-movable `CScoreView` with **`borrow_c_score(const Score&&) = delete`** and **no `release_ownership()`**, making borrowed pointers impossible to leak into temporaries or `PyCapsule`s. |
-| **Python `AnchorVec::FlatPin` CoW (ARM64-safe)** | `AnchorVec`'s `Flat` buffer holds `std::atomic<uint32_t> export_pins`. `__symusic_c_score__()` pins via `try_share_flat()` (`relaxed` increment, 0 allocs); `release()` decrements (`memory_order_release`) and drops `shared_ptr` with **zero `PyObject*` and zero GIL**. Every non-`const` mutation AND `share()`/`share_begin()` promotion checks `export_pins.load(memory_order_acquire) != 0` and detaches via CoW first, leaving exported buffers 100% immutable even under `del score` or concurrent edits. `Track::name`, `lyrics`, `markers`, and `SymusicCTrack[]` descriptors are copied into `private_data` (never borrow mutable `std::string`). |
+| **Python `PyVec::FlatPin` CoW (ARM64-safe)** | `PyVec`'s `Flat` buffer holds `std::atomic<uint32_t> export_pins`. `__symusic_c_score__()` pins via `try_share_flat()` (`relaxed` increment, 0 allocs); `release()` decrements (`memory_order_release`) and drops `shared_ptr` with **zero `PyObject*` and zero GIL**. Every non-`const` mutation AND `share()`/`share_begin()` promotion checks `export_pins.load(memory_order_acquire) != 0` and detaches via CoW first, leaving exported buffers 100% immutable even under `del score` or concurrent edits. `Track::name`, `lyrics`, `markers`, and `SymusicCTrack[]` descriptors are copied into `private_data` (never borrow mutable `std::string`). |
 | **Go `cgo` (`cgocheck=2` clean)** | `libsymusic_c` strictly borrows `const SymusicCScore*` synchronously and never retains pointers past return. Go pins every slice backing array with `runtime.Pinner` (`defer pinner.Unpin()`) and allocates the tiny `SymusicCTrack[]` descriptor array in C memory (`defer C.free`), achieving zero-copy without violating Go's nested-pointer rule. |
-| **Defensive consumer validation** | `Score.from_capsule` / `score_from_c_score` check `struct_size >= sizeof(SymusicCScore)`, `abi_version == 1`, `flags == 0`, `tpq >= 1`, `ttype <= 2`, non-`NULL` pointers whenever `count > 0`, monotonic `utf8_offsets`, and all field ranges per `semantics.md`, always invoking `release()` via RAII even on validation failure. |
+| **Defensive consumer validation & cross-wheel import** | `Score.from_c_score(obj)` (accepting `__symusic_c_score__()` objects or raw `PyCapsule("symusic_c_score")`) and `score_from_c_score` verify `struct_size >= sizeof(SymusicCScore)`, `abi_version == 1`, `flags == 0`, `tpq >= 1`, `ttype <= 2`, non-`NULL` pointers whenever `count > 0`, monotonic `utf8_offsets`, and all field ranges per `semantics.md`, copying linearly into mutable `std::vector` / `Flat PyVec` (~0.03 ms per 100k notes, zero cross-allocator `delete`) and always invoking `release()` via RAII even on validation failure. |
 
 ```c
 #ifndef SYMUSIC_C_SCORE_ABI_H
@@ -308,11 +459,11 @@ static inline int32_t symusic_qpm_to_mspq(double qpm) {
 #endif /* SYMUSIC_C_SCORE_ABI_H */
 ```
 
-**Deferred to 0.8+ (`bindings/c/include/symusic_c.h`):** The C99 engine library (`bindings/c/`) directly `#include`s `<symusic/c_score_abi.h>` and accepts/returns `SymusicCScore` directly alongside its first C-FFI consumer (`bindings/go` `cgo` in 0.8+), rather than introducing a second opaque `Score` handle, and may also expose a `const SymusicCApiV1*` function table to Python (`PyCapsule("symusic._C_API")`) and Node/Bun (`napi_external`). Node and Bun link the C++ `ValueStorage` core directly via N-API for MIDI/ABC wire I/O and FluidSynth synthesis while keeping `Score`/`Track`/events as native TypeScript objects ([JS & CLI](./js-cli.md)). In Go (`bindings/go`), `Score`, `Track`, and events are **native Go structs and slices** (so `score.Tracks[1].Notes[2].Pitch += 1` works natively with zero per-field `cgo` overhead and no `Score.Close()`, with straightforward Score/Track operations implemented directly in Go and verified against the shared `conformance/` suite), while **`cgo` over `bindings/c/` handles only the heavy boundaries**: MIDI/ABC I/O (`minimidi` / `symusic::abc`) and FluidSynth synthesis (`Synthesizer`, the one handle requiring `defer synth.Close()`). The C99 ABI rules are fixed now so core changes stay compatible with it:
+**Deferred to 0.8+ (`bindings/c/include/symusic_c.h`):** The pure-MIT C99 engine library (`bindings/c/`) directly `#include`s `<symusic/c_score_abi.h>` and accepts/returns `SymusicCScore` directly alongside its first C-FFI consumer (`bindings/go` `cgo` in 0.8+) for MIDI codecs and WAV encoding, while optional synth backends (`packages/symusic-fluidsynth/`, `packages/symusic-prestosynth/`) expose their own C99 libraries taking `const SymusicCScore*` directly. Node and Bun link the C++ `ValueStorage` core directly via N-API for MIDI wire I/O while keeping `Score`/`Track`/events as native TypeScript objects ([JS & CLI](./js-cli.md)). In Go (`bindings/go`), `Score`, `Track`, and events are **native Go structs and slices** (so `score.Tracks[1].Notes[2].Pitch += 1` works natively with zero per-field `cgo` overhead and no `Score.Close()`), while `cgo` over `bindings/c/` handles MIDI I/O (`minimidi`) and optional synth packages handle FluidSynth (`defer synth.Close()`). The C99 ABI rules are fixed now so core changes stay compatible with it:
 
 | Rule | Contract |
 |---|---|
-| Opaque handles | `typedef struct symusic_synthesizer symusic_synthesizer_t;` is the sole opaque handle — `Score` always crosses directly as `SymusicCScore`, and zero C++ structs or STL types appear in C headers |
+| Opaque handles | Core `libsymusic_c` needs **zero** opaque handles (`Score` always crosses directly as `SymusicCScore`); companion synth C99 libraries expose one opaque backend handle (`symusic_fluidsynth_t*`) taking `const SymusicCScore*`, and zero C++ structs or STL types appear in C headers |
 | Explicit ABI scalars | Integer fields and statuses use `<stdint.h>` fixed-width types (`int32_t`, `uint8_t`, ...), floating-point times and samples use IEEE-754 `float`/`double`, and host buffer lengths use `size_t`. No C `enum` appears in a signature or struct, because its size depends on the compiler |
 | Buffers and strings | Explicit `(uint8_t** out_data, size_t* out_len)` outputs and read-only `(const uint8_t*, size_t)` inputs; an empty input may pass `NULL` with length 0. Strings and paths are UTF-8 with an explicit length: an embedded NUL is rejected rather than truncating, and Windows paths are converted from UTF-8 |
 | Paired deallocation | Every allocated handle or byte buffer pairs with `symusic_*_free(...)`, so allocator boundaries never cross. Freeing `NULL` does nothing; a double free is undefined |

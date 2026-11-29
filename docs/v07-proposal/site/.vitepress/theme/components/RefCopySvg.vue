@@ -54,7 +54,7 @@ const { t } = useLang()
         <line x1="590" y1="110" x2="646" y2="132" stroke="#8b5cf6" stroke-width="2" marker-end="url(#rc-p)" />
         <line x1="590" y1="162" x2="646" y2="140" stroke="#8b5cf6" stroke-width="2" marker-end="url(#rc-p)" />
         <rect x="652" y="108" width="202" height="58" rx="9" class="n-purple" />
-        <text x="753" y="143" text-anchor="middle" class="t-mp">Shared anchorvec</text>
+        <text x="753" y="143" text-anchor="middle" class="t-mp">Shared pyvec</text>
       </svg>
     </div>
 

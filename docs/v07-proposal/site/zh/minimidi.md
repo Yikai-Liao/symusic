@@ -12,6 +12,10 @@ title: minimidi
 
 <MinimidiSvg />
 
+<div class="rev-strip">
+  <span><strong>快速直达：</strong><a href="/zh/headers.html#minimidi-hpp">Tier-1 <code>minimidi.hpp</code></a> · <a href="/zh/headers.html#minimidi-file">Tier-2 <code>midi_file.hpp</code></a> · <a href="/zh/headers.html#layout-minimidi">仓库目录结构</a> · <a href="/zh/headers.html#cmake-options">CMake <code>MINIMIDI_*</code> 入参</a></span>
+</div>
+
 ## Tier-1 流式读取与校验写出 (`include/minimidi/`)
 
 ```cpp

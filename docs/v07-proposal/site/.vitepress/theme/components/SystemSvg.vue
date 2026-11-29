@@ -42,7 +42,7 @@ const mode = ref<'07' | '06'>('07')
           <text x="202" y="15" class="t-lg">{{ t('0.8+ Planned', '0.8+ 规划') }}</text>
         </g>
 
-        <!-- Row 1: Host Bindings + Python-only anchorvec + CLI -->
+        <!-- Row 1: Host Bindings + Python-only pyvec + CLI -->
         <g class="click-g" @click="go('/bindings.html')">
           <rect x="16" y="46" width="204" height="72" rx="10" class="box-blue" />
           <text x="118" y="76" text-anchor="middle" class="t-node">Python (0.7)</text>
@@ -50,9 +50,9 @@ const mode = ref<'07' | '06'>('07')
         </g>
 
         <line x1="220" y1="82" x2="252" y2="82" stroke="#8b5cf6" stroke-width="2.2" marker-end="url(#ap)" />
-        <g class="click-g" @click="go('/anchorvec.html')">
+        <g class="click-g" @click="go('/pyvec.html')">
           <rect x="256" y="46" width="168" height="72" rx="10" class="box-purple" />
-          <text x="340" y="76" text-anchor="middle" class="t-node">anchorvec</text>
+          <text x="340" y="76" text-anchor="middle" class="t-node">pyvec v0.2</text>
           <text x="340" y="102" text-anchor="middle" class="t-sub">{{ t('Python only', '仅 Python 使用') }}</text>
         </g>
 
@@ -81,13 +81,13 @@ const mode = ref<'07' | '06'>('07')
         <!-- Row 2: C++20 Core + C++ / C99 / Go side consumer -->
         <g class="click-g" @click="go('/cpp.html')">
           <rect x="16" y="186" width="612" height="114" rx="12" class="box-good" />
-          <text x="36" y="218" class="t-ok-b">symusic::symusic  (C++20 Core · std::vector)</text>
+          <text x="36" y="218" class="t-ok-b">symusic::symusic  (100% MIT C++20 Core · std::vector)</text>
           <rect x="34" y="236" width="182" height="48" rx="8" class="box-inner" />
           <text x="125" y="266" text-anchor="middle" class="t-node">Score&lt;T&gt; · Track</text>
           <rect x="230" y="236" width="184" height="48" rx="8" class="box-inner" />
           <text x="322" y="266" text-anchor="middle" class="t-node">Events (12 B)</text>
           <rect x="428" y="236" width="182" height="48" rx="8" class="box-inner" />
-          <text x="519" y="266" text-anchor="middle" class="t-node">Columns · Synth</text>
+          <text x="519" y="266" text-anchor="middle" class="t-node">WAV · c_score_abi</text>
         </g>
 
         <line x1="660" y1="212" x2="632" y2="212" stroke="#10b981" stroke-width="2" marker-end="url(#ag)" />
@@ -109,29 +109,29 @@ const mode = ref<'07' | '06'>('07')
         <text x="164" y="336" class="t-mono">PRIVATE</text>
 
         <line x1="440" y1="300" x2="440" y2="358" stroke="#10b981" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ag)" />
-        <text x="452" y="336" class="t-mono">dlopen</text>
+        <text x="452" y="336" class="t-mono">c_score_abi</text>
 
-        <!-- Orthogonal routed subprocess arrow anchored directly to symusic::symusic bottom edge -->
+        <!-- Orthogonal routed external arrow anchored directly to symusic::symusic bottom edge -->
         <path d="M578,300 L578,328 L728,328 L728,358" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#aa)" />
-        <text x="653" y="320" text-anchor="middle" class="t-mono-a">subprocess</text>
+        <text x="653" y="320" text-anchor="middle" class="t-mono-a">packages/*</text>
 
-        <!-- Row 3: Private & Dynamic Backends -->
+        <!-- Row 3: Private & Companion Packages -->
         <g class="click-g" @click="go('/minimidi.html')">
           <rect x="16" y="364" width="272" height="74" rx="10" class="box-good-soft" />
           <text x="152" y="395" text-anchor="middle" class="t-node">minimidi + fmt</text>
           <text x="152" y="422" text-anchor="middle" class="t-sub">{{ t('Tier-1 & Tier-2 · in src/', 'Tier-1/2 MIDI · src/ 私有') }}</text>
         </g>
 
-        <g class="click-g" @click="go('/cpp.html')">
+        <g class="click-g" @click="go('/headers.html#layout-symusic')">
           <rect x="304" y="364" width="272" height="74" rx="10" class="box-soft" />
-          <text x="440" y="395" text-anchor="middle" class="t-node">FluidSynth 2.6+</text>
-          <text x="440" y="422" text-anchor="middle" class="t-sub">{{ t('LGPL · runtime loaded', 'LGPL · 运行时动态加载') }}</text>
+          <text x="440" y="395" text-anchor="middle" class="t-node">FluidSynth · PrestoSynth</text>
+          <text x="440" y="422" text-anchor="middle" class="t-sub">{{ t('LGPL / MIT · packages/*', 'LGPL / MIT · 独立分包') }}</text>
         </g>
 
-        <g class="click-g" @click="go('/cpp.html')">
+        <g class="click-g" @click="go('/headers.html#layout-symusic')">
           <rect x="592" y="364" width="272" height="74" rx="10" class="box-soft" />
-          <text x="728" y="395" text-anchor="middle" class="t-node">abcmidi &amp; SoundFonts</text>
-          <text x="728" y="422" text-anchor="middle" class="t-sub">{{ t('GPLv2 process · JSON list', 'GPLv2 子进程 · JSON 清单') }}</text>
+          <text x="728" y="395" text-anchor="middle" class="t-node">symusic-abc · SoundFonts</text>
+          <text x="728" y="422" text-anchor="middle" class="t-sub">{{ t('GPL pkg · JSON manifest', 'GPL 独立分包 · JSON 清单') }}</text>
         </g>
       </svg>
     </div>

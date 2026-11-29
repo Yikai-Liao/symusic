@@ -55,7 +55,7 @@ title: Shared Rules
 | **Numeric input (`Quarter` / `Second`)** | Accepts finite `f64` and rounds to stored `f32` (`Math.fround` in JS); rejects `NaN` / `±Inf` with `ValueError` and finite overflow outside `f32` with `OverflowError`. |
 | **Shifting (`shift_*`)** | `shift_time` moves every reachable event once; `shift_pitch` / `shift_velocity` move every reachable `Note` (drums included) once. Atomic rollback on any range/overflow failure. |
 | **Pianoroll (`Tick`-only)** | Axes `(mode, pitch, time)` for `Track` and `(mode, track, pitch, time)` for `Score`; half-open `pitch_range = [low, high)`; time length `end() + 1`. Skips `velocity == 0` notes; marks `onset` and `offset` for zero-duration notes; overlap resolves in list order (`encode_velocity` writes velocity else `1`); volume overflow throws `OverflowError`. |
-| **Copies & references** | Deep copies (`copy()` in Python, `clone()` in JS, copy ctor in C++, value copy in Go) share nothing; returning transforms (`clip`, `adjust_time`, `to`, `resample`) always build fresh objects. Reference-semantic bindings (Python via `anchorvec`, JS via native object refs) keep element identity through `sort`/`insert`/`del`; value-semantic bindings (C++, Go, C Application Binary Interface (ABI)) copy by value. |
+| **Copies & references** | Deep copies (`copy()` in Python, `clone()` in JS, copy ctor in C++, value copy in Go) share nothing; returning transforms (`clip`, `adjust_time`, `to`, `resample`) always build fresh objects. Reference-semantic bindings (Python via `pyvec v0.2`, JS via native object refs) keep element identity through `sort`/`insert`/`del`; value-semantic bindings (C++, Go, C Application Binary Interface (ABI)) copy by value. |
 
 </template>
 </TabGroup>

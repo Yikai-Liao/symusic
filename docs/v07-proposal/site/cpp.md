@@ -7,8 +7,12 @@ title: C++ Core
   version="0.7 · C++20"
   versionTone="green"
   title="C++ Core"
-  summary="Stdlib-only C++20 public headers, ValueStorage (std::vector) by default, strict Command-Query Separation (CQS), and runtime-loaded FluidSynth 2.6+."
+  summary="100% pure-MIT stdlib-only C++20 public headers (zero GPL/LGPL, zero dlopen/Threads), ValueStorage (std::vector), strict Command-Query Separation (CQS), and companion packages/* over c_score_abi.h."
 />
+
+<div class="rev-strip">
+  <span><strong>Direct header &amp; build browser:</strong> <a href="/headers.html#symusic-score">All public headers (<code>include/symusic/*.h</code>)</a> · <a href="/headers.html#layout-symusic">Repo layout (0.6 → 0.7)</a> · <a href="/headers.html#cmake-options">CMake <code>SYMUSIC_*</code> &amp; presets</a> · <a href="/headers.html#meta-standards">Meta-standards &amp; CLI/CI</a></span>
+</div>
 
 <TabGroup
   :tabs="[
@@ -109,40 +113,41 @@ using Score = detail::BasicScore<T, detail::ValueStorage>;
 ### Repository Layout & Legacy Cleanup (`symusic`)
 
 ```text
-include/symusic/            # Public C++20 declarations (stdlib-only) + zero-dep C99 c_score_abi.h (0.7)
-src/                        # Core C++20 sources + repo-private *_impl.h + private MIDI wire unit + optional symusic::abc
+include/symusic/            # Pure-MIT public C++20 declarations (stdlib-only) + zero-dep C99 c_score_abi.h (0.7)
+src/                        # Pure-MIT C++20 sources + repo-private *_impl.h + private MIDI wire unit (0 GPL/LGPL/dlopen)
 bindings/
-  python/                   # nanobind + anchorvec SharedStorage + private C++20 SYMZ v3 pickle codec
-  js/                       # Native TS model + Node/Bun Node-API (N-API) & WebAssembly (WASM) for MIDI/ABC/FluidSynth (0.8+)
-  c/                        # C99 Application Binary Interface (ABI) for Go/Rust/C consumers (0.8+)
-  go/                       # Native Go structs + Go-to-C bridge (cgo) over bindings/c for MIDI/ABC/FluidSynth (0.8+)
-extras/
-  abcmidi/                  # Shared GNU General Public License v2 (GPLv2) external converter recipe
-  fluidsynth/               # Shared Lesser General Public License (LGPL) dynamic runtime recipe
-assets/soundfonts.json      # Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses)
-conformance/ & testdata/    # Cross-binding semantic contracts & shared MIDI/ABC fixtures
-bench/ & tools/             # Repeatable microbenchmarks & verification Command-Line Interface (CLI)
+  python/                   # nanobind + pyvec v0.2 SharedStorage + SYMZ v3 pickle; PEP 562 lazy exports for packages/*
+  js/                       # Native TS model + Node/Bun Node-API (N-API) & WebAssembly (WASM) MIDI I/O (0.8+)
+  c/                        # Pure-MIT C99 MIDI/WAV engine library (bindings/c/include/symusic_c.h, 0.8+)
+  go/                       # Native Go structs + Go-to-C bridge (cgo) over bindings/c (0.8+)
+packages/                   # Separately licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 promise)
+  symusic-fluidsynth/       # LGPL-2.1-or-later FluidSynth 2.6+ backend (pip install "symusic[fluidsynth]", via c_score_abi.h)
+  symusic-prestosynth/      # MIT fast notes-only PrestoSynth backend (pip install "symusic[prestosynth]", via c_score_abi.h)
+  symusic-abc/              # GPL-2.0-or-later ABC backend (pip install "symusic[abc]", subprocess on Python; WASI .wasm on JS)
+assets/soundfonts.json      # Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses; shared across synth backends)
+conformance/ & testdata/    # Cross-binding semantic contracts & shared MIDI fixtures
+bench/ & tools/             # Repeatable microbenchmarks & tools/check.py governance CLI
 docs/ & skills/             # Single-owner docs (docs/README.md) & bundled agent skill
-CMakePresets.json & cmake/  # Standard presets + ConfigVersion.cmake
+CMakePresets.json & cmake/  # Standard presets (dev/debug/asan-ubsan/coverage/release/wasm) + ConfigVersion.cmake
 ```
 
 <div class="rev-strip">
-  <span><strong>Legacy cleanup:</strong> Remove <code>MANIFEST.in</code>, redundant <code>setuptools</code>/<code>scikit-build</code> build deps, <code>include/symusic/vendor/</code>, dead <code>unordered_dense.h</code>, and stray <code>pre_commit.sh</code> / <code>build_docs_with_pagefind.sh</code>.</span>
+  <span><strong>Legacy cleanup:</strong> Remove <code>MANIFEST.in</code>, redundant <code>setuptools</code>/<code>scikit-build</code> build deps, <code>include/symusic/vendor/</code>, <code>include/argparse.h</code>, core <code>synth.h</code>, dead <code>unordered_dense.h</code>, and stray <code>pre_commit.sh</code> / <code>build_docs_with_pagefind.sh</code>; package FluidSynth, PrestoSynth, and ABC separately under <code>packages/</code>.</span>
 </div>
 
 <DetailBox title="7-Pillar Style Contract, CMake Hygiene & All 7 Verified Header Defects">
 
-| Pillar | Enforceable Contract (`symusic` · `minimidi` · `anchorvec`) |
+| Pillar | Enforceable Contract (`symusic` · `minimidi` · `pyvec` — [full meta-standards & CLI/CI](/headers.html#meta-standards)) |
 |---|---|
-| **Naming** | `PascalCase` types, `snake_case` functions/members, `kPascalCase` constants; no `get_` prefix; uniform `is_empty()` / `is_silent()` / `is_sorted()` (STL `.empty()` on sequence containers only). |
+| **Naming** | `PascalCase` types, `snake_case` functions/members, trailing `_` on private `class` members (`tpq_`), `kPascalCase` constants; no `get_` prefix; uniform `is_empty()` / `is_silent()` / `is_sorted()` (STL `.empty()` on sequence containers only). |
 | **Headers** | Public `include/symusic/` uses C++20 stdlib only (`<iosfwd>` in headers, `<ostream>` in `.cpp`); `*_impl.h` live in repo-private `src/`; no `using namespace` in headers; strict include-what-you-use. |
 | **Ownership** | Pure `ValueStorage` (`std::vector`) by default; non-owning `std::span` / `std::string_view`, explicit `const std::filesystem::path&`, aggregate `*Options` structs (never bool flag chains). |
 | **Errors** | 7-class taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `CancelledError`, `runtime_error`); bans `range_error`, `length_error`, `ios_base::failure`. |
 | **Safety** | `[[nodiscard]]`, `const`-correctness, `noexcept` where non-throwing, `std::uninitialized_copy` + `std::launder`, zero union or `reinterpret_cast` type punning, checked wide narrowing. |
-| **Integers** | Standalone `minimidi` and `anchorvec` use `std::uint*_t` / `std::int*_t`; `symusic` keeps `u8..f64` inside `namespace symusic` and drops `using size_t` pollution. |
-| **Tooling & CI** | Identical `.clang-format` / `.clang-tidy`; `-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`; Continuous Integration (CI) runs AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) + 4 consumer tests (`submodule`, `FetchContent`, clean `find_package`, host `fmt`). |
+| **Integers** | Standalone `minimidi` and `pyvec` use `std::uint*_t` / `std::int*_t`; `symusic` keeps `u8..f64` inside `namespace symusic` and drops `using size_t` pollution. |
+| **Tooling & CI** | Identical `.clang-format` / `.clang-tidy`; `-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`; `tools/check.py` + `prek` + Continuous Integration (CI) runs AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) + 4 consumer tests (`submodule`, `FetchContent`, clean `find_package`, host `fmt`). |
 
-- **C++20 & CMake hygiene**: All three repos stay on C++20 (`std::span` in public headers). Require CMake `3.21+` (`PROJECT_IS_TOP_LEVEL`; `SYMUSIC_BUILD_FLUIDSYNTH` requires `3.25+`), export `VERSION` + `ConfigVersion.cmake`, drop `LANGUAGES C` from core `project()`, stop leaking link-time optimization flags onto `INTERFACE`, and move `*_impl.h` / MIDI / `{fmt}` into `src/` before marking dependencies `PRIVATE`.
+- **C++20 & CMake hygiene**: All three repos stay on C++20 (`std::span` in public headers). Pure-MIT core `symusic`, `minimidi`, and `pyvec` require CMake `3.21+` (`PROJECT_IS_TOP_LEVEL`; only optional `packages/symusic-fluidsynth/` requires `3.25+` for bundled FluidSynth), standardize core options to 8 flags (`SYMUSIC_{BUILD,INSTALL,PYTHON}_*`) + `CMakePresets.json` ([full CMake table](/headers.html#cmake-options)), export `VERSION` + `ConfigVersion.cmake`, drop `LANGUAGES C` from core `project()`, never leak link-time optimization flags onto `INTERFACE`, and move `*_impl.h` / MIDI / `{fmt}` into `src/` before marking dependencies `PRIVATE`.
 - **All 7 verified `07/pr6-api` header audit defects fixed**:
   1. `std::numeric_limits<f32>::min()` → `lowest()` in `Track::end()` / `ops::end()` (fixes all-negative float timestamps).
   2. Fix `HashDuration` concept typo → `HasDuration`.
@@ -244,7 +249,7 @@ public:
                Vec<KeySignature<T>>, Vec<Tempo<T>>, Vec<TextEvent<T>>);
 
     // In-memory codecs (from_*/to_*) vs file I/O (read_*/write_*); no unified from_file/to_file
-    // Built-in core MIDI lives on Score; optional symusic::abc provides from_abc/read_abc/to_abc/write_abc
+    // Built-in core MIDI lives on Score (GPL ABC is isolated in packages/symusic-abc/)
     [[nodiscard]] static BasicScore from_midi(
         std::span<const u8>, const MidiReadOptions& = {});
     [[nodiscard]] static BasicScore read_midi(
@@ -468,13 +473,21 @@ struct KeySignature : TimeStamp<T> {
 <template #new>
 
 ```cpp
+template<TType T>
+struct TimeStamp {
+    using ttype = T;
+    using unit  = typename T::unit;
+}; // empty tag base so numeric events stay std::is_standard_layout
+
 template<TType T> using time_input_t =
     std::conditional_t<std::same_as<T, Tick>, i64, f64>;
 
 template<TType T = Tick>
 struct Note : TimeStamp<T> {
+    typename T::unit time{0};
     typename T::unit duration{0};
-    i8 pitch{0}, velocity{64};
+    i8               pitch{0};
+    i8               velocity{64};
     Note() = default;
     Note(time_input_t<T> time, time_input_t<T> duration,
          i64 pitch, i64 velocity = 64); // Tick float = delete
@@ -488,7 +501,8 @@ struct Note : TimeStamp<T> {
 
 template<TType T = Tick>
 struct Tempo : TimeStamp<T> {
-    i32 mspq{500000}; // microseconds per quarter
+    typename T::unit time{0};
+    i32              mspq{500000}; // microseconds per quarter
     Tempo() = default; // no 2-arg ctor
     [[nodiscard]] static Tempo from_qpm(time_input_t<T> time, f64 qpm);  // Tick float = delete
     [[nodiscard]] static Tempo from_mspq(time_input_t<T> time, i64 mspq); // Tick float = delete
@@ -502,8 +516,9 @@ struct Tempo : TimeStamp<T> {
 
 template<TType T = Tick>
 struct KeySignature : TimeStamp<T> {
-    i8 fifths{0};
-    bool minor{false};
+    typename T::unit time{0};
+    i8               fifths{0};
+    bool             minor{false};
     KeySignature() = default;
     KeySignature(time_input_t<T> time, i64 fifths, bool minor = false); // Tick float = delete
     [[nodiscard]] u8 tonic() const; // floored 0..11
@@ -553,6 +568,7 @@ struct PianorollOptions {
 
 template<TType T = Tick>
 struct Pedal : TimeStamp<T> { // returned by Track::pedals(); never stored
+    typename T::unit time{0};
     typename T::unit duration{0};
     Pedal() = default;
     Pedal(time_input_t<T> time, time_input_t<T> duration); // Tick float = delete
@@ -563,7 +579,9 @@ struct Pedal : TimeStamp<T> { // returned by Track::pedals(); never stored
 
 template<TType T = Tick>
 struct ControlChange : TimeStamp<T> {
-    u8 number{0}, value{0};
+    typename T::unit time{0};
+    u8               number{0};
+    u8               value{0};
     ControlChange() = default;
     ControlChange(time_input_t<T> time, i64 number, i64 value); // both 0..127; Tick float = delete
     [[nodiscard]] std::string to_string() const;
@@ -572,7 +590,9 @@ struct ControlChange : TimeStamp<T> {
 
 template<TType T = Tick>
 struct TimeSignature : TimeStamp<T> {
-    u8 numerator{4}, denominator{4};
+    typename T::unit time{0};
+    u8               numerator{4};
+    u8               denominator{4};
     TimeSignature() = default;
     TimeSignature(time_input_t<T> time, i64 numerator, i64 denominator); // numerator 1..255; denominator power of 2 in 1..128; Tick float = delete
     [[nodiscard]] std::string to_string() const;
@@ -581,7 +601,8 @@ struct TimeSignature : TimeStamp<T> {
 
 template<TType T = Tick>
 struct PitchBend : TimeStamp<T> {
-    i32 value{0};
+    typename T::unit time{0};
+    i32              value{0};
     PitchBend() = default;
     PitchBend(time_input_t<T> time, i64 value); // -8192..8191; Tick float = delete
     [[nodiscard]] std::string to_string() const;
@@ -590,7 +611,8 @@ struct PitchBend : TimeStamp<T> {
 
 template<TType T = Tick>
 struct TextEvent : TimeStamp<T> {
-    std::string text{}; // UTF-8
+    typename T::unit time{0};
+    std::string      text{}; // UTF-8
     TextEvent() = default;
     TextEvent(time_input_t<T> time, std::string text); // Tick float = delete
     [[nodiscard]] std::string to_string() const;
@@ -675,7 +697,9 @@ template<TType T>
 template<TType T>
 CScoreView borrow_c_score(const Score<T>&&) = delete;          // blocks temporaries
 template<TType T>
-[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&);
+[[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&); // borrowing validated AoS import
+template<TType T>
+[[nodiscard]] Score<T> score_from_c_score(OwnedCScore&&);        // consuming move + immediate release
 
 class TrackPianoroll { // (mode, pitch, time)
 public:
@@ -714,9 +738,9 @@ public:
 </SideBySide>
 
 <SideBySide
-  oldLabel="0.6 synth.h (prestosynth)"
-  newLabel="0.7 synth.h (FluidSynth 2.6+ & WAV)"
-  summary="Runtime-loaded FluidSynth 2.6+ (Control Change 64 (CC64), pitch bend, 256 isolated channels), interleaved (frames, channels) audio, zero-dep WAV (16-bit Pulse-Code Modulation (PCM) default)."
+  oldLabel="0.6 synth.h (hard-linked prestosynth)"
+  newLabel="0.7 audio.h (pure-MIT WAV & RenderOptions)"
+  summary="Core stays 100% pure MIT with zero-dep WAV (16-bit Pulse-Code Modulation (PCM) default) and shared RenderOptions; concrete FluidSynth / PrestoSynth engines move to packages/symusic-{fluidsynth,prestosynth}/ over c_score_abi.h."
 >
 <template #old>
 
@@ -738,94 +762,43 @@ public:
 <template #new>
 
 ```cpp
-enum class SynthInterpolation : int {
-    None = 0, Linear = 1, FourthOrder = 4,
-    Mid = 5, High = 6, Highest = 7
-};
-struct SynthSettings {
-    int                   sample_rate   = 44100;
-    int                   polyphony     = 256;
-    f64                   gain          = 0.2;
-    SynthInterpolation    interpolation = SynthInterpolation::FourthOrder;
-    bool                  reverb        = false;
-    bool                  chorus        = false;
-    int                   cpu_cores     = 1;
-    std::filesystem::path library_path  = {}; // empty: co-located -> system
-};
+// Pure-MIT core (include/symusic/audio.h): zero dlopen, zero Threads, zero LGPL
 struct RenderOptions {
     AudioChannels         channels      = AudioChannels::Stereo;
-    std::optional<size_t> sample_frames = {};
+    std::optional<size_t> sample_frames = {}; // exact frame length
     f64                   tail_seconds  = 1.0;
     std::stop_token       stop_token    = {}; // CancelledError
 };
+
 struct AudioBuffer {
-    vec<f32> samples;
+    vec<f32> samples;          // interleaved (frames * channels)
     size_t   channels    = 0;
     int      sample_rate = 0;
 
     [[nodiscard]] size_t  sample_frames() const;
     [[nodiscard]] vec<u8> to_wav(AudioEncoding = AudioEncoding::Pcm16) const;
 };
-class Synthesizer {
-public:
-    explicit Synthesizer(const std::filesystem::path& soundfont, const SynthSettings& = {});
-    explicit Synthesizer(std::span<const u8> soundfont_bytes, const SynthSettings& = {});
-    template<TType T>
-    [[nodiscard]] AudioBuffer render(const Score<T>&, const RenderOptions& = {}) const;
-};
+
 [[nodiscard]] vec<u8> to_wav(std::span<const f32> samples, int sample_rate,
                              AudioChannels, AudioEncoding = AudioEncoding::Pcm16);
 void write_wav(const std::filesystem::path&, const AudioBuffer&,
                AudioEncoding = AudioEncoding::Pcm16);
 void write_wav(const std::filesystem::path&, std::span<const f32> samples,
                int sample_rate, AudioChannels, AudioEncoding = AudioEncoding::Pcm16);
+
+// Concrete synth backends live in independently versioned companion packages (outside 0.7 core promise):
+//   packages/symusic-fluidsynth/  (LGPL-2.1-or-later, consumes SymusicCScore zero-copy)
+//   packages/symusic-prestosynth/ (MIT,               consumes SymusicCScore zero-copy)
 ```
 
 </template>
 </SideBySide>
 
-### Optional `symusic::abc` C++20 Adapter (`include/symusic/abc.h`)
+<DetailBox title="Companion packages/ Isolation, SoundFont Manifest & Stability Boundary">
 
-```cpp
-namespace symusic::abc {
-
-struct ToolResult {
-    int         exit_code = 0;
-    std::string stdout_text;
-    std::string stderr_text;
-};
-using ProcessRunner = std::function<ToolResult(
-    std::span<const std::string_view> argv, const std::filesystem::path& workdir
-)>;
-using WarningSink = std::function<void(std::string_view message)>;
-
-struct AbcReadOptions {
-    bool                  strict     = true;
-    std::optional<int>    tune       = {}; // optional X: reference number
-    WarningSink           on_warning = {};
-    ProcessRunner         runner     = {};
-    std::filesystem::path tool_path  = {};
-};
-
-struct AbcWriteOptions {
-    WarningSink           on_warning = {};
-    ProcessRunner         runner     = {};
-    std::filesystem::path tool_path  = {};
-};
-
-template<TType T = Tick> [[nodiscard]] Score<T>    from_abc(std::string_view text, const AbcReadOptions& = {});
-template<TType T = Tick> [[nodiscard]] Score<T>    read_abc(const std::filesystem::path&, const AbcReadOptions& = {});
-template<TType T>        [[nodiscard]] std::string to_abc(const Score<T>&, const AbcWriteOptions& = {});
-template<TType T>        void                      write_abc(const std::filesystem::path&, const Score<T>&, const AbcWriteOptions& = {});
-
-} // namespace symusic::abc
-```
-
-<DetailBox title="Dynamic Loader Order, WebAssembly Backend & SoundFont Manifest">
-
-- **FluidSynth lookup**: Explicit absolute `SynthSettings::library_path` → co-located/bundled binary via `dladdr` / `GetModuleHandleExW` (never Current Working Directory, CWD) → system fallback. `Synthesizer::Backend` separates the FluidSynth C function table from `dlopen` so browser WebAssembly (WASM) can inject exports from a separate Lesser General Public License (LGPL) `fluidsynth.wasm`.
-- **Optional `symusic::abc`**: Consolidates the 328-line Python staging, tune isolation, and End-of-Track (EOT) diagnostics into one optional MIT C++ target calling external GNU General Public License v2 (GPLv2) `abc2midi` / `midi2abc` (with injectable `ProcessRunner`).
-- **`assets/soundfonts.json`**: Keeps `libcurl` and HTTPS / Transport Layer Security (TLS) out of core; one declarative JSON manifest (preset ID, URL, SHA-384 digest, license) drives ~50-line stdlib fetchers per binding. Distributions that bundle FluidSynth or `abcmidi` still carry LGPL / GPLv2 notices.
+- **100% pure-MIT core**: Core `symusic` drops `dlopen`, `Threads`, FluidSynth, PrestoSynth, and `abcmidi` completely—leaving only 8 core CMake options and a ~1–2 MB default Python wheel.
+- **Companion `packages/` (outside core 0.7 stability promise)**: `packages/symusic-fluidsynth/` (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+ + `fluidsynth.wasm` seam), `packages/symusic-prestosynth/` (MIT fast notes-only renderer), and `packages/symusic-abc/` (GPL-2.0-or-later, per-call subprocess on Python / WASI `.wasm` on JS) each ship independent `LICENSE` / `pyproject.toml` / `CMakeLists.txt` and interchange with core `symusic` zero-copy over `c_score_abi.h` (or MIDI).
+- **`assets/soundfonts.json`**: Keeps `libcurl` and HTTPS / Transport Layer Security (TLS) out of core; one declarative JSON manifest (preset ID, URL, SHA-384 digest, license) is shared across every SoundFont synth backend.
 
 </DetailBox>
 

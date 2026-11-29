@@ -1,6 +1,6 @@
 # Tri-Repo Module Boundaries
 
-Clear ownership boundaries across **`minimidi`**, **`anchorvec`**, and **`symusic`** eliminate header leaks, reference cycles, duplicated policy, and license entanglement across all language bindings.
+Clear ownership boundaries across **`minimidi`**, **`pyvec`**, and **`symusic`** eliminate header leaks, reference cycles, duplicated policy, and license entanglement across all language bindings.
 
 ## 1. `minimidi` — Standalone SMF Wire Library
 
@@ -37,17 +37,17 @@ The symusic adapter, not minimidi, owns the musical policy: note pairing, track 
 | Raw MIDI messages & `EventView::is_note_off()` | `minimidi` | MIDI 1.0 wire protocol defines only instant messages, never duration notes |
 | FIFO pairing, hanging-note policy, channel/program/drum grouping ([MIDI import](./semantics.md#midi-import)), `i32` overflow, CC64 sustain tracking | `symusic` | Performance-modeling policy tightly coupled to `ScoreBuilder` |
 
-## 3. `anchorvec` (Renamed from `pyvec`) — Zero-Cycle Binding Vector for Python
+## 3. `pyvec v0.2` — Zero-Cycle Binding Vector for Python
 
-**Conclusion:** Isolate `anchorvec` inside `bindings/python/`, the one binding that needs both C++-backed full-core performance and stable per-element references under deterministic CPython reference counting. C++ Core and the C99 ABI use plain `ValueStorage` (`std::vector`). Meanwhile, **Go (`bindings/go`)** and **JS/TS (`bindings/js`)** each keep `Score`, `Track`, and events natively in their host language—Go with native value structs and contiguous `[]Note` slices (since Go has no `[]` overloading and high per-call `cgo` cost), and JS/TS with native TypeScript classes and JS arrays (since JS `Array.push` is strictly pass-by-reference for objects, `FinalizationRegistry` runs unpredictably, and even under WebAssembly 3.0 GC a C++20 core still runs in linear memory without finalizers to release `shared_ptr` refcounts). Both Go and JS/TS implement straightforward `Score`/`Track` operations directly (verified against the shared `conformance/` suite) and cross into the C++ `ValueStorage` core (`cgo` / N-API / WASM) strictly for MIDI/ABC wire I/O (`minimidi` / `symusic::abc`) and FluidSynth `Synthesizer` (the one handle requiring `Close()` / `dispose()`), passing event lists in bulk via `EventColumns` ([JS and CLI](./js-cli.md)).
+**Conclusion:** Keep the `pyvec` name (`3rdparty/pyvec`, rewritten as **`pyvec v0.2`**) and isolate it inside `bindings/python/`, the one binding that needs both C++-backed full-core performance and stable per-element references under deterministic CPython reference counting. C++ Core and the C99 ABI use plain `ValueStorage` (`std::vector`). Meanwhile, **Go (`bindings/go`)** and **JS/TS (`bindings/js`)** each keep `Score`, `Track`, and events natively in their host language—Go with native value structs and contiguous `[]Note` slices (since Go has no `[]` overloading and high per-call `cgo` cost), and JS/TS with native TypeScript classes and JS arrays (since JS `Array.push` is strictly pass-by-reference for objects, `FinalizationRegistry` runs unpredictably, and even under WebAssembly 3.0 GC a C++20 core still runs in linear memory without finalizers to release `shared_ptr` refcounts). Both Go and JS/TS implement straightforward `Score`/`Track` operations directly (verified against the shared `conformance/` suite) and cross into the C++ `ValueStorage` core (`cgo` / N-API / WASM) strictly for MIDI wire I/O (`minimidi`) and FluidSynth `Synthesizer` (the one handle requiring `Close()` / `dispose()`), passing event lists in bulk via `EventColumns` ([JS and CLI](./js-cli.md)).
 
 - **Monotonic 3-state architecture:** `Flat` → `PagedDirect` (`kCap = 256` bitshift indexing) → `PagedIndirect`, **never implicitly demoting**, so a handle taken in one mode is not invalidated by a later mode change. This removes one class of use-after-free; free-threaded Python still needs per-container locking for concurrent mutation.
-- **Zero strong reference cycles:** Leaf 4KB-class `AlignedPage` blocks never hold external references. External `shared_ptr<T>` pushes live in a list-owned `_ext_owners` vector + freelist referenced via a **Tagged Pointer (`bit 0 = 1`)** (`max(alignof(T), 2)` slot stride supports `alignof(T) == 1`). Passes self-reinsert (`a.push_back_shared(a.share(0))`) and cross-list (`a <-> b`) zero-leak ASan/UBSan tests, and releases deleted external objects immediately.
-- **O(1) `is_flat()` / `flat_data()` & zero-copy CoW `try_share_flat()`:** Returns non-null **only** in `Mode::Flat` — zero false positives after `reverse`, `sort`, `del`, or `[::2]`. `Flat` storage carries an atomic `export_pins` counter: `try_share_flat()` returns a move-only, zero-allocation `FlatPin` (`relaxed` increment; destructor runs `fetch_sub(1, memory_order_release)` with no GIL), and every non-`const` access or `share()`/`share_begin()` upgrade checks `export_pins.load(memory_order_acquire) != 0` and detaches via Copy-on-Write (CoW) first—keeping exported `SymusicCScore` buffers 100% immutable without dangling pointers or ARM64 data races. `share(i)` is non-`const`, so concurrent reads through a `const AnchorVec` are safe while no thread mutates it.
-- **Source-level anti-fragmentation & clean C++20 STL API:** Companion `anchorvec::make_pinned<T>` (working name: the final name follows the handle type it returns, as `make_shared` follows `shared_ptr`, and drops the `pin` vocabulary) thread-local 4KB page pool for Python `Note(...)` construction. Single zero-dependency header `<anchorvec/anchorvec.hpp>` drops Python-specific spellings and negative-index `pypos` (`append`/`getitem`/`pypos`) and bundled `timsort` (`if (std::is_sorted) return; std::stable_sort(...)`; skip premature `sort_with` hook in `v0.1`), while exposing full C++-normalized bulk, slice, and storage-policy primitives: `extend` / `extend_shared` (including `std::span<const handle_type>`), `Slice{start, count, step}` (`slice_shared` / `replace_slice_shared` / `erase_slice`, single-pass O(N) and self-alias safe), `permute(std::span<const std::size_t>)` (backing single-pass Schwartzian Python `sort(key=...)` while preserving handle identity), `erase_if(Pred)`, `emplace_back`, `set_shared`, `pop`, `front`/`back`, `reserve`, `swap`, and named `iterator` / `const_iterator` / `shared_iterator` (`begin`/`end`, `cbegin`/`cend`, `share_begin`/`share_end`).
+- **Zero strong reference cycles:** Leaf 4KB-class `AlignedPage` blocks never hold external references. External `shared_ptr<T>` pushes live in a list-owned `ext_owners_` vector + freelist referenced via a **Tagged Pointer (`bit 0 = 1`)** (`max(alignof(T), 2)` slot stride supports `alignof(T) == 1`). Passes self-reinsert (`a.push_back_shared(a.share(0))`) and cross-list (`a <-> b`) zero-leak ASan/UBSan tests, and releases deleted external objects immediately.
+- **O(1) `is_flat()` / `flat_data()` & zero-copy CoW `try_share_flat()`:** Returns non-null **only** in `Mode::Flat` — zero false positives after `reverse`, `sort`, `del`, or `[::2]`. `Flat` storage carries an atomic `export_pins` counter: `try_share_flat()` returns a move-only, zero-allocation `FlatPin` (`relaxed` increment; destructor runs `fetch_sub(1, memory_order_release)` with no GIL), and every non-`const` access or `share()`/`share_begin()` upgrade checks `export_pins.load(memory_order_acquire) != 0` and detaches via Copy-on-Write (CoW) first—keeping exported `SymusicCScore` buffers 100% immutable without dangling pointers or ARM64 data races. `share(i)` is non-`const`, so concurrent reads through a `const PyVec` are safe while no thread mutates it.
+- **Source-level anti-fragmentation & clean C++20 STL API:** Finalized companion `pyvec::make_pinned<T>(Args&&...)` (`[[nodiscard]] std::shared_ptr<T>`) thread-local 4KB page pool for standalone Python `Note(...)` allocations. Single zero-dependency header `<pyvec/pyvec.hpp>` (`namespace pyvec`, class `PyVec<T>`, replacing legacy `pycontainer::pyvec`) drops Python-specific spellings and negative-index `pypos` (`append`/`getitem`/`pypos`) and bundled `timsort` (`if (std::is_sorted) return; std::stable_sort(...)`; skip premature `sort_with` hook in `v0.2`), while exposing full C++-normalized bulk, slice, and storage-policy primitives: `extend` / `extend_shared` (including `std::span<const handle_type>`), `Slice{start, count, step}` (`slice_shared` / `replace_slice_shared` / `erase_slice`, single-pass O(N) and self-alias safe), `permute(std::span<const std::size_t>)` (backing single-pass Schwartzian Python `sort(key=...)` while preserving handle identity), `erase_if(Pred)`, `emplace_back`, `set_shared`, `pop`, `front`/`back`, `reserve`, `swap`, and named `iterator` / `const_iterator` / `shared_iterator` (`begin`/`end`, `cbegin`/`cend`, `share_begin`/`share_end`).
 - **Why no `contiguous()` in Python's public API:** In-place compaction would silently sever live external `Note` references, while conditional-copy creates unpredictable aliasing on mutable containers and leaks binding storage internals. Instead, deep copies (`score.copy()`, `copy.deepcopy`) build fresh storage, flat unless the copied graph shares an element: within one list (`[n, n]`) or across lists, when two copied lists hold the same note. Bulk callers construct via `EventList.from_numpy(...)`.
 
-### Contract for anchorvec v0.1
+### Contract for `pyvec v0.2`
 
 The three modes, the 256-slot pages, the tagged pointer and the page pool are implementation choices; they may change while the performance budget and these rules hold.
 
@@ -69,63 +69,52 @@ The three modes, the 256-slot pages, the tagged pointer and the page pool are im
 
 ### Prototype Benchmarks (`-O3`; the prototype also passes ASan/UBSan)
 
-| Workload | AnchorVec V2 Result | Baseline Comparison |
+| Workload | `pyvec v0.2` Result | Baseline Comparison |
 |---|---|---|
-| Bulk 200k `Note` (`adopt` + RAM) | **12.0 B/el**, `adopt` **0.02 µs** | Matches `std::vector`; **40% less RAM** vs old `pyvec` (20 B/el) |
+| Bulk 200k `Note` (`adopt` + RAM) | **12.0 B/el**, `adopt` **0.02 µs** | Matches `std::vector`; **40% less RAM** vs `pyvec 0.6` (20 B/el) |
 | 1-element slice retention | **4.1 KB** retained | vs **2.4 MB** (**580× reduction**) |
 | External 10k `shared_ptr` append + 200k scan / random / `PagedDirect` | Append **44.9 µs**, scan **241.6 µs**, random **1,664 µs**, `kCap=256` **262.2 µs** | **8.4× faster** than ExtTable hash (379.1 µs); **1.69× faster** scan (409.1 µs); **1.40× faster** random (2,336 µs); **1.25× faster** bitshift vs `kCap=339` div/mod (326.9 µs) |
 | Sort 200k (`is_sorted` + `std::stable_sort`) | Random **11.11 ms**, sorted **0.225 ms** | **25% less time** on random (14.86 ms) and **15% less time** on sorted (0.265 ms) than `gfx::timsort` |
 
-## 4. ABC & SoundFont / `Synthesizer` Across Bindings
+## 4. Pure-MIT Audio Base & Separately Packaged `packages/` (`symusic-fluidsynth`, `symusic-prestosynth`, `symusic-abc`)
 
-**Conclusion:** Share security-critical ABC staging in one optional MIT C++ adapter; keep networking/TLS completely out of C++ core via one declarative SoundFont manifest.
+**Conclusion:** Keep core `symusic` **100% pure MIT** (zero GPL, zero LGPL, zero `dlopen`, zero `Threads`, zero `libcurl`/TLS) with shared zero-dependency `AudioBuffer` / `to_wav()` / `write_wav()` / `RenderOptions`, `assets/soundfonts.json` + `download_soundfont()`, and Python's lightweight `symusic.Synthesizer` `Protocol`. Isolate synthesizer backends and ABC into independently packaged subfolders under **`packages/`** (each carrying its own `LICENSE`, `pyproject.toml`, `CMakeLists.txt`, and pre-1.0 versioning **outside core `symusic`'s 0.7 stability promise**), all interchanging with core `symusic` through `c_score_abi.h` (`Score.from_c_score()` / `__symusic_c_score__()`) or MIDI bytes.
 
 > [!NOTE]
-> **License boundary note**
+> **License & stability boundary note**
 >
-> Runtime `dlopen` (FluidSynth) and subprocess execution (`abcmidi`) are **technical isolation boundaries** keeping the MIT C++ core free of GPL/LGPL linkage. Wheels or binary distributions that bundle FluidSynth/libsndfile or GPL-2.0-or-later `abcmidi` must still fulfill LGPL/GPL notice and source-offer obligations.
+> Excluding `packages/**`, `3rdparty/abcmidi/**`, and `3rdparty/prestosynth/**` from root `sdist.exclude` and root `CMakeLists.txt` leaves **every** core `symusic` distribution (C++ `find_package`, default ~1–2 MB Python wheel, npm/WASM, Go, CLI) **100% pure MIT**—no GPL, no LGPL, no `dlopen`, and no `Threads` required. Companion packages under `packages/` evolve independently and are **not** covered by core `symusic`'s `0.7 → 1.x` API stability promise.
 
-### ABC (`symusic::abc`)
+### Companion Packages under `packages/`
 
-- Move the 328-line security-critical staging (`_stage_input_files`, `_isolate_tune`, `_complete_midi` EOT check, diagnostics, `parseabc.c` guards) out of Python-only `_abc.py` into **one optional MIT C++ adapter `symusic::abc`** (`include/symusic/abc.h`).
-- Invokes external GPLv2 `abc2midi` / `midi2abc` out-of-process (shared recipe in `extras/abcmidi/`), with an injectable runner callback for WASM/sandboxed hosts.
-- Exposes the same 4-verb symmetry as `Score`'s MIDI API (`from_abc`, `read_abc`, `to_abc`, `write_abc`) as free functions in `namespace symusic::abc`:
+| Package Folder | PyPI Dist & Extra | License | Python User Entry | Core Integration & Runtime Strategy |
+|---|---|---|---|---|
+| `packages/symusic-fluidsynth/` | `symusic-fluidsynth`<br>`pip install "symusic[fluidsynth]"` | `LGPL-2.1-or-later` | `from symusic import FluidSynth` (PEP 562 lazy import) | Carries PR #132's FluidSynth 2.6+ backend (`interpolation`, `polyphony`, `gain`, `reverb`, `chorus`, `cpu_cores`, `library_path`, 256-track isolation, CC64, pitch bend, GM fallback, `stop_token`); reads `Score` **zero-copy** via `c_score_abi.h` (`SymusicCScore`) and exposes a C99 library usable by C++, Go, Node, and Python |
+| `packages/symusic-prestosynth/` | `symusic-prestosynth`<br>`pip install "symusic[prestosynth]"` | `MIT` | `from symusic import PrestoSynth` (PEP 562 lazy import) | Keeps the fast lightweight MIT notes-only renderer alive and independently versioned (`sample_rate`, `quality`); reads `Score` **zero-copy** via `c_score_abi.h` and satisfies `symusic.Synthesizer` `Protocol` |
+| `packages/symusic-abc/` | `symusic-abc`<br>`pip install "symusic[abc]"` | `GPL-2.0-or-later` | `Score.from_abc` / `read_abc` / `to_abc` / `write_abc` (thin lazy delegation) | Carries PR #130's staging/tune-isolation/EOT/warning work (`ABCConversionWarning`), invoking `abc2midi`/`midi2abc` in a per-call subprocess on Python (isolates `abcmidi` globals & `exit()`, 320 KB, measured 3,841 files/s on 8-thread Linux); Node/Browser can reuse unmodified `abcmidi` compiled to WASI `.wasm` (188 KB, 0 MB extra runtime) |
 
-```cpp
-namespace symusic::abc {
+- **Why explicit backend classes (`FluidSynth` / `PrestoSynth`) instead of `Synthesizer(backend=..., config={...})`:** Backends have fundamentally different settings (`FluidSynth` has `fluid_interp` / `reverb` / `cpu_cores`; `PrestoSynth` has `quality`; future `VST3`/`GPU` backends may not even take a SoundFont). Separate classes keep 100% static typing and IDE completion with zero untyped `dict`s, extras honestly name the exact backend & license (no ambiguous `symusic[synth]` or accidental GPL `symusic[all]`), and downstream code accepts any renderer via `symusic.Synthesizer` (`typing.Protocol` enforcing `sample_rate` + `render(score, *, channels=..., sample_frames=..., tail_seconds=...) -> NDArray[np.float32]`).
 
-struct ToolResult { int exit_code = 0; std::string stdout_text; std::string stderr_text; };
-using ProcessRunner = std::function<ToolResult(std::span<const std::string_view> argv,
-                                               const std::filesystem::path& workdir)>;
-using WarningSink   = std::function<void(std::string_view message)>;
+```python
+# Default `pip install symusic` is 100% pure MIT (~1-2 MB, zero LGPL/GPL).
+# Install backends explicitly by name:
+#   pip install "symusic[fluidsynth]"   # LGPL-2.1-or-later
+#   pip install "symusic[prestosynth]"  # MIT
+#   pip install "symusic[abc]"          # GPL-2.0-or-later
+from symusic import FluidSynth, Score, Synthesizer, download_soundfont, write_wav
 
-struct AbcReadOptions {
-    bool                  strict     = true; // forwarded to MIDI ScoreBuilder
-    std::optional<int>    tune       = {};   // optional X: reference number; empty => first tune
-    WarningSink           on_warning = {};   // receives abc2midi diagnostics
-    ProcessRunner         runner     = {};   // empty => default subprocess runner (abc2midi)
-    std::filesystem::path tool_path  = {};   // optional explicit abc2midi path
-};
+score = Score.read_midi("piece.mid")
+synth = FluidSynth(download_soundfont(), sample_rate=48000, interpolation="highest")
 
-struct AbcWriteOptions {
-    WarningSink           on_warning = {};   // receives midi2abc diagnostics
-    ProcessRunner         runner     = {};   // empty => default subprocess runner (midi2abc)
-    std::filesystem::path tool_path  = {};   // optional explicit midi2abc path
-};
 
-template<TType T = Tick>
-[[nodiscard]] Score<T>    from_abc(std::string_view text, const AbcReadOptions& opts = {});
-template<TType T = Tick>
-[[nodiscard]] Score<T>    read_abc(const std::filesystem::path& path, const AbcReadOptions& opts = {});
-template<TType T>
-[[nodiscard]] std::string to_abc(const Score<T>& score, const AbcWriteOptions& opts = {});
-template<TType T>
-void                      write_abc(const std::filesystem::path& path, const Score<T>& score, const AbcWriteOptions& opts = {});
-
-} // namespace symusic::abc
+def render_wav(s: Score, backend: Synthesizer, path: str) -> None:
+    audio = backend.render(
+        s, sample_frames=30 * backend.sample_rate
+    )  # zero-copy __symusic_c_score__()
+    write_wav(path, audio, backend.sample_rate)
 ```
 
-### SoundFont & `Synthesizer` (`assets/soundfonts.json`)
+### Shared Pure-MIT SoundFont Manifest & WAV Base (`assets/soundfonts.json`)
 
-- **Zero `libcurl` / TLS in C++ core.** One declarative manifest **`assets/soundfonts.json`** (preset IDs, URLs, SHA-384 digests, licenses) drives a ~50-line native-stdlib fetcher per binding (`urllib`+`hashlib` in Python, `net/http`+`crypto/sha512` in Go, `fetch`+WebCrypto in Node/Bun). `download_soundfont(force=True)` downloads to a temp file and verifies the SHA-384 digest before atomically replacing the cached file.
-- **Orthogonal synthesis build gates & WASM backend seam.** `SYMUSIC_ENABLE_SYNTH` controls whether `Synthesizer` is compiled into `symusic` (setting it `OFF` drops `Threads` and `dlopen` so single-threaded WASM and minimal embedded targets build cleanly), while `SYMUSIC_BUILD_FLUIDSYNTH` controls whether the bundled LGPL FluidSynth + `libsndfile` shared objects are built from `extras/fluidsynth/` (requiring CMake 3.25+ and the audio submodules). `Synthesizer::Backend` separates its FluidSynth C function table from the native `dlopen` loader (**explicit absolute `SynthSettings::library_path` → co-located/bundled binary next to module/executable via `dladdr`/`GetModuleHandleExW`, never CWD → system library fallback**), so a browser WASM synthesis package can supply exports from a separate LGPL `fluidsynth.wasm` instance (the WebAssembly counterpart of `dlopen`, keeping base `symusic.wasm` pure MIT). Pure event scheduling lives in `schedule_synth_events()`, and `Synthesizer(std::span<const u8>, ...)` copies and owns SoundFont bytes via `fluid_sfloader_t` because each `render()` starts from a fresh FluidSynth instance.
+- **Zero `libcurl` / TLS in C++ core.** One declarative manifest **`assets/soundfonts.json`** (preset IDs, URLs, SHA-384 digests, licenses) lives in core `symusic` and drives a ~50-line native-stdlib fetcher per binding (`urllib`+`hashlib` in Python, `net/http`+`crypto/sha512` in Go, `fetch`+WebCrypto in Node/Bun), shared across every SoundFont synth backend. `download_soundfont(force=True)` downloads to a temp file and verifies the SHA-384 digest before atomically replacing the cached file.
+- **Shared WAV & `RenderOptions` contract:** Zero-dependency MIT `AudioBuffer` / `to_wav()` / `write_wav()` (`Pcm16` default, `Float32` optional) and `RenderOptions` (`channels`, `sample_frames`, `tail_seconds`, `stop_token`) stay in core `symusic`, while FluidSynth's dynamic loader (`explicit library_path -> co-located/bundled via dladdr/GetModuleHandleExW -> system fallback`, CMake 3.25+ `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED`) and `fluidsynth.wasm` backend seam live inside `packages/symusic-fluidsynth/`.

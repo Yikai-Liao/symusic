@@ -64,12 +64,12 @@ The packages add no musical behaviour of their own: every rule that pure-TS Scor
 
 ## Object Model
 
-Node, Bun and WASM share one idiomatic JavaScript object model. Because JS `Array.prototype.push` is strictly **pass-by-reference** for objects, JS lacks deterministic destructors (`FinalizationRegistry` runs unpredictably), and even targeting WebAssembly 3.0 GC a C++20 core still runs in linear memory without finalizers ([anchorvec](./cpp-boundaries.md)), JS keeps `Score`, `Track`, and events as **native TypeScript classes and JS arrays**—matching Go's split where data lives natively in the host language and native C++/WASM engines sit strictly at the MIDI/ABC/FluidSynth boundary:
+Node, Bun and WASM share one idiomatic JavaScript object model. Because JS `Array.prototype.push` is strictly **pass-by-reference** for objects, JS lacks deterministic destructors (`FinalizationRegistry` runs unpredictably), and even targeting WebAssembly 3.0 GC a C++20 core still runs in linear memory without finalizers ([`pyvec`](./cpp-boundaries.md)), JS keeps `Score`, `Track`, and events as **native TypeScript classes and JS arrays**—matching Go's split where data lives natively in the host language and native C++/WASM engines sit strictly at the MIDI/ABC/FluidSynth boundary:
 
 - **`Score`, `Track`, and events are ordinary GC-managed JS objects.** No `using score`, no `score.free()`, and no `DISPOSED` errors on scores, tracks, or note lists. `score.tracks[1].notes[2].pitch += 1` mutates in place natively; `const n = new Note(...); track.notes.push(n); n.pitch = 64;` preserves object identity; `notes.sort()` keeps existing `Note` references bound to the same note; `notes.filter(pred)` returns a new array sharing the selected `Note` references (matching Python `filtered()`). Constructors and property setters enforce every domain invariant from [semantics.md](./semantics.md) (`0..127`, integer `Tick`, no NaN/Inf).
 - **Only `Synthesizer` holds a native/WASM engine handle.** Release it with `using` (`Symbol.dispose`) or `dispose()` (`sm.dispose()` releases any remaining runtimes/synthesizers). A `FinalizationRegistry` frees forgotten synthesizers as a backstop, not as the contract (WASM linear memory does not shrink page-by-page; Wasm 3.0 multi-memory can isolate transient allocations such as SoundFont buffers when needed). Calling `render()` on a disposed `Synthesizer` raises with code `DISPOSED`.
 - **Straightforward `Score`/`Track` operations run directly in TypeScript** (`start`, `end`, `isEmpty`, `noteCount`, `trackCount`, `pedals`, `sort`, `shiftTime`, `shiftPitch`, `shiftVelocity`, `clip`, `adjustTime`, `to`, `resample`, `beats`, `downbeats`, `pianoroll`) with zero FFI overhead, verified byte-for-byte / rule-for-rule against the shared `conformance/` test suite in CI.
-- **Native N-API / WASM boundary handles heavy codecs & synthesis.** `fromMidi` / `toMidi` (`minimidi` + `ScoreBuilder`), ABC (`symusic::abc`), and `Synthesizer.render()` (`FluidSynth`) pack/unpack event lists as bulk `EventColumns` `TypedArray`s in a single boundary crossing.
+- **Native N-API / WASM boundary handles heavy codecs & synthesis.** `fromMidi` / `toMidi` (`minimidi` + `ScoreBuilder`) and `Synthesizer.render()` (`FluidSynth`) pack/unpack event lists as bulk `EventColumns` `TypedArray`s in a single boundary crossing (core `symusic` ships zero GPL `abcmidi` binaries).
 - **Bulk column helpers match Python's `to_numpy` / `from_numpy`.** `notes.toColumns()` exports typed arrays (`Int32Array` for `Tick` times, `Float32Array` for `Quarter`/`Second` times, `Int8Array` for `pitch`/`velocity`/`fifths`), and `EventList.fromColumns(kind, columns, { ttype })` builds validated event lists from typed arrays for numeric/WebGL/ML pipelines.
 - **Audio and pianorolls are ordinary JS memory.** `AudioBuffer` (`sampleRate`, `channels`, `sampleFrames`, interleaved `Float32Array`) and `pianoroll()` (`modes`, `pitchRange`, `shape`, row-major `Uint8Array`) own JS typed arrays directly and need no `dispose()`.
 
@@ -139,8 +139,8 @@ At `30000/1001` fps and 48 kHz, 900 video frames give `1,441,440` sample frames 
 
 The `symusic` CLI ships through **both PyPI and npm** from one shared specification (identical subcommands, flags, exit codes, `--json` `schemaVersion`, stream rules, and atomic writes, verified by the shared `conformance/` CLI suite):
 
-- **PyPI (`uvx symusic` / `pip install symusic`)**: exposed as `[project.scripts] symusic = "symusic._cli:main"` using Python's standard library over the installed wheel (zero extra runtime dependencies). Because the Python wheel already bundles `abcmidi` and FluidSynth, `uvx symusic` supports MIDI, ABC, and offline rendering out of the box.
-- **npm (`npx symusic` / `bunx symusic`)**: built on top of the JS/N-API package, needing no Python for Node, Bun, and Remotion video workflows.
+- **PyPI (`uvx symusic` / `pip install symusic`)**: exposed as `[project.scripts] symusic = "symusic._cli:main"` using Python's standard library over the pure-MIT wheel (zero extra runtime dependencies; add synthesis via `uvx --with symusic-fluidsynth symusic ...` or `pip install "symusic[fluidsynth]"`, and ABC via `uvx --with symusic-abc symusic ...` or `pip install "symusic[abc]"`).
+- **npm (`npx symusic` / `bunx symusic`)**: built on top of the pure-MIT JS/N-API package, needing no Python for Node, Bun, and Remotion video workflows (optional synthesis and WASI `.wasm` ABC packages plug in separately without polluting the MIT core).
 
 The first release covers the MIDI and soundtrack workflow:
 
@@ -153,7 +153,7 @@ symusic soundfont download musescore_general_sf3
 symusic soundfont presets gm.sf3 --json
 ```
 
-`resample` and `transpose` follow as single-operation commands. ABC conversion works out of the box in the PyPI (`uvx`) distribution (bundled `abcmidi`), and reports `UNSUPPORTED` in the npm distribution until `abcmidi` binaries are bundled there.
+`resample` and `transpose` follow as single-operation commands. Because GPL-2.0-or-later ABC (`packages/symusic-abc/`) and LGPL FluidSynth (`packages/symusic-fluidsynth/`) are packaged separately, default `symusic` CLI builds across both PyPI and npm stay **100% pure MIT** and report exit code `5` (`UNSUPPORTED`) when a required optional backend package is not installed (`uvx --with symusic-fluidsynth ...`, `uvx --with symusic-abc ...`).
 
 | Contract | Rule |
 |---|---|
@@ -190,5 +190,4 @@ One soundtrack case, run on Node and Bun without an audio device and without Pyt
 ## Open Questions
 
 - **Whether a standalone Score JSON format is worth shipping.** In code-generated video workflows, AI agents already write executable TypeScript or Python against `Score` using loops, variables and helper functions, whereas whether models can reliably author and maintain flat JSON arrays of raw note events is unproven. Score JSON is therefore **not** committed for 0.8. If empirical testing later justifies a text score interchange format, it must be cross-language (`snake_case` derived from C++ `detail::event_fields` as a single validation authority, carrying top-level `tpq` and canonical integer `mspq` for lossless MIDI round-tripping) rather than a JS-only schema.
-- **How the npm package distributes GPL-2.0-or-later `abcmidi` executables** across platforms (or as a separate optional package).
 - **Stems, streaming PCM, real-time playback and framework-specific video adapters** come later and must not change `Score` or the rendering rules. Stems are not promised to sum bit-exactly to the full mix, since polyphony limits and effects are shared.

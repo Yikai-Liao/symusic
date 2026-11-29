@@ -12,6 +12,10 @@ title: minimidi
 
 <MinimidiSvg />
 
+<div class="rev-strip">
+  <span><strong>Direct links:</strong> <a href="/headers.html#minimidi-hpp">Tier-1 <code>minimidi.hpp</code></a> · <a href="/headers.html#minimidi-file">Tier-2 <code>midi_file.hpp</code></a> · <a href="/headers.html#layout-minimidi">Repo layout</a> · <a href="/headers.html#cmake-options">CMake <code>MINIMIDI_*</code> options</a></span>
+</div>
+
 ## Tier-1 Streaming Read & Checked Write (`include/minimidi/`)
 
 ```cpp

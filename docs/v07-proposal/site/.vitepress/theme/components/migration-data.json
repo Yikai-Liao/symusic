@@ -283,9 +283,9 @@
     "sev": "Breaking",
     "cat": "Synthesis & SoundFont",
     "old": "Synthesizer(sf_path=None, quality=...)",
-    "new": "Synthesizer(path_to_sf2_or_sf3)\nSynthesizer(download_soundfont(), interpolation=\"highest\")",
-    "note": "FluidSynth 2.6+ 取代 prestosynth；quality 改为具名 interpolation，传入本地路径或 download_soundfont()。",
-    "noteEn": "FluidSynth 2.6.2+ replaces prestosynth inside the wheel. Requires a local SoundFont 2/3 (SF2/SF3) path or one-click download_soundfont(); untyped quality is replaced by typed interpolation (\"none\" | \"linear\" | \"fourth_order\" | \"mid\" | \"high\" | \"highest\", default \"fourth_order\")."
+    "new": "FluidSynth(download_soundfont(), interpolation=\"highest\")\nPrestoSynth(download_soundfont(), quality=4)",
+    "note": "合成后端剥离至独立分包 packages/symusic-fluidsynth（LGPL，pip install \"symusic[fluidsynth]\"）与 symusic-prestosynth（MIT），顶层懒导入 FluidSynth / PrestoSynth，symusic.Synthesizer 改为 Protocol（packages/* 不在核心 0.7 稳定承诺内）。",
+    "noteEn": "Synthesis leaves the pure-MIT default wheel for independently packaged packages/symusic-fluidsynth/ (pip install \"symusic[fluidsynth]\", LGPL-2.1-or-later) and packages/symusic-prestosynth/ (pip install \"symusic[prestosynth]\", MIT), exposed via lazy top-level imports FluidSynth / PrestoSynth while symusic.Synthesizer becomes a typing.Protocol (packages/* are excluded from core 0.7 stability)."
   },
   {
     "lang": "Python",
@@ -418,7 +418,7 @@
     "sev": "Breaking",
     "cat": "Synthesis & SoundFont",
     "old": "Synthesizer(sf_path=p)\nSynthesizer(p, 44100)",
-    "new": "Synthesizer(soundfont=p)\nSynthesizer(p, sample_rate=44100)",
+    "new": "FluidSynth(soundfont=p)\nFluidSynth(p, sample_rate=44100)",
     "note": "sf_path 改名 soundfont，后续参数全部强制关键字传入；tail_seconds 移至 render() 选项。",
     "noteEn": "sf_path is renamed to soundfont, and all options after soundfont (sample_rate, polyphony, gain, interpolation, reverb, chorus, cpu_cores) are keyword-only. Passing sf_path= or a positional sample_rate raises TypeError. tail_seconds is an option of render()."
   },
@@ -518,8 +518,8 @@
     "cat": "C++ Core & Storage",
     "old": "ScoreNative<Tick>\nto_native(shared) / to_shared(native)",
     "new": "Score<Tick>  // single template arg",
-    "note": "废除 pyvec 与 *Native 双套类型：公开单模板参数 Score<T = Tick>（固定 ValueStorage），Python 内部独占 anchorvec。",
-    "noteEn": "Drops pyvec and *Native types from the C++ core. Public C++ exposes single-parameter Score<T = Tick> and Track<T = Tick> over detail::ValueStorage (std::vector), keeping storage-generic detail::BasicScore<T, S> and detail::BasicTrack<T, S> internal; bindings/python/ supplies SharedStorage backed by anchorvec."
+    "note": "废除 pyvec 与 *Native 双套类型：公开单模板参数 Score<T = Tick>（固定 ValueStorage），Python 内部独占 pyvec v0.2（pyvec::PyVec）。",
+    "noteEn": "Drops pyvec and *Native types from the C++ core. Public C++ exposes single-parameter Score<T = Tick> and Track<T = Tick> over detail::ValueStorage (std::vector), keeping storage-generic detail::BasicScore<T, S> and detail::BasicTrack<T, S> internal; bindings/python/ supplies SharedStorage backed by pyvec v0.2 (pyvec::PyVec)."
   },
   {
     "lang": "C++",
@@ -625,9 +625,9 @@
     "sev": "C++ Core",
     "cat": "C++ Core & Storage",
     "old": "Synthesizer(soundfont, sample_rate, quality)\n-> psynth::AudioData",
-    "new": "Synthesizer(soundfont, {.sample_rate = 44100})\nrender(score, {.channels = AudioChannels::Mono}) -> AudioBuffer",
-    "note": "动态加载 FluidSynth 2.6+ 取代 prestosynth；拆分 SynthSettings 与 RenderOptions（含 sample_frames 与 stop_token）。",
-    "noteEn": "Runtime-loaded FluidSynth 2.6+ (Lesser General Public License, LGPL) replaces prestosynth. Splits SynthSettings (including optional library_path, gain = 0.2, interpolation, cpu_cores = 1) from per-call RenderOptions (channels, sample_frames, tail_seconds, stop_token). Renders pitch bends, Control Change 64 (CC64) sustain, and controls with fresh state per call (up to 256 tracks, drum Bank 128 lock, and General MIDI preset fallback)."
+    "new": "// Core: AudioBuffer / RenderOptions / to_wav / write_wav\n// Backends: packages/symusic-{fluidsynth,prestosynth}/",
+    "note": "纯 MIT 核心只保留零依赖 AudioBuffer、RenderOptions 与 to_wav/write_wav（audio.h）；FluidSynth 2.6+ 与 PrestoSynth 迁至独立分包 packages/*，经 c_score_abi.h 零拷贝渲染（不纳入核心 0.7 稳定承诺）。",
+    "noteEn": "Pure-MIT symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). Concrete synth engines move to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+) and packages/symusic-prestosynth/ (MIT) consuming SymusicCScore zero-copy via c_score_abi.h (outside core 0.7 stability promise)."
   },
   {
     "lang": "C++",
@@ -636,7 +636,7 @@
     "old": "read_file(path)\nwrite_file(path, buf)",
     "new": "Score<Tick>::read_midi(path, opts)\nscore.write_midi(path)",
     "note": "移除通用裸字节读写函数 read_file / write_file；MIDI 文件直走 Score::read_midi / write_midi，WAV 直走 write_wav。",
-    "noteEn": "Raw byte file helpers (read_file, write_file, read_score_file) leave the public C++ surface; use <fstream> for arbitrary bytes, write_wav for WAV, and Score<T>::read_midi(path, opts) / score.write_midi(path) for MIDI files (rejecting directories and named pipes (FIFOs) via std::filesystem::filesystem_error). ABC files go through matching free functions (read_abc/write_abc) in the optional symusic::abc adapter."
+    "noteEn": "Raw byte file helpers (read_file, write_file, read_score_file) leave the public C++ surface; use <fstream> for arbitrary bytes, write_wav for WAV, and Score<T>::read_midi(path, opts) / score.write_midi(path) for MIDI files (rejecting directories and named pipes (FIFOs) via std::filesystem::filesystem_error). ABC lives in optional packages/symusic-abc/ (pip install \"symusic[abc]\")."
   },
   {
     "lang": "C++",
@@ -654,6 +654,6 @@
     "old": "Linked prestosynth + pyvec\n+ vendored include/argparse.h",
     "new": "find_package(symusic REQUIRED)\nsymusic::symusic (cxx_std_20)",
     "note": "公共头文件仅依赖 C++20 标准库，minimidi 与 fmt 均改为 PRIVATE 链接，清理 vendor/ 与 include/argparse.h。",
-    "noteEn": "Clean, stdlib-only public C++20 headers (CMakeLists.txt, cmake/InstallCore.cmake) with minimidi and fmt linked PRIVATE and without prestosynth, anchorvec (formerly pyvec), zpp_bits, vendor/, or include/argparse.h."
+    "noteEn": "Clean, stdlib-only public C++20 headers (CMakeLists.txt, cmake/InstallCore.cmake) with minimidi and fmt linked PRIVATE and without prestosynth, pyvec, zpp_bits, vendor/, or include/argparse.h."
   }
 ]

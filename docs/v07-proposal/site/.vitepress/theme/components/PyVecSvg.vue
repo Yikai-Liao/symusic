@@ -22,7 +22,7 @@ const benches = [
         <span>{{ t('Measured Gains (-O3 · AddressSanitizer / UndefinedBehaviorSanitizer clean)', '重写 pyvec 的实测收益（-O3 · AddressSanitizer / UndefinedBehaviorSanitizer 通过）') }}</span>
         <span class="legend">
           <i class="lg old"></i> 0.6 / Baseline
-          <i class="lg new"></i> 0.7 anchorvec
+          <i class="lg new"></i> 0.7 pyvec v0.2
         </span>
       </div>
       <div class="bench-grid">
@@ -109,7 +109,7 @@ const benches = [
               <path d="M0,1 L9,5 L0,9 z" fill="#8b5cf6" />
             </marker>
           </defs>
-          <text x="18" y="34" class="t-b">Mode::PagedIndirect — Slot Array + Tagged Pointer (bit0 = 1) + _ext_owners</text>
+          <text x="18" y="34" class="t-b">Mode::PagedIndirect — Slot Array + Tagged Pointer (bit0 = 1) + ext_owners_</text>
           <text x="18" y="62" class="t-s">{{ t('Entered on sort / insert / erase / push_back_shared(ext). Pages hold zero external refs → zero cycles.', 'sort / insert / erase 或加入外部 shared_ptr 时进入。4KB 页不存外部引用 → 零循环引用。') }}</text>
 
           <rect x="18" y="92" width="218" height="48" rx="7" class="cell-g" />
@@ -125,7 +125,7 @@ const benches = [
           <text x="436" y="135" text-anchor="middle" class="t-s">{{ t('direct T* · zero external refs', '直指自有页 T* · 无外部引用') }}</text>
 
           <rect x="300" y="152" width="272" height="62" rx="9" class="page-box-p" />
-          <text x="436" y="179" text-anchor="middle" class="t-mono-p">list._ext_owners[idx]</text>
+          <text x="436" y="179" text-anchor="middle" class="t-mono-p">list.ext_owners_[idx]</text>
           <text x="436" y="203" text-anchor="middle" class="t-s">{{ t('freelist of external shared_ptr', '列表侧管理外部 shared_ptr') }}</text>
 
           <line x1="572" y1="183" x2="614" y2="183" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#a-p2)" />

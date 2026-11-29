@@ -55,7 +55,7 @@ title: 共享规则
 | **数值输入（`Quarter` / `Second`）** | 接收有限 `f64` 并舍入为存储 `f32`（JS 用 `Math.fround`）；拒绝 `NaN` / `±Inf`（`ValueError`），有限值超出 `f32` 抛 `OverflowError`。 |
 | **平移（`shift_*`）** | `shift_time` 对每个可达事件仅平移一次；`shift_pitch` / `shift_velocity` 对每个可达 `Note`（含鼓轨）仅平移一次；任意越界或溢出均原子回滚。 |
 | **钢琴卷帘（仅 `Tick`）** | `Track` 轴序 `(mode, pitch, time)`、`Score` 轴序 `(mode, track, pitch, time)`；半开音域 `pitch_range = [low, high)`，时间长度 `end() + 1`。跳过 `velocity == 0` 音符，零时长音符标记 `onset` 与 `offset`；重叠按列表顺序覆盖（`encode_velocity` 写力度否则写 `1`）；体量溢出抛 `OverflowError`。 |
-| **拷贝与引用语义** | 深拷贝（Python `copy()`、JS `clone()`、C++ 拷贝构造、Go 值拷贝）完全独立；返回型变换（`clip` / `adjust_time` / `to` / `resample`）总是构造新对象。引用语义绑定（Python `anchorvec`、JS 原生对象引用）在 `sort`/`insert`/`del` 后保持元素身份；值语义绑定（C++、Go、C Application Binary Interface (ABI)）按值拷贝。 |
+| **拷贝与引用语义** | 深拷贝（Python `copy()`、JS `clone()`、C++ 拷贝构造、Go 值拷贝）完全独立；返回型变换（`clip` / `adjust_time` / `to` / `resample`）总是构造新对象。引用语义绑定（Python `pyvec v0.2`、JS 原生对象引用）在 `sort`/`insert`/`del` 后保持元素身份；值语义绑定（C++、Go、C Application Binary Interface (ABI)）按值拷贝。 |
 
 </template>
 </TabGroup>

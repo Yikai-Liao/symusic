@@ -1,21 +1,21 @@
 # Native C++ API & Language Standard
 
-symusic 0.7 establishes a C++-first **C++20** core (`symusic::symusic`, default `ValueStorage`). The Python binding uses it in 0.7; the Node/Bun, WASM and Go bindings that follow share it ([JS & CLI direction](./js-cli.md)). Public headers under `include/symusic/` expose declarations only and depend solely on the C++20 standard library: `minimidi` and `{fmt}` are `PRIVATE` implementation dependencies, storage-generic `*_impl.h` templates live in repo-private `src/`, and the core links no `anchorvec`, no `zpp_bits`, no `libcurl`/TLS and nothing under the GPL. Behaviour that every binding must reproduce, such as clip windows, rounding and MIDI export, is specified once in [semantics.md](./semantics.md); this page gives the C++ spelling.
+symusic 0.7 establishes a **100% pure MIT**, C++-first **C++20** core (`symusic::symusic`, default `ValueStorage`). The Python binding uses it in 0.7; the Node/Bun, WASM and Go bindings that follow share it ([JS & CLI direction](./js-cli.md)). Public headers under `include/symusic/` expose declarations only and depend solely on the C++20 standard library: `minimidi` and `{fmt}` are `PRIVATE` implementation dependencies, storage-generic `*_impl.h` templates live in repo-private `src/`, and the core links no `pyvec`, no `zpp_bits`, no `libcurl`/TLS, no `dlopen`/`Threads`, and nothing under the GPL or LGPL (synthesizer backends and ABC live in separately packaged `packages/symusic-{fluidsynth,prestosynth,abc}/` over `c_score_abi.h`). Behaviour that every binding must reproduce, such as clip windows, rounding and MIDI export, is specified once in [semantics.md](./semantics.md); this page gives the C++ spelling.
 
 ## Layered Architecture
 
 ```text
-bindings/python (nanobind + anchorvec SharedStorage + private C++20 SYMZ v3 pickle)
-bindings/js (TS model + Node/Bun N-API & WASM I/O/synth)   bindings/c & bindings/go (Go structs + cgo)   C++ (find_package)
+bindings/python (nanobind + pyvec v0.2 SharedStorage + SYMZ v3 pickle; lazy extras for packages/*)
+bindings/js (TS model + Node/Bun N-API & WASM MIDI I/O)   bindings/c & bindings/go (Go structs + cgo)   C++ (find_package)
         │                                                           │                         │
         └─────────────────────────────┬─────────────────────────────┴─────────────────────────┘
                                       ▼
-               symusic::symusic  (Pure C++20 Core · ValueStorage · Stdlib-Only Public Headers)
-                     Score<T> · Track · Event · EventColumns<E> · Pianoroll
-          ┌─────────────────────┬─────────────────────────┬─────────────────────────┐
-          ▼                     ▼                         ▼                         ▼
-  minimidi + fmt        symusic::abc (MIT)       symusic::synth (LGPL)     assets/soundfonts.json
-  (PRIVATE to src/)     extras/abcmidi GPLv2     dlopen / injected table   per-binding stdlib fetch
+       symusic::symusic  (100% Pure MIT C++20 Core · ValueStorage · Stdlib-Only Headers · 0 GPL/LGPL)
+             Score<T> · Track · Event · EventColumns<E> · Pianoroll · AudioBuffer/WAV · c_score_abi.h
+        ┌─────────────────────────────┴─────────────────────────────┐
+        ▼                                                           ▼
+  minimidi + fmt                                       packages/* (zero-copy c_score_abi.h / MIDI)
+  (PRIVATE to src/)              symusic-fluidsynth (LGPL) · symusic-prestosynth (MIT) · symusic-abc (GPL)
 ```
 
 ## Native C++ API Alignment
@@ -28,9 +28,9 @@ Reconciling `origin/07/pr6-api` headers with finalized Python 0.7 ([RFC #136](./
 | Event constructors & `Note` defaults | `i8` pitch/velocity; constructors take the storage types, so `Note(0, 480, 300, 64)` wraps; the constructor with arguments requires `velocity`, and default construction sets it to `0`; redundant `start()` | Checked wide inputs across constructors and scalar time methods (`shift_time`, `clip`, `beats`, `downbeats`, `to`, `resample`, `convert_time`): `Tick` times and durations arrive as `i64` (with floating-point overloads `= delete`d, throwing `std::overflow_error` outside `i32`), `Quarter`/`Second` times and durations arrive as `f64` (`std::invalid_argument` on NaN/Inf, `std::overflow_error` outside finite `f32`), and musical integers arrive as `i64` (`pitch` and `velocity` `0..127`, `duration >= 0`). `i8` storage, default `velocity = 64` (`0x40`), drop `start()` (keep `.time`, `.end()`). Fields stay public; assigning one is unchecked, and every encoder validates what it writes. MIDI export skips silent notes (`velocity == 0` or `duration == 0`) and rejects a `tpq` outside `1..32767` ([MIDI export](./semantics.md#midi-export)) |
 | `Tempo` construction | `Tempo::from_qpm(t, 120.0)` exists, but brace initialization `Tempo<Tick>{0, 120}` silently means `120 µs/quarter` (500,000 QPM) | `Tempo` has no two-number constructor, so `Tempo<Tick>{0, 120}` no longer compiles. Every construction names its unit: `Tempo::from_qpm(t, 120.0)` or `Tempo::from_mspq(t, 500000)` (`mspq` = microseconds per quarter); static converters `qpm_to_mspq` / `mspq_to_qpm` |
 | `clip`/`trim` & `adjust_time` | `clip(start, end, bool clip_end)`; `trim(start, end, min_overlap, start_mode, end_mode)` with string modes; mutating free `void ops::adjust_time` | `clip(start, end, const ClipOptions& = {})`; `ClipOptions` holds `head` (default `ClipMode::Drop`) and `tail` (default `ClipMode::Keep`) of `enum class ClipMode { Keep, Drop, Cut }`; `trim`, `min_overlap` and mutating `ops::*` helpers go; returning `score.adjust_time(orig, target)` taking `span`. Both follow [clip](./semantics.md#clip) and [adjust_time](./semantics.md#warping-time) |
-| File I/O, free helpers & members | Free `read_file`/`write_file`, `read_score(path, format, decode_abc)` and `read_score_file(path)` returning bytes; free `convert` / `resample` / `pianoroll`; public `repr.h` pulling `<fmt/...>` | Minimal public header surface splitting pure in-memory codecs (`from_*`/`to_*`) from file I/O (`read_*`/`write_*`), with no generic `from_file`/`to_file` or `DataFormat` enum: core MIDI lives on `Score` as `Score::from_midi(bytes, opts)` / `to_midi()` and `Score::read_midi(path, opts)` / `write_midi(path)` (raw `read_file`/`write_file`, `read_score`, `serialize`/`deserialize`, and `<fmt/...>` leave public headers). Optional `symusic::abc` exposes matching free functions (`from_abc`, `read_abc`, `to_abc`, `write_abc`) in its own header ([boundaries](./cpp-boundaries.md)). Members `to<To>()` (explicitly instantiated for all `3 × 3` unit pairs), single-step `resample()`, `Tick`-only `pianoroll()`; free `sort_tracks`, `sort_events`, `is_sorted`, `convert_time`, `convert_times`, and `events_from_columns` serve `std::vector`/`std::span` |
-| `Pianoroll` & `Synthesizer` | `operator()` returns `T*`, non-`const get()`, `release()` hands out a raw `uint8_t*` for `delete[]`; no score-level declaration; `Synthesizer` requires absolute `library_path`; `render(score, bool stereo = true)` | Backed by `vec<pianoroll_t>`: `operator()` returns `T&` (+ `const`), `const get()`, `span` view, O(1) `take() &&`, `ScorePianoroll` declared in full, `std::overflow_error` on volume overflow. `render(score, const RenderOptions& = {})` with `channels` (`Mono`, `Stereo`), `sample_frames`, `tail_seconds`, and cooperative `std::stop_token` cancellation; `Synthesizer(soundfont, const SynthSettings& = {})` (+ `span<const u8>` via `fluid_sfloader_t`) moves optional `library_path` into `SynthSettings` and adds `gain = 0.2`, FluidSynth 2.6 `interpolation`, and `cpu_cores = 1` |
-| Emptiness idiom | `Score::empty()`, `Track::empty()`, `Note::empty()` | Uniform `is_*` predicates in C++ and Python: `Score::is_empty()`, `Track::is_empty()`, `Note::is_silent()` ([emptiness](./semantics.md#bounds-and-emptiness); only STL sequence containers like `std::vector` / `anchorvec` keep `.empty()`). Later bindings follow their host's predicate spelling |
+| File I/O, free helpers & members | Free `read_file`/`write_file`, `read_score(path, format, decode_abc)` and `read_score_file(path)` returning bytes; free `convert` / `resample` / `pianoroll`; public `repr.h` pulling `<fmt/...>` | Minimal public header surface splitting pure in-memory codecs (`from_*`/`to_*`) from file I/O (`read_*`/`write_*`), with no generic `from_file`/`to_file` or `DataFormat` enum: core MIDI lives on `Score` as `Score::from_midi(bytes, opts)` / `to_midi()` and `Score::read_midi(path, opts)` / `write_midi(path)` (raw `read_file`/`write_file`, `read_score`, `serialize`/`deserialize`, and `<fmt/...>` leave public headers; GPL ABC leaves `symusic` completely for standalone `symusic-abc`, [boundaries](./cpp-boundaries.md)). Members `to<To>()` (explicitly instantiated for all `3 × 3` unit pairs), single-step `resample()`, `Tick`-only `pianoroll()`; free `sort_tracks`, `sort_events`, `is_sorted`, `convert_time`, `convert_times`, and `events_from_columns` serve `std::vector`/`std::span` |
+| `Pianoroll` & Audio / Synth | `operator()` returns `T*`, non-`const get()`, `release()` hands out a raw `uint8_t*` for `delete[]`; no score-level declaration; `Synthesizer` hard-links `prestosynth` | Backed by `vec<pianoroll_t>`: `operator()` returns `T&` (+ `const`), `const get()`, `span` view, O(1) `take() &&`, `ScorePianoroll` declared in full, `std::overflow_error` on volume overflow. Core keeps only zero-dep pure-MIT `AudioBuffer`, `RenderOptions` (`channels`, `sample_frames`, `tail_seconds`, `stop_token`), and `to_wav()` / `write_wav()` (`include/symusic/audio.h`), while concrete synth engines (`FluidSynth`, `PrestoSynth`) move into separately packaged `packages/symusic-{fluidsynth,prestosynth}/` consuming `SymusicCScore` zero-copy over `c_score_abi.h` (independently versioned, outside core 0.7 stability promise) |
+| Emptiness idiom | `Score::empty()`, `Track::empty()`, `Note::empty()` | Uniform `is_*` predicates in C++ and Python: `Score::is_empty()`, `Track::is_empty()`, `Note::is_silent()` ([emptiness](./semantics.md#bounds-and-emptiness); only STL sequence containers like `std::vector` / `pyvec` keep `.empty()`). Later bindings follow their host's predicate spelling |
 | Sorting | `sort(bool reverse = false)` | `sort(SortOrder order = SortOrder::Ascending)`, because a setting is never a `bool` parameter ([conventions](../development/conventions.md#language-rules)); Python keeps `reverse=` as `list.sort` does. Stable, with the keys in [sort keys](./semantics.md#sort-keys) |
 | Copies | A `copy()` member on every event, track and score | No `copy()` member: value types copy with their copy constructor (`auto y = x;`), which with `ValueStorage` shares nothing. Python keeps `copy()` |
 
@@ -50,11 +50,11 @@ Reconciling `origin/07/pr6-api` headers with finalized Python 0.7 ([RFC #136](./
 > [!TIP]
 > **Finalized Decision**
 >
-> `symusic`, `minimidi` and `anchorvec` stay on **C++20** (`cxx_std_20`). Lowering to C++17 would help only hosts that cannot compile C++20: Android NDK r23–r25, whose libc++ lacks `std::ranges::sort`, hosts pinned to `/std:c++17` such as ROS 2 and older JUCE projects, and old Xcode toolchains. The planned C ABI, JS/WASM and Go `cgo` bindings consume a compiled library and do not depend on its language standard. The cost would be rewriting about 178 constrained template parameters, 23 `requires` clauses and 125 `std::span` uses at #134.
+> `symusic`, `minimidi` and `pyvec` stay on **C++20** (`cxx_std_20`). Lowering to C++17 would help only hosts that cannot compile C++20: Android NDK r23–r25, whose libc++ lacks `std::ranges::sort`, hosts pinned to `/std:c++17` such as ROS 2 and older JUCE projects, and old Xcode toolchains. The planned C ABI, JS/WASM and Go `cgo` bindings consume a compiled library and do not depend on its language standard. The cost would be rewriting about 178 constrained template parameters, 23 `requires` clauses and 125 `std::span` uses at #134.
 >
 > Lowering later stays possible without breaking callers as long as public signatures do not change. The one exception is vocabulary types in signatures: `std::span` must either stay or be replaced before 0.7 freezes the API, so that choice is settled now: public signatures keep `std::span`.
 
-`zpp_bits` (6,058-line header) is still removed from the core, for a different reason: it serves only the Python pickle. C++ interchange uses MIDI, and `bindings/python/` owns a private C++20 little-endian **`SYMZ v3`** codec compiled into `symusic._core`. When an event type's in-memory bytes equal its canonical little-endian wire record and its list is flat (`anchorvec` `is_flat()`), the codec copies the list in one `memcpy`; other lists are encoded field by field. The target is pickling no slower than 0.6, measured before the codec merges.
+`zpp_bits` (6,058-line header) is still removed from the core, for a different reason: it serves only the Python pickle. C++ interchange uses MIDI, and `bindings/python/` owns a private C++20 little-endian **`SYMZ v3`** codec compiled into `symusic._core`. When an event type's in-memory bytes equal its canonical little-endian wire record and its list is flat (`pyvec` `is_flat()`), the codec copies the list in one `memcpy`; other lists are encoded field by field. The target is pickling no slower than 0.6, measured before the codec merges.
 
 ## Finalized C++ 0.7 API Synopsis
 
@@ -98,29 +98,7 @@ struct PianorollOptions {
 enum class AudioChannels : u8 { Mono = 1, Stereo = 2 };
 enum class AudioEncoding : u8 { Pcm16, Float32 }; // WAV sample encoding (zero-dep MIT)
 
-// 1-to-1 with FluidSynth 2.6+ fluid_interp (FLUID_INTERP_7THORDER deprecated upstream)
-enum class SynthInterpolation : int {
-    None        = 0, // FLUID_INTERP_NONE
-    Linear      = 1, // FLUID_INTERP_LINEAR
-    FourthOrder = 4, // FLUID_INTERP_4THORDER (default, 4-point cubic)
-    Mid         = 5, // FLUID_INTERP_MID (11th-order Hann-windowed sinc)
-    High        = 6, // FLUID_INTERP_HIGH (17th-order Hann-windowed sinc)
-    Highest     = 7, // FLUID_INTERP_HIGHEST (25th-order Hann-windowed sinc)
-};
-
-// Fixed for the lifetime of a Synthesizer.
-struct SynthSettings {
-    int                   sample_rate   = 44100;                           // 8000..96000 Hz
-    int                   polyphony     = 256;                             // 1..65535
-    f64                   gain          = 0.2;                             // 0.0..10.0 (synth.gain)
-    SynthInterpolation    interpolation = SynthInterpolation::FourthOrder; // FluidSynth 2.6+
-    bool                  reverb        = false;                           // synth.reverb.active
-    bool                  chorus        = false;                           // synth.chorus.active
-    int                   cpu_cores     = 1;   // 1..256 (synth.cpu-cores); speed only: a FluidSynth built without threads renders on one core
-    std::filesystem::path library_path  = {}; // empty => co-located/bundled -> system fallback; non-empty => must be absolute
-};
-
-// Chosen per render() call.
+// Universal per-render contract shared across every synth backend package (packages/symusic-*).
 struct RenderOptions {
     AudioChannels         channels      = AudioChannels::Stereo;
     std::optional<size_t> sample_frames = {};  // exact output length; empty => natural length
@@ -138,11 +116,20 @@ All events inherit the empty tag `TimeStamp<T>` (`using ttype = T; using unit = 
 ```cpp
 namespace symusic {
 
+// Empty tag base (zero data members) so every numeric event stays std::is_standard_layout
+// and byte-identical to SymusicC* in c_score_abi.h.
+template<TType T>
+struct TimeStamp {
+    using ttype = T;
+    using unit  = typename T::unit;
+};
+
 template<TType T>
 using time_input_t = std::conditional_t<std::same_as<T, Tick>, i64, f64>;
 
 template<TType T = Tick>
 struct Note : TimeStamp<T> {
+    typename T::unit time{0};
     typename T::unit duration{0};
     i8               pitch{0};
     i8               velocity{64}; // default 64 (MIDI 1.0 0x40)
@@ -163,6 +150,7 @@ struct Note : TimeStamp<T> {
 
 template<TType T = Tick>
 struct Pedal : TimeStamp<T> { // returned by Track::pedals(); never stored
+    typename T::unit time{0};
     typename T::unit duration{0};
 
     Pedal() = default;
@@ -178,7 +166,9 @@ struct Pedal : TimeStamp<T> { // returned by Track::pedals(); never stored
 
 template<TType T = Tick>
 struct ControlChange : TimeStamp<T> {
-    u8 number{0}, value{0};
+    typename T::unit time{0};
+    u8               number{0};
+    u8               value{0};
 
     ControlChange() = default;
     ControlChange(time_input_t<T> time, i64 number, i64 value); // both 0..127
@@ -191,7 +181,9 @@ struct ControlChange : TimeStamp<T> {
 
 template<TType T = Tick>
 struct TimeSignature : TimeStamp<T> {
-    u8 numerator{4}, denominator{4};
+    typename T::unit time{0};
+    u8               numerator{4};
+    u8               denominator{4};
 
     TimeSignature() = default;
     TimeSignature(time_input_t<T> time, i64 numerator, i64 denominator); // numerator 1..255; denominator a power of 2 in 1..128
@@ -204,8 +196,9 @@ struct TimeSignature : TimeStamp<T> {
 
 template<TType T = Tick>
 struct KeySignature : TimeStamp<T> {
-    i8   fifths{0};    // -7..7 sharps/flats (replaces key)
-    bool minor{false}; // replaces i8 tonality
+    typename T::unit time{0};
+    i8               fifths{0};    // -7..7 sharps/flats (replaces key)
+    bool             minor{false}; // replaces i8 tonality
 
     KeySignature() = default;
     KeySignature(time_input_t<T> time, i64 fifths, bool minor = false);
@@ -219,7 +212,8 @@ struct KeySignature : TimeStamp<T> {
 
 template<TType T = Tick>
 struct Tempo : TimeStamp<T> {
-    i32 mspq{500000}; // microseconds per quarter, > 0; MIDI export requires <= 16777215 (reverts #134's microseconds_per_quarter)
+    typename T::unit time{0};
+    i32              mspq{500000}; // microseconds per quarter, > 0; MIDI export requires <= 16777215 (reverts #134's microseconds_per_quarter)
 
     Tempo() = default; // no two-number constructor: Tempo<Tick>{0, 120} does not compile
     [[nodiscard]] static Tempo         from_qpm(time_input_t<T> time, f64 qpm);
@@ -239,7 +233,8 @@ struct Tempo : TimeStamp<T> {
 
 template<TType T = Tick>
 struct PitchBend : TimeStamp<T> {
-    i32 value{0};
+    typename T::unit time{0};
+    i32              value{0};
 
     PitchBend() = default;
     PitchBend(time_input_t<T> time, i64 value); // -8192..8191
@@ -252,7 +247,8 @@ struct PitchBend : TimeStamp<T> {
 
 template<TType T = Tick>
 struct TextEvent : TimeStamp<T> { // renamed from TextMeta
-    std::string text{}; // UTF-8
+    typename T::unit time{0};
+    std::string      text{}; // UTF-8
 
     TextEvent() = default;
     TextEvent(time_input_t<T> time, std::string text);
@@ -357,7 +353,7 @@ public:
           vec<TextEvent<T>>     markers);
 
     // In-memory codecs (from_*/to_*) vs file I/O (read_*/write_*); no generic from_file/to_file.
-    // Built-in core MIDI lives on Score; optional symusic::abc provides from_abc/read_abc/to_abc/write_abc.
+    // Built-in core MIDI lives on Score (GPL ABC lives in standalone symusic-abc).
     // read_midi/write_midi report file errors as std::filesystem::filesystem_error.
     [[nodiscard]] static Score from_midi(std::span<const u8> bytes, const MidiReadOptions& opts = {});
     [[nodiscard]] static Score read_midi(const std::filesystem::path& path, const MidiReadOptions& opts = {});
@@ -412,7 +408,7 @@ private:
 } // namespace symusic
 ```
 
-### Free Operations, `EventColumns`, `Pianoroll` & `Synthesizer` (`ops.h`, `conversion.h`, `soa.h`, `pianoroll.h`, `synth.h`)
+### Free Operations, `EventColumns`, `Pianoroll` & Audio/WAV (`ops.h`, `conversion.h`, `soa.h`, `pianoroll.h`, `audio.h`)
 
 Because `ValueStorage` uses plain `std::vector`, track-list sorting, event-span sorting, and point/batch time-map queries are provided as free functions in `namespace symusic`; legacy mutating free functions (`ops::clip`, `ops::trim`, `ops::clip_with_sentinel`, `ops::adjust_time`) and raw file/serialization helpers (`read_file`, `write_file`, `read_score_file`, `read_score`, `serialize`, `deserialize`) are removed from the public surface.
 
@@ -488,7 +484,9 @@ template<TType T>
 template<TType T>
 CScoreView                borrow_c_score(const Score<T>&&) = delete; // compile-time blocks borrowing temporaries
 template<TType T>
-[[nodiscard]] Score<T>    score_from_c_score(const SymusicCScore& c); // defensive validation + linear AoS import
+[[nodiscard]] Score<T>    score_from_c_score(const SymusicCScore& c); // borrowing defensive validation + linear AoS import
+template<TType T>
+[[nodiscard]] Score<T>    score_from_c_score(OwnedCScore&& owned);    // consuming move: imports then immediately releases owned buffers
 
 class TrackPianoroll { // (mode, pitch, time)
 public:
@@ -551,16 +549,10 @@ void write_wav(
     AudioEncoding                encoding = AudioEncoding::Pcm16
 );
 
-class Synthesizer {
-public:
-    // FluidSynth 2.6.2+ loaded at runtime (explicit library_path -> co-located/bundled -> system fallback)
-    explicit Synthesizer(const std::filesystem::path& soundfont, const SynthSettings& settings = {});
-    explicit Synthesizer(std::span<const u8> soundfont_bytes, const SynthSettings& settings = {}); // copies the bytes
-
-    // Each call starts from fresh synthesizer state; concurrent calls are safe while no thread mutates `score`.
-    template<TType T>
-    [[nodiscard]] AudioBuffer render(const Score<T>& score, const RenderOptions& options = {}) const;
-};
+// Concrete synth engines live in separately packaged, independently versioned companion packages
+// (not covered by core 0.7 stability promise) and consume SymusicCScore zero-copy via c_score_abi.h:
+//   - packages/symusic-fluidsynth/  (LGPL-2.1-or-later: FluidSynthSettings, FluidSynth)
+//   - packages/symusic-prestosynth/ (MIT:               PrestoSynthSettings, PrestoSynth)
 
 } // namespace symusic
 ```
@@ -572,6 +564,7 @@ public:
 ```cpp
 #include <span>
 #include <symusic.h>
+#include <symusic_fluidsynth/fluid_synth.h> // optional LGPL companion package (packages/symusic-fluidsynth/)
 using namespace symusic;
 
 int main() {
@@ -585,9 +578,10 @@ int main() {
     auto warped = window.adjust_time(std::span(original), std::span(target));
     auto resampled = warped.resample(480);  // one rounding step
 
-    Synthesizer synth("gm.sf3", {.sample_rate = 44100, .interpolation = SynthInterpolation::Highest});
-    AudioBuffer audio = synth.render(resampled, {.sample_frames = 44100 * 30});  // exactly 30 s, stereo
-    write_wav("out.wav", audio);  // zero-dependency WAV (Pcm16 default; or audio.to_wav())
+    auto view = borrow_c_score(resampled);  // zero-copy scoped AoS view (c_score_abi.h)
+    symusic::fluidsynth::FluidSynth synth("gm.sf3", {.sample_rate = 44100, .interpolation = symusic::fluidsynth::Interpolation::Highest});
+    AudioBuffer audio = synth.render(*view.get(), {.sample_frames = 44100 * 30});  // exactly 30 s, stereo
+    write_wav("out.wav", audio);  // zero-dependency MIT WAV in core symusic
 }
 ```
 

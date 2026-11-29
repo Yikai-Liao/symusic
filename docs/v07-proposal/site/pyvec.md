@@ -1,21 +1,25 @@
 ---
-title: anchorvec
+title: pyvec
 ---
 
 <TrackBanner
-  track="Standalone anchorvec v0.1"
+  track="Standalone pyvec v0.2"
   version="0.7 · Python Only"
   versionTone="purple"
-  title="anchorvec"
-  summary="Zero-dependency single-header C++20 container replacing 0.6 pyvec (with a Rust Miri undefined-behavior-verified twin), isolated inside bindings/python/ to eliminate reference cycles and 2.4 MB slice retention."
+  title="pyvec"
+  summary="Zero-dependency single-header C++20 rewrite of 0.6 pyvec (with a Rust Miri undefined-behavior-verified twin), isolated inside bindings/python/ to eliminate reference cycles and 2.4 MB slice retention."
 />
 
-<AnchorVecSvg />
+<div class="rev-strip">
+  <span><strong>Direct links:</strong> <a href="/headers.html#pyvec-hpp">Full <code>pyvec.hpp</code> header</a> · <a href="/headers.html#layout-pyvec">Repo layout</a> · <a href="/headers.html#cmake-options">CMake <code>PYVEC_*</code> options</a></span>
+</div>
 
-## `anchorvec v0.1` Public Interface (`<anchorvec/anchorvec.hpp>`)
+<PyVecSvg />
+
+## `pyvec v0.2` Public Interface (`<pyvec/pyvec.hpp>`)
 
 ```cpp
-namespace anchorvec {
+namespace pyvec {
 
 // Normalized C++ slice spec (step != 0; Python bindings normalize negative indices via slice::compute)
 struct Slice {
@@ -25,7 +29,7 @@ struct Slice {
 };
 
 template<typename T>
-class AnchorVec {
+class PyVec {
 public:
     using value_type      = T;
     using handle_type     = std::shared_ptr<T>;
@@ -33,12 +37,12 @@ public:
     using const_iterator  = /* random-access const value iterator (const T&) */;
     using shared_iterator = /* random-access handle iterator (handle_type) */;
 
-    AnchorVec() = default;
-    AnchorVec(const AnchorVec& other);              // Deep copy, matching std::vector
-    AnchorVec(AnchorVec&& other) noexcept = default;
-    AnchorVec& operator=(const AnchorVec& other);
-    AnchorVec& operator=(AnchorVec&& other) noexcept = default;
-    static AnchorVec adopt(std::vector<T>&& vec);   // O(1) adopt into Mode::Flat
+    PyVec() = default;
+    PyVec(const PyVec& other);              // Deep copy, matching std::vector
+    PyVec(PyVec&& other) noexcept = default;
+    PyVec& operator=(const PyVec& other);
+    PyVec& operator=(PyVec&& other) noexcept = default;
+    static PyVec adopt(std::vector<T>&& vec);   // O(1) adopt into Mode::Flat
 
     // Capacity, layout queries & value borrows (valid until next structural change)
     [[nodiscard]] std::size_t size() const noexcept;
@@ -52,7 +56,7 @@ public:
 
     [[nodiscard]] bool        empty() const noexcept;
     void                      reserve(std::size_t cap);
-    void                      swap(AnchorVec& other) noexcept;
+    void                      swap(PyVec& other) noexcept;
     [[nodiscard]] bool        is_flat() const noexcept;       // True only in Mode::Flat
     [[nodiscard]] FlatPin     try_share_flat() const noexcept;// O(1), 0 allocs; empty if Paged/Mixed
     [[nodiscard]] T*          flat_data();                    // Triggers Copy-on-Write (CoW) detach if pinned
@@ -91,10 +95,10 @@ public:
 
     // Bulk extend & single-pass O(N) slice operations (safe on self-alias `a.extend_shared(a)` / `a[:] = a`)
     void                      extend(std::span<const T> values);                  // Stays Flat if Flat
-    void                      extend_shared(AnchorVec& other);                    // Self-safe handle share
+    void                      extend_shared(PyVec& other);                        // Self-safe handle share
     void                      extend_shared(std::span<const handle_type> handles);
-    [[nodiscard]] AnchorVec   slice_shared(Slice s);                              // Retains only touched 4KB pages
-    void                      replace_slice_shared(Slice s, AnchorVec& other);    // Contiguous splice or strided replace
+    [[nodiscard]] PyVec       slice_shared(Slice s);                              // Retains only touched 4KB pages
+    void                      replace_slice_shared(Slice s, PyVec& other);        // Contiguous splice or strided replace
     void                      replace_slice_shared(Slice s, std::span<const handle_type> handles);
     void                      erase_slice(Slice s);                               // Single-pass O(N) range/strided erase
 
@@ -105,20 +109,20 @@ public:
     void                      reverse();
 
     // Explicit share path backing Python shallow copy (new container, shared element handles)
-    [[nodiscard]] AnchorVec   shallow_copy();
-    bool                      operator==(const AnchorVec& other) const;
+    [[nodiscard]] PyVec       shallow_copy();
+    bool                      operator==(const PyVec& other) const;
 };
 
-// Thread-local 4KB page-pool allocator (working name) for standalone Python Note(...) allocations
+// Thread-local 4KB page-pool allocator for standalone Python Note(...) allocations
 template<typename T, typename... Args>
 [[nodiscard]] std::shared_ptr<T> make_pinned(Args&&... args);
 
-} // namespace anchorvec
+} // namespace pyvec
 ```
 
-## Contract & Repository Layout (`anchorvec` C++ / Rust Dual Monorepo)
+## Contract & Repository Layout (`pyvec` C++ / Rust Dual Monorepo)
 
-| Operation | Contract (`v0.1`) |
+| Operation | Contract (`v0.2`) |
 |---|---|
 | **Value vs shared insert** | `push_back`/`emplace_back`/`extend` create independent elements (preserving `Flat`). `push_back_shared`/`extend_shared` share existing handles across slots/lists with zero strong cycles. |
 | **Copy vs `shallow_copy`** | Copy constructor is **deep** (aligns with `std::vector`). Python shallow copy uses explicit `shallow_copy()`. |
@@ -130,27 +134,27 @@ template<typename T, typename... Args>
 <DetailBox title="Dual C++/Rust Repo Layout, Prototype Benchmarks & Why notes.contiguous() Is Omitted">
 
 ```text
-anchorvec/
-  CMakeLists.txt                   # Root CMake entry for C++20 single-header library
-  Cargo.toml                       # Root Rust workspace
-  LICENSE                          # Dual-licensed MIT OR Apache-2.0
-  spec/                            # Shared invariants (3-state monotonicity, TaggedPtr, zero cycles)
+pyvec/
+  CMakeLists.txt & CMakePresets.json # Root CMake 3.21+ entry (pyvec::pyvec) + presets
+  Cargo.toml                         # Root Rust workspace (Miri verification)
+  LICENSE                            # Dual-licensed MIT OR Apache-2.0
+  spec/                              # Shared invariants (3-state monotonicity, TaggedPtr, FlatPin CoW, zero cycles)
   cpp/
-    include/anchorvec/anchorvec.hpp # Zero-dependency C++20 single header + make_pinned<T>
-    tests/                         # Self-reinsert, cross-list cycle, is_flat, AddressSanitizer (ASan) / UndefinedBehaviorSanitizer (UBSan) suite
+    include/pyvec/pyvec.hpp          # Zero-dependency C++20 single header + make_pinned<T>
+    tests/                           # Self-reinsert, cross-list cycle, FlatPin CoW, AddressSanitizer (ASan) / UndefinedBehaviorSanitizer (UBSan)
   rust/
-    anchorvec/                     # Companion Rust crate with Miri verification
-  bench/                           # Shared Bun Pull Request (PR) benchmark & plotting harness
+    pyvec/                           # Companion Rust crate with Miri verification
+  bench/ & tools/                    # Shared Bun Pull Request (PR) benchmark harness & tools/check.py
 ```
 
-| Workload (`-O3`, passes AddressSanitizer / UndefinedBehaviorSanitizer) | AnchorVec V2 | Baseline |
+| Workload (`-O3`, passes AddressSanitizer / UndefinedBehaviorSanitizer) | `pyvec v0.2` | Baseline |
 |---|---|---|
-| Bulk 200k `Note` (`adopt` + RAM) | **12.0 B/el**, `adopt` **0.02 µs** | Matches `std::vector`; **40% less RAM** vs old `pyvec` (20 B/el) |
+| Bulk 200k `Note` (`adopt` + RAM) | **12.0 B/el**, `adopt` **0.02 µs** | Matches `std::vector`; **40% less RAM** vs `pyvec 0.6` (20 B/el) |
 | 1-element slice retention | **4.1 KB** | vs **2.4 MB** (**580× reduction**) |
 | External 10k append / 200k scan / random / `PagedDirect kCap=256` | **44.9 µs** / **241.6 µs** / **1,664 µs** / **262.2 µs** | **8.4×** vs ExtTable / **1.69×** / **1.40×** / **1.25×** vs `kCap=339` |
 | Sort 200k (`is_sorted` + `std::stable_sort`) | Random **11.11 ms**, sorted **0.225 ms** | **25% faster** random & **15% faster** sorted vs `gfx::timsort` |
 
-- **Why Python-only**: Python combines slow interpreter loops with deterministic CPython reference counting; JavaScript / TypeScript and Go keep `Score`/`Track`/events natively on the host and only cross into C++ for MIDI/ABC I/O and FluidSynth (see [4-Host Matrix](/bindings.html)).
+- **Why Python-only (and why we keep the `pyvec` name)**: Only Python combines slow interpreter loops with deterministic CPython reference counting; JavaScript / TypeScript and Go keep `Score`/`Track`/events natively on the host and only cross into C++ for MIDI/ABC I/O and FluidSynth (see [4-Host Matrix](/bindings.html)).
 - **No `notes.contiguous()`**: In-place compaction would silently sever live external `Note` references; `score.copy()` / `copy.deepcopy()` rebuilds `Flat` storage unless internal aliases exist, and bulk callers use `EventList.from_numpy(...)`.
 
 </DetailBox>

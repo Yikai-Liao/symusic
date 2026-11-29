@@ -20,6 +20,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: 'Overview', link: '/' },
+          { text: 'Headers & Spec', link: '/headers.html' },
           { text: 'Design', link: '/cpp.html' },
           { text: 'Migration', link: '/migration.html' },
           { text: 'RFC #136', link: '/rfc.html' }
@@ -28,7 +29,8 @@ export default defineConfig({
           {
             text: 'Proposal',
             items: [
-              { text: 'Overview', link: '/' }
+              { text: 'Overview', link: '/' },
+              { text: 'Headers & Spec', link: '/headers.html' }
             ]
           },
           {
@@ -36,7 +38,7 @@ export default defineConfig({
             items: [
               { text: 'C++ Core', link: '/cpp.html' },
               { text: 'Bindings', link: '/bindings.html' },
-              { text: 'anchorvec', link: '/anchorvec.html' },
+              { text: 'pyvec', link: '/pyvec.html' },
               { text: 'minimidi', link: '/minimidi.html' },
               { text: 'CLI (0.8+)', link: '/cli.html' }
             ]
@@ -62,6 +64,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: '总览', link: '/zh/' },
+          { text: '头文件与规范', link: '/zh/headers.html' },
           { text: '模块设计', link: '/zh/cpp.html' },
           { text: '变更对照', link: '/zh/migration.html' },
           { text: 'RFC #136', link: '/zh/rfc.html' }
@@ -70,7 +73,8 @@ export default defineConfig({
           {
             text: '提案',
             items: [
-              { text: '总览', link: '/zh/' }
+              { text: '总览', link: '/zh/' },
+              { text: '头文件与规范', link: '/zh/headers.html' }
             ]
           },
           {
@@ -78,7 +82,7 @@ export default defineConfig({
             items: [
               { text: 'C++ Core', link: '/zh/cpp.html' },
               { text: '语言绑定', link: '/zh/bindings.html' },
-              { text: 'anchorvec', link: '/zh/anchorvec.html' },
+              { text: 'pyvec', link: '/zh/pyvec.html' },
               { text: 'minimidi', link: '/zh/minimidi.html' },
               { text: 'CLI (0.8+)', link: '/zh/cli.html' }
             ]

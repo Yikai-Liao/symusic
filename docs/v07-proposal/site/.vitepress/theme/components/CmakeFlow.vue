@@ -35,8 +35,8 @@ target_link_libraries(my_app PRIVATE symusic::symusic)`
     </div>
 
     <div class="rev-strip">
-      <span><code>SYMUSIC_ENABLE_SYNTH=ON</code> — {{ t('OFF drops Threads & dlopen (for WebAssembly / embedded)', '关闭后去掉 Threads 与 dlopen（供 WebAssembly / 嵌入式使用）') }}</span>
-      <span><code>SYMUSIC_BUILD_FLUIDSYNTH=OFF</code> — {{ t('CMake 3.25+; builds bundled FluidSynth + libsndfile', 'CMake 3.25+；从 extras/fluidsynth 编译打包版') }}</span>
+      <span><code>SYMUSIC_BUILD_*=OFF</code> — {{ t('All bindings/tests/benchmarks default OFF; core stays 100% pure MIT (0 dlopen, 0 Threads, 0 GPL/LGPL)', '绑定/测试/基准默认全关；核心 100% 纯 MIT（零 dlopen、零 Threads、零 GPL/LGPL）') }}</span>
+      <span><code>SYMUSIC_INSTALL=${PROJECT_IS_TOP_LEVEL}</code> — {{ t('Only 8 core CMake options · Full table in Headers & Spec', '核心仅 8 个 CMake 入参 · 完整清单见「头文件与规范」') }}</span>
     </div>
 
     <div class="cf-code-box">
