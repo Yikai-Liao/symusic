@@ -46,8 +46,8 @@ const rows = [
     ver: '0.7 / 0.8+',
     tone: 'green',
     link: '/cli.html',
-    descEn: 'Minimal typer-slim CLI in 0.7 for AI-Native skill distribution (symusic skill show|path|install, version); expands in 0.8+ across PyPI & npm (@symusic/all) for MIDI validation, clipping, and offline rendering.',
-    descZh: '0.7 率先内置极简 typer-slim CLI 分发版本绑定的 Agent Skill（symusic skill show|path|install、version）；0.8+ 在 PyPI 与 npm（@symusic/all）扩展 MIDI 校验、裁剪与离线渲染。'
+    descEn: 'Minimal click CLI in 0.7 for AI-Native skill distribution (symusic skill show|path|install, version); expands in 0.8+ across PyPI & npm (@symusic/all) for MIDI validation, clipping, and offline rendering.',
+    descZh: '0.7 率先内置极简 click CLI 分发版本绑定的 Agent Skill（symusic skill show|path|install、version）；0.8+ 在 PyPI 与 npm（@symusic/all）扩展 MIDI 校验、裁剪与离线渲染。'
   }
 ]
 </script>

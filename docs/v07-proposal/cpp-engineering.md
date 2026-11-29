@@ -118,7 +118,7 @@ symusic/
   CMakePresets.json & cmake/    # [NEW] Standard presets (dev/debug/asan-ubsan/coverage/release/wasm) + ConfigVersion
 ```
 
-**Removed from `symusic` core/distributions in 0.7:** `include/argparse.h`, `include/symusic/io/*`, `include/symusic/repr.h`, `include/symusic/synth.h`, `include/symusic/vendor/`, `src/io/zpp.cpp`, `src/synth.cpp`, `cmake/abcmidi/` & `py_src/utils/process_runner.cpp` & `python/symusic/_abc.py` (moved into separately packaged **`packages/{symusic-fluidsynth,prestosynth,symusic-abc}/`**, excluded from root `symusic` sdists, wheels, and CMake targets), `3rdparty/zpp_bits`, `3rdparty/MetaMacro.h`, `3rdparty/pdqsort`, dead `unordered_dense.h`, `MANIFEST.in`, redundant `setuptools`/`scikit-build` build deps, and stray `pre_commit.sh` / `build_docs_with_pagefind.sh`.
+**Removed from `symusic` core/distributions in 0.7:** `pySmartDL` (replaced by stdlib `urllib.request` + SHA-384 + atomic temp-file rename with zero fast-refresh progress bars), `include/argparse.h`, `include/symusic/io/*`, `include/symusic/repr.h`, `include/symusic/synth.h`, `include/symusic/vendor/`, `src/io/zpp.cpp`, `src/synth.cpp`, `cmake/abcmidi/` & `py_src/utils/process_runner.cpp` & `python/symusic/_abc.py` (moved into separately packaged **`packages/{symusic-fluidsynth,prestosynth,symusic-abc}/`**, excluded from root `symusic` sdists, wheels, and CMake targets), `3rdparty/zpp_bits`, `3rdparty/MetaMacro.h`, `3rdparty/pdqsort`, dead `unordered_dense.h`, `MANIFEST.in`, redundant `setuptools`/`scikit-build` build deps, and stray `pre_commit.sh` / `build_docs_with_pagefind.sh`.
 
 ### `minimidi` (`v0.10`)
 
@@ -214,7 +214,7 @@ Never reinvent standard CMake controls or mutate global `CMAKE_CXX_FLAGS_*` insi
 
 ```toml
 [project]
-dependencies = ["numpy", "platformdirs", "typer-slim"]  # MIT/BSD; no rich, no pySmartDL; typer imported lazily in _cli only
+dependencies = ["numpy", "platformdirs", "click"]  # MIT/BSD; no rich, no pySmartDL; click imported lazily in _cli only
 
 [project.scripts]
 symusic = "symusic._cli:main"  # 0.7 AI-Native skill CLI (`symusic skill ...`, `version`); 0.8+ adds MIDI/render commands

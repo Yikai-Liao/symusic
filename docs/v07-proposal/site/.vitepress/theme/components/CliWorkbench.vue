@@ -8,8 +8,8 @@ const cmds = [
   {
     id: 'skill (0.7)',
     cmd: 'symusic skill show\nsymusic skill install --target agents\nsymusic version --json',
-    en: 'Ships in 0.7 (typer-slim, zero rich/ANSI bloat, lazy import): distributes the version-matched bundled 0.7 Agent Skill offline and reports installed backends & c_score_abi.h include path.',
-    zh: '0.7 率先交付（typer-slim，无 rich 彩色冗余，延迟导入）：离线输出/安装与当前 wheel 版本严格绑定的 0.7 Agent Skill，并报告可用后端与 c_score_abi.h 头文件目录。'
+    en: 'Ships in 0.7 (click, BSD-3 ~300 KB, zero rich/ANSI bloat, lazy import): distributes the version-matched bundled 0.7 Agent Skill offline and reports installed backends & c_score_abi.h include path.',
+    zh: '0.7 率先交付（click，BSD-3 ~300 KB，无 rich 彩色冗余，延迟导入）：离线输出/安装与当前 wheel 版本严格绑定的 0.7 Agent Skill，并报告可用后端与 c_score_abi.h 头文件目录。'
   },
   {
     id: 'render',

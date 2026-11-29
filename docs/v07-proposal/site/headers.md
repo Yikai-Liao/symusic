@@ -139,7 +139,7 @@ All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ON
 
 ```toml
 [project]
-dependencies = ["numpy", "platformdirs", "typer-slim"]  # MIT/BSD; no rich, no pySmartDL; lazy import in _cli only
+dependencies = ["numpy", "platformdirs", "click"]  # MIT/BSD; no rich, no pySmartDL; lazy import in _cli only
 
 [project.scripts]
 symusic = "symusic._cli:main"  # 0.7 AI-Native skill CLI (`symusic skill ...`, `version`); 0.8+ adds MIDI/render commands
@@ -199,7 +199,7 @@ symusic/                              # 100% pure-MIT core (root LICENSE = MIT)
   CMakePresets.json & cmake/          # [NEW] Standard presets (dev/debug/asan-ubsan/coverage/release/wasm) + ConfigVersion
 ```
 
-**Deleted from `symusic` core/distributions in 0.7:** `include/argparse.h`, `include/symusic/io/*`, `include/symusic/repr.h`, `include/symusic/synth.h`, `include/symusic/vendor/`, `src/io/zpp.cpp`, `src/synth.cpp`, `cmake/abcmidi/`, `py_src/utils/process_runner.cpp`, `python/symusic/_abc.py`, `3rdparty/zpp_bits`, `3rdparty/MetaMacro.h`, `3rdparty/pdqsort`, `unordered_dense.h`, `MANIFEST.in`, redundant `setuptools`/`scikit-build`, `pre_commit.sh`, `build_docs_with_pagefind.sh`.
+**Deleted from `symusic` core/distributions in 0.7:** `pySmartDL` (replaced by stdlib `urllib.request` + SHA-384 with zero fast-refresh progress bars), `include/argparse.h`, `include/symusic/io/*`, `include/symusic/repr.h`, `include/symusic/synth.h`, `include/symusic/vendor/`, `src/io/zpp.cpp`, `src/synth.cpp`, `cmake/abcmidi/`, `py_src/utils/process_runner.cpp`, `python/symusic/_abc.py`, `3rdparty/zpp_bits`, `3rdparty/MetaMacro.h`, `3rdparty/pdqsort`, `unordered_dense.h`, `MANIFEST.in`, redundant `setuptools`/`scikit-build`, `pre_commit.sh`, `build_docs_with_pagefind.sh`.
 
 </template>
 

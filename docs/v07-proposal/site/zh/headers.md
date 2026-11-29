@@ -139,7 +139,7 @@ title: 头文件与规范
 
 ```toml
 [project]
-dependencies = ["numpy", "platformdirs", "typer-slim"]  # MIT/BSD；无 rich/pySmartDL；仅在 _cli 延迟导入
+dependencies = ["numpy", "platformdirs", "click"]  # MIT/BSD；无 rich/pySmartDL；仅在 _cli 延迟导入
 
 [project.scripts]
 symusic = "symusic._cli:main"  # 0.7 AI-Native Skill CLI（symusic skill ...、version）；0.8+ 增量补齐 MIDI/渲染命令
@@ -199,7 +199,7 @@ symusic/                              # 100% 纯 MIT 核心（根 LICENSE = MIT�
   CMakePresets.json & cmake/          # [新增] 标准预设（dev/debug/asan-ubsan/coverage/release/wasm）+ ConfigVersion
 ```
 
-**0.7 从核心与默认分发中删除：** `include/argparse.h`、`include/symusic/io/*`、`include/symusic/repr.h`、`include/symusic/synth.h`、`include/symusic/vendor/`、`src/io/zpp.cpp`、`src/synth.cpp`、`cmake/abcmidi/`、`py_src/utils/process_runner.cpp`、`python/symusic/_abc.py`、`3rdparty/zpp_bits`、`3rdparty/MetaMacro.h`、`3rdparty/pdqsort`、`unordered_dense.h`、`MANIFEST.in`、重复的 `setuptools`/`scikit-build`、`pre_commit.sh`、`build_docs_with_pagefind.sh`。
+**0.7 从核心与默认分发中删除：** `pySmartDL`（改用标准库 `urllib.request` + SHA-384，全面移除快速刷新进度条）、`include/argparse.h`、`include/symusic/io/*`、`include/symusic/repr.h`、`include/symusic/synth.h`、`include/symusic/vendor/`、`src/io/zpp.cpp`、`src/synth.cpp`、`cmake/abcmidi/`、`py_src/utils/process_runner.cpp`、`python/symusic/_abc.py`、`3rdparty/zpp_bits`、`3rdparty/MetaMacro.h`、`3rdparty/pdqsort`、`unordered_dense.h`、`MANIFEST.in`、重复的 `setuptools`/`scikit-build`、`pre_commit.sh`、`build_docs_with_pagefind.sh`。
 
 </template>
 
