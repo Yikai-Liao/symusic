@@ -1,0 +1,11 @@
+{
+  "name": "symusic-v07",
+  "main": "deploy/worker.js",
+  "compatibility_date": "2026-09-22",
+  "r2_buckets": [
+    {
+      "binding": "SITE",
+      "bucket_name": "symusic-v07-site"
+    }
+  ]
+}

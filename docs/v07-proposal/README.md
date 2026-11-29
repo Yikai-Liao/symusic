@@ -17,6 +17,7 @@ bun install --frozen-lockfile
 bun run dev       # local HMR dev server at http://127.0.0.1:8765/
 bun run build     # static output in site/.vitepress/dist/
 bun run preview   # preview built site at http://127.0.0.1:8765/
+bun run deploy    # build, sync assets to RandallFlare R2, and deploy the Worker via `rr`
 ```
 
 ## Reading Guide
