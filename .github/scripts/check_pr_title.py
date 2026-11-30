@@ -33,7 +33,7 @@ SCOPES = (
     "docs",
     "deps",
 )
-MAX_LENGTH = 64
+MAX_LENGTH = 72
 
 TITLE = re.compile(r"^(?P<type>[a-z]+)(?:\((?P<scope>[a-z]+)\))?!?: (?P<summary>\S.*)$")
 
