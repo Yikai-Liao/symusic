@@ -1,9 +1,12 @@
+# TODO: Enable readability-identifier-naming after existing code finally migrated.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
   -bugprone-macro-parentheses,
   clang-analyzer-*,
+  cppcoreguidelines-pro-type-cstyle-cast,
+  google-explicit-constructor,
   performance-*,
   -performance-enum-size
 WarningsAsErrors: ''
