@@ -1,0 +1,71 @@
+cmake_minimum_required(VERSION 3.21)
+
+set(scratch "@CMAKE_CURRENT_BINARY_DIR@/consumers/${consumer}/${config}")
+set(prefix "${scratch}/prefix")
+set(consumer_build "${scratch}/build")
+file(REMOVE_RECURSE "${scratch}")
+
+set(extra_args
+    "-DSYMUSIC_SOURCE_DIR=@PROJECT_SOURCE_DIR@"
+    "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+)
+
+if(consumer STREQUAL "find_package")
+    execute_process(
+        COMMAND "@CMAKE_COMMAND@" --install "@PROJECT_BINARY_DIR@" --config "${config}"
+            --prefix "${prefix}"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+    if(NOT EXISTS "${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/symusic.h")
+        message(FATAL_ERROR "Missing installed symusic.h")
+    endif()
+    if(NOT EXISTS "${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/symusic/c_score_abi.h")
+        message(FATAL_ERROR "Missing installed symusic/c_score_abi.h")
+    endif()
+    if(NOT EXISTS "${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/symusic/audio.h")
+        message(FATAL_ERROR "Missing installed symusic/audio.h")
+    endif()
+    if(NOT EXISTS "${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/symusic/c_score.h")
+        message(FATAL_ERROR "Missing installed symusic/c_score.h")
+    endif()
+    foreach(forbidden IN ITEMS fmt minimidi pyvec symusic/vendor symusic/io symusic/repr.h symusic/synth.h symusic/detail/zpp_impl.h)
+        if(EXISTS "${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/${forbidden}")
+            message(FATAL_ERROR "Forbidden private/third-party header path installed: ${forbidden}")
+        endif()
+    endforeach()
+    list(APPEND extra_args "-DCMAKE_PREFIX_PATH=${prefix}")
+elseif(consumer STREQUAL "host_fmt")
+    list(APPEND extra_args "-DSYMUSIC_FMT_DIR=@PROJECT_SOURCE_DIR@/3rdparty/fmt")
+endif()
+
+set(gen_args -G "@CMAKE_GENERATOR@")
+if(NOT "@CMAKE_GENERATOR_PLATFORM@" STREQUAL "")
+    list(APPEND gen_args -A "@CMAKE_GENERATOR_PLATFORM@")
+endif()
+if(NOT "@CMAKE_GENERATOR_TOOLSET@" STREQUAL "")
+    list(APPEND gen_args -T "@CMAKE_GENERATOR_TOOLSET@")
+endif()
+if(NOT "@CMAKE_GENERATOR_INSTANCE@" STREQUAL "")
+    list(APPEND gen_args "-DCMAKE_GENERATOR_INSTANCE=@CMAKE_GENERATOR_INSTANCE@")
+endif()
+
+execute_process(
+    COMMAND "@CMAKE_COMMAND@"
+        -S "@CMAKE_CURRENT_SOURCE_DIR@/consumers/${consumer}"
+        -B "${consumer_build}"
+        ${gen_args}
+        "-DCMAKE_CXX_COMPILER=@CMAKE_CXX_COMPILER@"
+        "-DCMAKE_BUILD_TYPE=${config}"
+        "-DCMAKE_CXX_FLAGS=@CMAKE_CXX_FLAGS@"
+        "-DCMAKE_EXE_LINKER_FLAGS=@CMAKE_EXE_LINKER_FLAGS@"
+        ${extra_args}
+    COMMAND_ERROR_IS_FATAL ANY
+)
+execute_process(
+    COMMAND "@CMAKE_COMMAND@" --build "${consumer_build}" --config "${config}" --parallel
+    COMMAND_ERROR_IS_FATAL ANY
+)
+execute_process(
+    COMMAND "@CMAKE_CTEST_COMMAND@" --test-dir "${consumer_build}" -C "${config}" --output-on-failure
+    COMMAND_ERROR_IS_FATAL ANY
+)

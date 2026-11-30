@@ -25,13 +25,21 @@ TYPES = (
 SCOPES = (
     "core",
     "io",
-    "abc",
-    "binding",
-    "typing",
     "synth",
     "pianoroll",
+    "abi",
+    "abc",
+    "binding",
+    "python",
+    "js",
+    "go",
+    "c",
+    "cli",
+    "typing",
+    "cmake",
     "docs",
     "deps",
+    "ci",
 )
 MAX_LENGTH = 72
 
