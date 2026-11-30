@@ -176,8 +176,8 @@
     "cat": "Operations & CQS",
     "old": "track.trim(start, end)\ntrack.trim(start, end, end_mode=\"truncate\")\ntrack.trim(start, end, start_mode=\"truncate\", end_mode=\"truncate\")",
     "new": "track.clip(start, end, tail=\"drop\")\ntrack.clip(start, end, tail=\"cut\")\ntrack.clip(start, end, head=\"cut\", tail=\"cut\")",
-    "note": "trim 合并进 clip（drop/cut/keep），移除 min_overlap；注意两处 0.6.0 实测差异：(1) k>0 旧谓词为 n.end - start >= k and end - n.time >= k；(2) k=0 时旧版把恰在 start/end 边界的音符截成 0 时长保留，0.7 半开区间 [start, end) 有意直接丢弃。",
-    "noteEn": "trim merges into clip: start_mode becomes head and end_mode becomes tail, with \"remove\", \"truncate\" and \"retain\" renamed to \"drop\", \"cut\" and \"keep\". The defaults differ: trim dropped at both ends, clip keeps tails. min_overlap is removed. For the new overlap intent (\"keep notes covering >= k ticks of [start, end)\"), head=\"cut\", tail=\"cut\" makes duration equal overlap so filtering by duration >= k suffices (for modes keeping a side, filter a copy with min(n.end, end) - max(n.time, start) >= k). Note two verified 0.6.0 differences: (1) for k > 0, 0.6.0 trim(..., min_overlap=k, \"truncate\", \"truncate\") checked n.end - start >= k and end - n.time >= k (which kept Note(20, 1, 60, 80) inside [0, 100) for k=10; apply that legacy predicate before clip if needed); (2) even at k = 0, 0.6.0 turned boundary notes starting at end (e.g. Note(100, 1, 60, 80) in [0, 100)) or ending at start into zero-duration notes, whereas 0.7 clip intentionally drops boundary notes outside half-open [start, end) (cannot be recovered by pre-filtering). clip also exists on Score, where 0.6 trim was not bound."
+    "note": "trim 合并进 clip（drop/cut/keep），移除 min_overlap；注意两处 0.6.0 差异：(1) k>0 旧谓词为 n.end - start >= k and end - n.time >= k；(2) k=0 时旧版把恰在 start/end 边界的音符截成 0 时长保留，0.7 半开区间 [start, end) 有意直接丢弃。",
+    "noteEn": "trim merges into clip: start_mode becomes head and end_mode becomes tail, with \"remove\", \"truncate\" and \"retain\" renamed to \"drop\", \"cut\" and \"keep\". The defaults differ: trim dropped at both ends, clip keeps tails. min_overlap is removed. For the new overlap intent (\"keep notes covering >= k ticks of [start, end)\"), head=\"cut\", tail=\"cut\" makes duration equal overlap so filtering by duration >= k suffices (for modes keeping a side, filter a copy with min(n.end, end) - max(n.time, start) >= k). Two 0.6.0 differences: (1) for k > 0, 0.6.0 trim(..., min_overlap=k, \"truncate\", \"truncate\") checked n.end - start >= k and end - n.time >= k (which kept Note(20, 1, 60, 80) inside [0, 100) for k=10; apply that legacy predicate before clip if needed); (2) even at k = 0, 0.6.0 turned boundary notes starting at end (e.g. Note(100, 1, 60, 80) in [0, 100)) or ending at start into zero-duration notes, whereas 0.7 clip intentionally drops boundary notes outside half-open [start, end) (cannot be recovered by pre-filtering). clip also exists on Score, where 0.6 trim was not bound."
   },
   {
     "lang": "Python",
@@ -203,7 +203,7 @@
     "cat": "Operations & CQS",
     "old": "copy.copy(notes) / score.tracks.copy()\nnotes.copy() / copy.copy(score.tracks)\ncopy.deepcopy([score, track])",
     "new": "copy.deepcopy(notes) / copy.deepcopy(score.tracks)\nnotes.copy() / copy.copy(score.tracks)\ncopy.deepcopy([score, track])",
-    "note": "静默陷阱（0.6.0 四拼写实测）：0.6.0 中 notes.copy() 与 copy.copy(score.tracks) 本已共享元素/轨道，仅 copy.copy(notes) 与 score.tracks.copy() 深拷贝；0.7 四种写法统一浅拷贝，需独立元素请用 copy.deepcopy；deepcopy 现透传 memo 保持父子引用一致。",
+    "note": "静默陷阱：0.6.0 中 notes.copy() 与 copy.copy(score.tracks) 本已共享元素/轨道，仅 copy.copy(notes) 与 score.tracks.copy() 深拷贝；0.7 四种写法统一浅拷贝，需独立元素请用 copy.deepcopy；deepcopy 现透传 memo 保持父子引用一致。",
     "noteEn": "Verified on 0.6.0 across all 4 spellings: notes.copy() and copy.copy(score.tracks) already shared elements/tracks, whereas copy.copy(notes) and score.tracks.copy() deep-copied them. In 0.7, all 4 spellings are consistently shallow (matching list), so notes.copy() and copy.copy(score.tracks) keep sharing while copy.copy(notes) and score.tracks.copy() callers wanting independent elements must use copy.deepcopy(...). copy.deepcopy now also uses the caller's memo: when track belongs to score, the copied list holds the copied score and that score's own copied track, where 0.6 made two unrelated copies."
   },
   {
@@ -212,8 +212,8 @@
     "cat": "Operations & CQS",
     "old": "n = Note(0, 480, 60, 80)\nt = Track(notes=[n]); n.pitch = 64",
     "new": "t = Track(notes=[n.copy()])",
-    "note": "静默陷阱（0.6.0 事件容器实测）：0.6.0 从 Python 列表构造事件列表或 Track(notes=[n]) 会拷贝音符（轨内仍为 60；注意 score.tracks=[track] 在 0.6.0 本已共享轨道）；0.7 统一共享 n 的句柄，需独立事件请传 [n.copy()]。",
-    "noteEn": "Silent change verified on 0.6.0 for event containers: constructing an event list or Track(notes=[n]) from a Python iterable copied each event in 0.6.0 (leaving t.notes[0].pitch == 60; note score.tracks = [track] already shared tracks in 0.6.0), whereas 0.7 shares n's handle (so n.pitch = 64 mutates t.notes[0]). Pass [n.copy()] when independent elements are needed."
+    "note": "静默陷阱（事件容器）：0.6.0 从 Python 列表构造事件列表或 Track(notes=[n]) 会拷贝音符（轨内仍为 60；注意 score.tracks=[track] 在 0.6.0 本已共享轨道）；0.7 统一共享 n 的句柄，需独立事件请传 [n.copy()]。",
+    "noteEn": "Silent change for event containers: constructing an event list or Track(notes=[n]) from a Python iterable copied each event in 0.6.0 (leaving t.notes[0].pitch == 60; note score.tracks = [track] already shared tracks in 0.6.0), whereas 0.7 shares n's handle (so n.pitch = 64 mutates t.notes[0]). Pass [n.copy()] when independent elements are needed."
   },
   {
     "lang": "Python",
@@ -401,8 +401,8 @@
     "cat": "Constructors & I/O",
     "old": "pickle.loads(v06_score_bytes)",
     "new": "# In 0.6: score.dump_midi(\"tmp.mid\")\n# In 0.7: Score.read_midi(\"tmp.mid\")",
-    "note": "0.7 将 zpp_bits 下沉为 bindings/python/ 私有实现，使用带版本号的 SYMZ v2 校验头并拒绝 0.6 旧包（pickle 仅承诺同版本兼容，用于多进程与本地缓存）。迁移 0.6 旧包请先用 0.6 导出 MIDI（纯 Pedal 轨需先转为 CC64）。",
-    "noteEn": "0.7 moves zpp_bits privately into bindings/python/ with a versioned SYMZ v2 header and full validation that rejects 0.6 payloads (same-version compatibility only, for multiprocessing and local caches). Migrate 0.6 pickles via MIDI (converting pedal-only tracks to CC64 first)."
+    "note": "0.7 将 zpp_bits 下沉为 bindings/python/ 私有实现，使用带版本号的 SYMZ v2 校验头并拒绝 0.6 旧包（pickle 仅承诺同版本兼容，用于多进程与本地缓存）。迁移 0.6 旧包请先用 0.6 导出 MIDI（导出前仅将没有匹配 CC64 控制事件的踏板区间转为 CC64）。",
+    "noteEn": "0.7 moves zpp_bits privately into bindings/python/ with a versioned SYMZ v2 header and full validation that rejects 0.6 payloads (same-version compatibility only, for multiprocessing and local caches). Migrate 0.6 pickles via MIDI (converting only pedal intervals without matching CC64 controls to CC64 first)."
   },
   {
     "lang": "Python",
@@ -708,7 +708,7 @@
     "old": "Synthesizer(soundfont, sample_rate, quality)\n-> psynth::AudioData",
     "new": "// Core: AudioBuffer / RenderOptions / to_wav / write_wav\n// FluidSynth: packages/symusic-fluidsynth/",
     "note": "纯 MIT 静态核心只保留零依赖 AudioBuffer、RenderOptions 与 to_wav/write_wav（audio.h）；FluidSynth 2.6+ 迁至独立分包 packages/symusic-fluidsynth/，经冻结 v1 c_score_abi.h 拷贝快照渲染（不纳入核心 0.7 稳定承诺）；0.6 prestosynth 从 symusic 移除。",
-    "noteEn": "Pure-MIT static symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). FluidSynth moves to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, PR #132 FluidSynth 2.6+) consuming SymusicCScore copying snapshots via frozen v1 c_score_abi.h (outside core 0.7 stability promise); legacy 0.6 prestosynth is removed from symusic."
+    "noteEn": "Pure-MIT static symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). FluidSynth moves to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, FluidSynth 2.6+) consuming SymusicCScore copying snapshots via frozen v1 c_score_abi.h (outside core 0.7 stability promise); legacy 0.6 prestosynth is removed from symusic."
   },
   {
     "lang": "C++",
@@ -769,7 +769,7 @@
     "sev": "C++ Core",
     "cat": "C++ Core & Storage",
     "old": "CMake 3.20+ & BUILD_SYMUSIC_* / ENABLE_LTO / SYMUSIC_FAST_BUILD / VTUNE / MEM_LEAK_WARNING / ENABLE_COVERAGE",
-    "new": "CMake 3.21+, static symusic::symusic, 7 SYMUSIC_* options & CMakePresets.json",
+    "new": "CMake 3.21+, static symusic::symusic, 6 SYMUSIC_* options in 0.7, SYMUSIC_BUILD_C_API added in 0.8, and CMakePresets.json",
     "note": "最低 CMake 从 3.20 升至 3.21+；symusic::symusic 改为纯静态库（无 DLL 导出宏）；退休 v0.6.0 旧选项与 0.6.1 过渡别名，统一使用标准 CMAKE_INTERPROCEDURAL_OPTIMIZATION 与 CMakePresets.json。",
     "noteEn": "Minimum CMake bumped from 3.20 to 3.21+; symusic::symusic is static-only (zero DLL export macro sprawl); v0.6.0 options (BUILD_SYMUSIC_*, ENABLE_LTO, SYMUSIC_FAST_BUILD, VTUNE, MEM_LEAK_WARNING, ENABLE_COVERAGE) and post-0.6.0 aliases (SYMUSIC_ENABLE_LTO, SYMUSIC_SANITIZE, SYMUSIC_WARN_ON_LEAKS) are retired in favor of standard CMAKE_INTERPROCEDURAL_OPTIMIZATION and CMakePresets.json (dev, debug, asan-ubsan, coverage, release, wasm)."
   },

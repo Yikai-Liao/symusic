@@ -17,8 +17,8 @@ title: 头文件与规范
       title: '治理与构建',
       items: [
         { id: 'meta-standards', label: '工程元规范与 CLI/CI', path: 'symusic · minimidi · pyvec — 统一工程元规范', badge: '三仓', tone: 'blue', summary: '统一命名、架构、文件布局、注释与文档、Conventional Commits 与 Pull Request (PR) 规则，以及 clice/ruff/mypy/pyright/CMake CI 自动拦截矩阵。' },
-        { id: 'cmake-options',  label: 'CMake 选项与预设', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: '纯 MIT 静态核心 symusic 精简至 7 个选项，统一 MINIMIDI_* 与 PYVEC_* 语法，清理 0.6 废弃开关与四级 PRIVATE 依赖解析。' },
-        { id: 'layout-symusic', label: 'symusic/ 目录', path: 'symusic/（0.6 → 0.7 目录重组）', badge: '0.7', tone: 'green', summary: '100% 纯 MIT 静态核心布局：纯标准库 include/symusic/、仓内私有 src/*_impl.h、多语言 bindings/ 与独立打包的 packages/*。' },
+        { id: 'cmake-options',  label: 'CMake 选项与预设', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: '纯 MIT 静态核心 symusic 在 0.7 有 6 个选项，统一 MINIMIDI_* 与 PYVEC_* 语法，清理 0.6 废弃开关与四级 PRIVATE 依赖解析。' },
+        { id: 'layout-symusic', label: 'symusic/ 目录', path: 'symusic/（0.6 → 0.7 目录重组）', badge: '0.7', tone: 'green', summary: '纯 MIT 静态核心布局：纯标准库 include/symusic/、仓内私有 src/*_impl.h、多语言 bindings/ 与独立打包的 packages/*。' },
         { id: 'layout-minimidi',label: 'minimidi/ 目录', path: 'minimidi/（v0.10）', badge: 'v0.10', tone: 'green', summary: '独立 C++20 Standard MIDI File (SMF) 库，由 symusic::symusic 以 PRIVATE 方式链接。' },
         { id: 'layout-pyvec',   label: 'pyvec/ 目录', path: 'pyvec/（v0.2 · 单头文件 C++20）', badge: 'v0.2', tone: 'purple', summary: '零依赖 C++20 单头文件库（PyVec<T> + make_pinned<T>），严格隔离在 bindings/python/ 内。' }
       ]
@@ -80,7 +80,7 @@ title: 头文件与规范
 - **标题（Commit 与 PR）**：Conventional Commits `<type>(<scope>): <summary>` — 英文祈使句、全小写、无末尾句号、长度 `<= 64` 字符；破坏性变更在 `:` 前加 `!` 并附 `BREAKING CHANGE:` 页脚。
 - **允许的 `type`**：`feat`、`fix`、`perf`、`refactor`、`docs`、`test`、`ci`、`build`、`style`、`chore`、`revert`。
 - **三仓 `scope` 白名单**：`symusic`（`core`、`io`、`synth`、`pianoroll`、`abi`、`python`、`js`、`go`、`c`、`cli`、`typing`、`cmake`、`docs`、`deps`、`ci`）；`minimidi`（`stream`、`dom`、`writer`、`wire`、`cmake`、`bench`、`docs`、`ci`）；`pyvec`（`flat`、`paged`、`pool`、`cmake`、`bench`、`docs`、`ci`）。
-- **PR 与正文纪律**：绝不把行为改动（`feat`/`fix`）、结构重构（`refactor`）与性能优化（`perf`）混在同一个 PR 中；正文按 72 列折行解释 *why*；PR 正文必须包含改动摘要、实际运行的验证命令、热路径改动的 `benchmarks/ab.py` A/B 对比表以及适用的 AI 工具披露。
+- **PR 与正文纪律**：绝不把行为改动（`feat`/`fix`）、结构重构（`refactor`）与性能优化（`perf`）混在同一个 PR 中；正文按 72 列折行解释 *why*；PR 正文必须包含改动摘要、实际运行的验证命令、热路径改动的 `bench/ab.py` A/B 对比表以及适用的 AI 工具披露。
 
 ### 4. 自动化工具链与 CI/CD 检查矩阵
 
@@ -92,7 +92,7 @@ title: 头文件与规范
 | **头文件纯标准库审计** | 独立 CMake 编译测试目标（**不链接** `fmt`/`minimidi`/`pyvec`/`zpp_bits`，以 `-std=c++20 -pedantic-errors -Wall -Wextra -Werror` 包含全部 `include/symusic/*.h`） | `header-audit`（Linux / macOS / Windows） |
 | **C99 ABI（永久冻结 `v1`）** | CMake 编译与运行测试：`gcc -std=c99 -pedantic-errors -Wall -Wextra -Werror`（不链 `-lm`）验证 `c_score_abi.h`、对齐、UTF-8、`symusic_c_score_move` 与 `release()` 往返 | `c-abi` 必过 |
 | **CMake 静态消费端矩阵** | `cmake --preset dev && ctest --preset dev` | GCC/Clang/MSVC 静态 `consumer_submodule`、`consumer_fetchcontent`、干净 `consumer_find_package`、`consumer_host_fmt`、WASM、CMake `3.21` 下限 |
-| **Sanitizer** | `cmake --preset asan-ubsan && ctest --preset asan-ubsan` | 三仓必跑 AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) |
+| **Sanitizer** | `cmake --preset asan-ubsan && cmake --build --preset asan-ubsan -j2 && ctest --preset asan-ubsan` | 三仓必跑 AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) |
 | **Python 类型检查与文档门禁** | `ruff check`、`pytest tests/typecheck`（`mypy` 与 `pyright`；`ty` 观察运行）+ `pytest tests/test_docs_examples.py` + `sphinx -W` | `python-typing` 与 `docs`（`sphinx -W` + `linkcheck`） |
 | **提交与 PR 标题 + 语义测试** | Conventional Commits（`<type>(<scope>): <summary>`，`<= 64` 字符） | `pr-title` Action + C++ Catch2 / Python pytest 语义测试集 |
 
@@ -100,7 +100,9 @@ title: 头文件与规范
 
 <template #cmake-options>
 
-### 纯 MIT 核心 `symusic` CMake 选项（`SYMUSIC_*`，CMake `3.21+`，仅 7 个选项）
+### 纯 MIT 核心 `symusic` CMake 选项（`SYMUSIC_*`，CMake `3.21+`）
+
+0.7 的核心共有 6 个选项；`SYMUSIC_BUILD_C_API` 在 0.8 加入。
 
 所有构建目标默认 `OFF`，确保下游 `add_subdirectory` / `FetchContent` 只编译纯 MIT `symusic::symusic`（零 `dlopen`、零 `Threads`、零 GPL/LGPL）。`packages/` 下的配套包拥有各自独立前缀的 `CMakeLists.txt` 选项（例如 `packages/symusic-fluidsynth/` 内的 `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` 才需要 CMake `3.25+`）。
 
@@ -130,12 +132,12 @@ title: 头文件与规范
 | `SYMUSIC_ENABLE_LTO` | 标准 `CMAKE_INTERPROCEDURAL_OPTIMIZATION`（仅作用于核心目标，绝不泄漏到 `INTERFACE`；`release` 预设） |
 | `SYMUSIC_FAST_BUILD` | `CMakePresets.json` `dev` 预设（`RelWithDebInfo`，IPO `OFF`） |
 | `SYMUSIC_SANITIZE` / `SYMUSIC_ENABLE_COVERAGE` | `CMakePresets.json` `asan-ubsan` 与 `coverage` 预设 |
-| `SYMUSIC_TIME_BUILD_RULES` | 标准 `-DCMAKE_RULE_LAUNCH_COMPILE="cmake -E time"` |
-| `SYMUSIC_WARN_ON_LEAKS` | 0.7 直接删除（新版 nanobind 已解决退出泄漏误报，无需保留开关） |
+| `SYMUSIC_TIME_BUILD_RULES` | 标准 `-DCMAKE_CXX_COMPILER_LAUNCHER="cmake;-E;time" -DCMAKE_CXX_LINKER_LAUNCHER="cmake;-E;time"`（Makefile 与 Ninja 生成器） |
+| `SYMUSIC_WARN_ON_LEAKS` | 0.7 删除，同时删去绑定里的 `nb::set_leak_warnings(false)`，保留 nanobind 默认的退出泄漏报告（误报已在上游修复） |
 | 0.6.1 之前旧别名（`BUILD_SYMUSIC_*`、`ENABLE_LTO`、`MEM_LEAK_WARNING`） | 0.7 彻底删除 |
 | 静态核心与标准 CMake 变量 | 纯静态库 `symusic::symusic`（无 DLL 导出宏）；遵循 `CMAKE_BUILD_TYPE`、`CMAKE_INTERPROCEDURAL_OPTIMIZATION`、`CMAKE_INSTALL_PREFIX`、`FETCHCONTENT_FULLY_DISCONNECTED` |
 
-### 根 `pyproject.toml`（100% 纯 MIT 约 1–2 MB 默认 Wheel）
+### 根 `pyproject.toml`（纯 MIT 约 1–2 MB 默认 Wheel）
 
 ```toml
 [project]
@@ -163,7 +165,7 @@ SYMUSIC_INSTALL      = "OFF"
 <template #layout-symusic>
 
 ```text
-symusic/                              # 100% 纯 MIT 静态核心（根 LICENSE = MIT）
+symusic/                              # 纯 MIT 静态核心（根 LICENSE = MIT）
   include/
     symusic.h                         # 公开总头文件（仅依赖 C++20 标准库）
     symusic/
@@ -246,7 +248,7 @@ pyvec/
 
 namespace symusic {
 
-// 纯静态 C++20 核心库（零 DLL 导出宏污染）。
+// 纯静态 C++20 核心库（零 DLL 导出宏）。
 using i8  = std::int8_t;
 using i16 = std::int16_t;
 using i32 = std::int32_t;
@@ -463,7 +465,7 @@ concept TimeEvent = requires { typename E::ttype; } && TType<typename E::ttype> 
 template<typename T>
 concept HasDuration = TimeEvent<T> && requires(T t) {
     { t.duration } -> std::convertible_to<typename T::unit>;
-}; // 修正 0.6/pr6 的 HashDuration 拼写错误
+}; // 修正 0.6 的 HashDuration 拼写错误
 
 template<TimeEvent E>
 void shift_time(E& event, time_input_t<typename E::ttype> offset);
@@ -523,8 +525,6 @@ struct BasicTrack {
         Vec<PitchBend<T>>     pitch_bends,
         Vec<TextEvent<T>>     lyrics
     );
-
-    void set_program(i64 value); // 校验 0..127
 
     [[nodiscard]] unit          start() const;
     [[nodiscard]] unit          end() const;
@@ -814,7 +814,7 @@ namespace symusic {
 // 配套合成后端（packages/*）共享的通用单次渲染契约
 struct RenderOptions {
     AudioChannels              channels      = AudioChannels::Stereo;
-    std::optional<std::size_t> sample_frames = {}; // 空 => 渲染至自然长度
+    std::optional<std::size_t> sample_frames = {}; // 空 => 由后端决定长度
     f64                        tail_seconds  = 1.0;
 };
 
@@ -872,7 +872,7 @@ extern "C" {
 #endif
 
 /* 在 symusic 0.7 永久冻结为 ABI v1（0.7.x / 1.x 绝不修改布局；
- * 未来若需不兼容扩展则发 v2 并经 max_version 协商）。 */
+ * 不兼容的布局会使用新的 capsule 名称）。 */
 #define SYMUSIC_C_ABI_VERSION 1u
 #define SYMUSIC_TTYPE_TICK 0u
 #define SYMUSIC_TTYPE_QUARTER 1u
@@ -914,7 +914,7 @@ static inline int symusic_c_mul_overflow(size_t count, size_t elem_size, size_t*
 }
 
 /* 拷贝型 AoS 事件记录：统一作为真实类型数组分配在一块自包含内存池内，由 release(self) 释放
- * （10 万音符约 0.03 ms；零 const void* 强转、零 CoW 钉住复杂度）。 */
+ * （零 const void* 强转、零 CoW 钉住复杂度）。 */
 typedef struct {
     SymusicCTimeBits time_bits;
     SymusicCTimeBits duration_bits;
@@ -995,7 +995,7 @@ typedef struct SymusicCScore {
     const SymusicCKeySignature*  key_signatures;
     size_t                       key_signature_count;
     SymusicCTexts                markers;
-    /* 拥有型快照：release != NULL（只释放 private_data，绝不 free(self)，两者置 NULL）。
+    /* 拥有型快照：release != NULL（只释放 private_data，绝不 free(self)，随后将 *self 清零）。
      * 同步借用视图：release == NULL && private_data == NULL。 */
     void (*release)(struct SymusicCScore* self);
     void* private_data;
@@ -1084,7 +1084,7 @@ public:
 };
 
 template<TType T>
-[[nodiscard]] OwnedCScore to_c_score(const Score<T>& score);               // 线性拷贝快照（10 万音符 ~0.03 ms）
+[[nodiscard]] OwnedCScore to_c_score(const Score<T>& score);               // 线性拷贝快照
 template<TType T>
 [[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c);         // 借读：要求 c.ttype == T（不匹配抛 invalid_argument）；绝不调用 c.release()
 template<TType T>
@@ -1474,7 +1474,7 @@ public:
     // 按文件顺序流式回调 Event；fn 返回 false 立即早停。
     // 读到 End-of-Track 时返回 eot_delta，提前停止或缺少 EOT 时返回 std::nullopt。
     template<typename Fn>
-        requires(std::predicate<Fn&, const Event&>)
+        requires(std::invocable<Fn&, const Event&> && std::convertible_to<std::invoke_result_t<Fn&, const Event&>, bool>)
     [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 

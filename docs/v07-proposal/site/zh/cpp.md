@@ -7,7 +7,7 @@ title: C++ Core
   version="0.7 · C++20"
   versionTone="green"
   title="C++ Core"
-  summary="100% 纯 MIT 的纯静态、纯标准库 C++20 公开头文件（零 GPL/LGPL、零 dlopen/Threads），默认 std::vector 存储，严格区分原地修改与返回新值（Command-Query Separation, CQS），FluidSynth 与 ABC 经冻结 v1 c_score_abi.h 或 MIDI 字节独立分包。"
+  summary="纯 MIT 的纯静态、纯标准库 C++20 公开头文件（零 GPL/LGPL、零 dlopen/Threads），默认 std::vector 存储，严格区分原地修改与返回新值（Command-Query Separation, CQS），FluidSynth 与 ABC 经冻结 v1 c_score_abi.h 或 MIDI 字节独立分包。"
 />
 
 <div class="rev-strip">
@@ -113,7 +113,7 @@ using Score = detail::BasicScore<T, detail::ValueStorage>;
 ### `symusic` 仓库目录布局与旧文件清理
 
 ```text
-include/symusic/            # 100% 纯 MIT 公开 C++20 声明头（纯标准库）+ 冻结 v1 C99 c_score_abi.h 与 c_score.h (0.7)
+include/symusic/            # 纯 MIT 公开 C++20 声明头（纯标准库）+ 冻结 v1 C99 c_score_abi.h 与 c_score.h (0.7)
 src/                        # 纯 MIT 静态核心编译单元 + 私有 *_impl.h + 私有 MIDI 解析单元（0 GPL / 0 LGPL / 0 dlopen）
 bindings/
   python/                   # nanobind + pyvec v0.2 SharedStorage + 私有 zpp_bits SYMZ v2 pickle；PEP 562 懒加载 packages/*
@@ -134,28 +134,19 @@ CMakePresets.json & cmake/  # 标准构建预设（dev/debug/asan-ubsan/coverage
   <span><strong>旧文件清理：</strong>移除 <code>MANIFEST.in</code>、冗余的 <code>setuptools</code>/<code>scikit-build</code> 构建依赖、<code>3rdparty/prestosynth</code>、<code>include/symusic/vendor/</code>、<code>include/argparse.h</code>、核心 <code>synth.h</code>、死文件 <code>unordered_dense.h</code> 与遗留脚本 <code>pre_commit.sh</code> / <code>build_docs_with_pagefind.sh</code>；FluidSynth 与 ABC 独立分包至 <code>packages/</code>。</span>
 </div>
 
-<DetailBox title="7 项统一 C++20 规范、CMake 卫生规则与 7 个已验证头文件缺陷">
+<DetailBox title="7 项统一 C++20 规范、CMake 卫生规则">
 
 | 维度 | 强制执行契约（`symusic` · `minimidi` · `pyvec` — [完整元规范与 CLI/CI](/zh/headers.html#meta-standards)） |
 |---|---|
 | **命名** | `PascalCase` 类型、`snake_case` 函数/成员、`class` 私有成员尾部单下划线（`tpq_`）、`kPascalCase` 常量；禁用 `get_` 前缀；统一 `is_empty()` / `is_silent()` / `is_sorted()`（`.empty()` 仅限标准序列容器）。 |
-| **头文件** | `include/symusic/` 仅依赖 C++20 标准库（头用 `<iosfwd>`，`.cpp` 用 `<ostream>`）；重型 `*_impl.h` 与 `shift_time` 留在仓内私有 `src/`，`EventColumns<E>` 与 `events_from_columns` 保持纯头文件内联；头文件禁用 `using namespace`；严格按需包含。 |
+| **头文件** | `include/symusic/` 仅依赖 C++20 标准库（头用 `<iosfwd>`，`.cpp` 用 `<ostream>`）；重型 `*_impl.h` 与 `shift_time` 留在仓内私有 `src/`，`EventColumns<E>` 与 `events_from_columns` 保持纯头文件内联；头文件禁用 `using namespace`；严格按需包含。 `repr.h` 不提供会给使用 `fmt` 的宿主项目带来 ODR 风险的全局 `fmt::formatter<std::shared_ptr<T>>` 特化。 |
 | **所有权** | 默认 `ValueStorage`（`std::vector`）；非拥有视图用 `std::span` / `std::string_view`，路径显式用 `const std::filesystem::path&`，选项用聚合 `*Options` 结构体（禁用布尔链）。 |
 | **异常体系** | 7 类受控异常（`invalid_argument`、`ParseError`、`overflow_error`、`out_of_range`、`filesystem_error`、`runtime_error` 及隐式 `bad_alloc`）；禁用 `range_error` / `length_error` / `ios_base::failure`。 |
 | **安全纪律** | `[[nodiscard]]`、`const` 正确性、`noexcept`、`std::uninitialized_copy` + `std::launder`，零 union/`reinterpret_cast` 类型双关，宽整数入参收窄校验。 |
 | **整数别名** | 独立库 `minimidi` 与 `pyvec` 使用标准 `std::uint*_t` / `std::int*_t`；`symusic` 内部保留 `u8..f64` 并移除 `using size_t` 污染。 |
 | **工具链与 CI** | 三仓共享 `.clang-format` / `.clang-tidy`；`-std=c++20 -pedantic-errors -Wall -Wextra -Wpedantic`；`clice` + `ruff` + `mypy`/`pyright` + CMake 纯标准库头编译测试 + AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) + 4 项静态下游接入测试（`submodule`、`FetchContent`、干净前缀 `find_package`、宿主自带 `fmt`）。 |
 
-- **C++20 与 CMake 卫生规则**：三仓统一保留 C++20（公开头保留 `std::span`）。纯 MIT 静态核心 `symusic`、`minimidi` 与 `pyvec` 统一要求 CMake `3.21+`（`PROJECT_IS_TOP_LEVEL`；仅可选包 `packages/symusic-fluidsynth/` 内置 FluidSynth 构建需要 `3.25+`），核心精简为 7 个 `SYMUSIC_{BUILD,INSTALL,PYTHON}_*` 选项并配套 `CMakePresets.json`（[完整 CMake 表](/zh/headers.html#cmake-options)），导出 `VERSION` 与 `ConfigVersion.cmake`，核心 `project()` 移除 `LANGUAGES C`，不再向 `INTERFACE` 泄漏链接时优化选项，并须先把重型 `*_impl.h` / MIDI / `{fmt}`（在单翻译单元 `src/repr.cpp` 内以 `FMT_HEADER_ONLY` 私有编译，确保静态 `libsymusic.a` 安装零外部 `fmt` 链接依赖，并由静态 `consumer_find_package` 调用 `score.to_string()` 实测）移入 `src/` 再标为 `PRIVATE`。
-- **7 个已验证 `07/pr6-api` 头文件缺陷全部修复**：
-  1. `Track::end()` / `ops::end()` 由 `std::numeric_limits<f32>::min()` 改为 `lowest()`（修复全负浮点时间戳）。
-  2. 修正概念拼写 `HashDuration` → `HasDuration`。
-  3. 删除 `repr.h` 全局 `fmt::formatter<std::shared_ptr<T>>` 特化（消除宿主 ODR 冲突）。
-  4. `checked_event_field` 改用 `std::in_range` 替代 `f64` 范围比较。
-  5. 文件读取接口接通 `MidiReadOptions`（修复旧 `read_score()` 丢失 `overflow` 选项）。
-  6. 移除 `ops.h` 泄漏的未使用 `#include "pdqsort.h"`。
-  7. 修复 `minimidi` 对 `0xFF` Meta 事件调用 `Message::channel()` 掩码低 4 位（`0xF`）误把歌词归入通道 15 的缺陷。
-
+- **C++20 与 CMake 卫生规则**：三仓统一保留 C++20（公开头保留 `std::span`）。纯 MIT 静态核心 `symusic`、`minimidi` 与 `pyvec` 统一要求 CMake `3.21+`（`PROJECT_IS_TOP_LEVEL`；仅可选包 `packages/symusic-fluidsynth/` 内置 FluidSynth 构建需要 `3.25+`），核心在 0.7 有 6 个选项，0.8 增加 `SYMUSIC_BUILD_C_API`并配套 `CMakePresets.json`（[完整 CMake 表](/zh/headers.html#cmake-options)），导出 `VERSION` 与 `ConfigVersion.cmake`，核心 `project()` 移除 `LANGUAGES C`，不再向 `INTERFACE` 泄漏链接时优化选项，并须先把重型 `*_impl.h` / MIDI / `{fmt}`（在单翻译单元 `src/repr.cpp` 内以 `FMT_HEADER_ONLY` 私有编译，确保静态 `libsymusic.a` 安装零外部 `fmt` 链接依赖，并由静态 `consumer_find_package` 调用 `score.to_string()` 实测）移入 `src/` 再标为 `PRIVATE`。
 </DetailBox>
 
 </template>
@@ -341,7 +332,6 @@ struct BasicTrack {
     explicit BasicTrack(std::string name, i64 program = 0, bool is_drum = false);
     BasicTrack(std::string name, i64 program, bool is_drum,
                Vec<Note<T>>, Vec<ControlChange<T>>, Vec<PitchBend<T>>, Vec<TextEvent<T>>);
-    void set_program(i64 value); // 0..127
 
     [[nodiscard]] unit start() const;
     [[nodiscard]] unit end() const;
@@ -536,6 +526,8 @@ struct KeySignature : TimeStamp<T> {
 
 ### 其余事件、时间单位与选项结构体完整定义 (`include/symusic/`)
 
+`checked_event_field` 使用 `std::in_range` 比较整数。
+
 ```cpp
 namespace symusic {
 
@@ -700,7 +692,7 @@ public:
     [[nodiscard]] SymusicCScore        release_ownership() && noexcept;
 };
 template<TType T>
-[[nodiscard]] OwnedCScore to_c_score(const Score<T>&);                 // 线性拷贝快照（10 万音符 ~0.03 ms）
+[[nodiscard]] OwnedCScore to_c_score(const Score<T>&);                 // 线性拷贝快照
 template<TType T>
 [[nodiscard]] Score<T> score_from_c_score(const SymusicCScore&);       // 借读：要求 ttype == T（不匹配抛 invalid_argument）；绝不调用 release()
 template<TType T>
@@ -753,7 +745,7 @@ public:
 <SideBySide
   oldLabel="0.6 synth.h (硬链 prestosynth)"
   newLabel="0.7 audio.h (纯 MIT WAV 与 RenderOptions)"
-  summary="核心保持 100% 纯 MIT，仅保留无依赖 WAV（默认 16-bit Pulse-Code Modulation, PCM）与共享 RenderOptions；FluidSynth 迁至独立分包 packages/symusic-fluidsynth/ 经冻结 v1 c_score_abi.h 拷贝快照渲染（0.6 prestosynth 移除）。"
+  summary="核心保持 纯 MIT，仅保留无依赖 WAV（默认 16-bit Pulse-Code Modulation, PCM）与共享 RenderOptions；FluidSynth 迁至独立分包 packages/symusic-fluidsynth/ 经冻结 v1 c_score_abi.h 拷贝快照渲染（0.6 prestosynth 移除）。"
 >
 <template #old>
 
@@ -808,9 +800,9 @@ void write_wav(const std::filesystem::path&, std::span<const f32> samples,
 
 <DetailBox title="仓内 packages/ 分包隔离、SoundFont 清单与稳定承诺边界">
 
-- **100% 纯 MIT 静态核心**：核心 `symusic` 彻底移除 `dlopen`、`Threads`、FluidSynth、旧版 `prestosynth` 与 `abcmidi`，根 CMake 仅保留 7 个规范入参，默认 Python wheel 缩至 ~1–2 MB。
-- **仓内独立分包 `packages/`（不纳入核心 0.7 稳定承诺）**：`packages/symusic-fluidsynth/`（LGPL-2.1-or-later，承接 PR #132 与 `fluidsynth.wasm` 接缝，`>=0.7,<0.8`）与 `packages/symusic-abc/`（GPL-2.0-or-later，Python 零 `/tmp` 管道短命子进程 / JS WASI `.wasm`，`>=0.7,<0.8`，固定双函数 Python 桥接协议）各自独立维护 `LICENSE` / `pyproject.toml` / `CMakeLists.txt`，通过冻结 `v1` `c_score_abi.h` 拷贝快照或 MIDI 字节与核心交换数据；0.6 `prestosynth` 在 0.7 中从 `symusic` 移除。
-- **零 `/tmp`、不改不 fork 上游的 `packages/symusic-abc/`（子进程隔离 + 管道 IPC + `memfs` 覆层）**：原版 `3rdparty/abcmidi` 中 `abc2midi` 含 388 个、`midi2abc` 含 143 个可变静态/全局符号，散布 19 处硬 `exit()` 且依赖进程退出回收内存，同时与纯 MIT 核心存在 GPL-2.0-or-later 许可边界，因此每次转换仍使用**短命独立子进程**（保证干净 `.bss`/`.data`、防崩溃/死循环杀宿主、真多线程并行与 GPL 隔离）。为摆脱容器/沙箱与部分 Windows 环境下 `/tmp`/`%TEMP%` 不可靠的问题且不魔改上游，复用现有 `*_wrapper.c` + `abcmidi_compat.h` 编译期前置覆层（跨编译器等价于 `-include`/`/FI`），仅重映射 `abcmidi` 实际用到的 11 个 stdio 调用（`fopen`/`fclose`/`fseek`/`ftell`/`feof`/`getc`/`putc`/`fgets`/`fscanf`/`fprintf`/`printf`）以及 `main` 与 `exit` 至子进程内内存虚拟文件系统（`memfs`），父子进程经匿名 `stdin`/`stdout` 管道纯内存传输：`from_abc(text)` 与 `read_abc(stream)` 禁止一切宿主文件 include（仅 `read_abc(path)` 允许打包 `path.parent` 内的规范相对路径并拦截 `..`、绝对路径与 symlink 逃逸）；诊断严格走 `stderr`；二进制 `stdout` 携带显式 `output_closed` 帧头（仅在 `abcmidi` 正常 `fclose` 且核心 `minimidi` 校验出含 `EndOfTrack` 的完整 SMF 时才将 `exit(1)` 恢复为 `ABCConversionWarning`）；Windows 入口先以 `_setmode(..., _O_BINARY)` 切换二进制模式，并对文件数、总输入、输出、`stderr` 与超时设硬上限。
+- **纯 MIT 静态核心**：核心 `symusic` 彻底移除 `dlopen`、`Threads`、FluidSynth、旧版 `prestosynth` 与 `abcmidi`，根 CMake 在 0.7 有 6 个选项，0.8 增加 `SYMUSIC_BUILD_C_API`，默认 Python wheel 缩至 ~1–2 MB。
+- **仓内独立分包 `packages/`（不纳入核心 0.7 稳定承诺）**：`packages/symusic-fluidsynth/`（LGPL-2.1-or-later，FluidSynth 2.6+ 与 `fluidsynth.wasm` 接缝，`>=0.7,<0.8`）与 `packages/symusic-abc/`（GPL-2.0-or-later，Python 零 `/tmp` 管道短命子进程 / JS WASI `.wasm`，`>=0.7,<0.8`，固定双函数 Python 桥接协议）各自独立维护 `LICENSE` / `pyproject.toml` / `CMakeLists.txt`，通过冻结 `v1` `c_score_abi.h` 拷贝快照或 MIDI 字节与核心交换数据；0.6 `prestosynth` 在 0.7 中从 `symusic` 移除。
+- **零 `/tmp`、不改不 fork 上游的 `packages/symusic-abc/`（子进程隔离 + 管道 IPC + `memfs` 覆层）**：原版 `3rdparty/abcmidi` 中 `abc2midi` 含 388 个、`midi2abc` 含 143 个可变静态/全局符号，散布 19 处硬 `exit()` 且依赖进程退出回收内存，同时与纯 MIT 核心存在 GPL-2.0-or-later 许可边界，因此每次转换仍使用**短命独立子进程**（保证干净 `.bss`/`.data`、防崩溃/死循环杀宿主、真多线程并行与 GPL 隔离）。为摆脱容器/沙箱与部分 Windows 环境下 `/tmp`/`%TEMP%` 不可靠的问题且不魔改上游，复用现有 `*_wrapper.c` + `abcmidi_compat.h` 编译期前置覆层（跨编译器等价于 `-include`/`/FI`），仅重映射 `abcmidi` 实际用到的 11 个 stdio 调用（`fopen`/`fclose`/`fseek`/`ftell`/`feof`/`getc`/`putc`/`fgets`/`fscanf`/`fprintf`/`printf`）以及 `main` 与 `exit` 至子进程内内存虚拟文件系统（`memfs`），父子进程经匿名 `stdin`/`stdout` 管道纯内存传输：`from_abc(text)` 与 `read_abc(stream)` 禁止一切宿主文件 include（仅 `read_abc(path)` 允许打包 `path.parent` 内的规范相对路径并拦截 `..`、绝对路径与 symlink 逃逸）；诊断严格走 `stderr`；二进制 `stdout` 携带显式 `output_closed` 帧头（仅在 `abcmidi` 正常 `fclose` 且桥接层自身检查确认 SMF 完整时才将 `exit(1)` 恢复为 `ABCConversionWarning`：存在 `MThd` 头，声明的所有 `MTrk` 块均存在且以 `EndOfTrack` 结尾，无尾随字节；输出不完整抛 `ParseError`，崩溃、信号中断或超时抛 `RuntimeError`）；Windows 入口先以 `_setmode(..., _O_BINARY)` 切换二进制模式，Python 在启动前检查文件数和总输入字节数，并将墙钟超时 `timeout` 传给 `subprocess.run`，到期后终止子进程；子进程内的 `memfs` 覆层限制虚拟输出和 `stderr` 字节数，因此 `capture_output=True` 的缓冲量不会超过这些上限。
 - **`assets/soundfonts.json`**：C++ Core 不引入 `libcurl` 与 HTTPS / Transport Layer Security (TLS，传输层安全协议)；一份声明式 JSON 清单（ID、URL、SHA-384 校验和、许可证）供所有 SoundFont 合成后端共享。
 
 </DetailBox>

@@ -118,7 +118,7 @@ template<typename T, typename... Args>
 |---|---|
 | **值插入 vs 共享插入** | `push_back`/`emplace_back`/`extend` 写入独立元素（保持 `Flat`）；`push_back_shared`/`extend_shared` 跨槽位/跨表共享同一句柄且绝无强引用环。 |
 | **拷贝 vs `shallow_copy`** | 拷贝构造为**深拷贝**（对齐 `std::vector`）；Python 浅拷贝走显式 `shallow_copy()`。 |
-| **`share(i)` 与 `flat_data()`** | `share(i)` 返回 `std::shared_ptr<T>`（首次调用可按需升级 `Flat → PagedDirect`；越界抛 `std::out_of_range` 且不改状态）。`flat_data()` 仅在 `Flat` 模式非空，供 NumPy、私有 `zpp_bits` pickle 与拷贝型 `SymusicCScore` 快照做快速线性拷贝（10 万音符 ~0.03 ms），无需原子 CoW 钉住计数。 |
+| **`share(i)` 与 `flat_data()`** | `share(i)` 返回 `std::shared_ptr<T>`（首次调用可按需升级 `Flat → PagedDirect`；越界抛 `std::out_of_range` 且不改状态）。`flat_data()` 仅在 `Flat` 模式非空，供 NumPy、私有 `zpp_bits` pickle 与拷贝型 `SymusicCScore` 快照做快速线性拷贝，无需原子 CoW 钉住计数。 |
 | **重排与 `permute`** | 成员 `sort`、`permute`（校验置换后原子重排，支撑单趟求值的 Python `sort(key=...)`）、`reverse`、`insert`、`erase`、`erase_if` 移动槽位句柄并保持外部 `Note` 身份；泛型 `std::sort(v.begin(), v.end())` 交换值而不保身份。 |
 | **切片与 `erase_slice`** | `slice_shared` 仅保留被触及的 4KB 页（**4.1 KB** 对比 2.4 MB）；`replace_slice_shared` 自别名安全（`a[:] = a`）；`erase_slice` 单趟 O(N) 压缩。 |
 | **异常安全与并发** | 模式升级与外部所有者登记在分配全成功后提交（`std::bad_alloc` 保持原状态）；无写线程时并发读安全，页可在其他线程释放；`const` 容器不限制外部已持有的句柄修改元素。 |

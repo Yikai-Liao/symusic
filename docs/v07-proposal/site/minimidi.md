@@ -133,7 +133,7 @@ public:
     // Streams Events in file order keeping cursor in registers; stops early if fn returns false.
     // Returns eot_delta when End-of-Track is reached, or std::nullopt on early stop / missing EOT.
     template<typename Fn>
-        requires(std::predicate<Fn&, const Event&>)
+        requires(std::invocable<Fn&, const Event&> && std::convertible_to<std::invoke_result_t<Fn&, const Event&>, bool>)
     [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 
@@ -260,7 +260,7 @@ struct MidiFile {
 |---|---|
 | **Input & Lifetime** | Single read-only `ByteSpan`; streaming reads allocate nothing on success. During `MidiTrackReader::for_each`, `Meta::data`/`SysEx::data` point into the caller's input buffer (`ChannelMessage` is 4 B by value). On `MidiTrack`, `const Event` spans borrow from `bytes_` until the track is mutated or destroyed (blocking `track[0] = ev` at compile time; `push(track[0])` and `replace(i, track[j])` stage self-aliased spans before reallocating). |
 | **Header & Time** | Formats 0, 1, 2; `Division` (`TpqDivision` or `SmpteDivision`); header bytes beyond 6 skipped. `MidiFileReader::from_bytes()` reads the header in O(1). Single time authority `u64 tick` (delta computed O(1) as `ev.tick - prev_tick`; `to_bytes()` / `to_bytes_raw()` reject unsorted ticks with `std::invalid_argument` before unsigned subtraction); Variable-Length Quantity (VLQ) `> 4` bytes is an error. |
-| **Pull Tracks & Errors** | `for (MidiTrackReader t : reader)` yields `MTrk` chunks lazily (enabling O(1) skip & parallel parsing); `t.for_each(fn)` requires `std::predicate<Fn&, const Event&>`, returns `std::optional<std::uint32_t>` (`eot_delta` when EOT is reached, `std::nullopt` on early stop / missing EOT), stops early if `fn` returns `false`, and propagates exceptions unchanged. Structural errors throw `ParseError(byte_offset, track_index, event_index)`. |
+| **Pull Tracks & Errors** | `for (MidiTrackReader t : reader)` yields `MTrk` chunks lazily (enabling O(1) skip & parallel parsing); `t.for_each(fn)` requires `std::invocable<Fn&, const Event&>` returning a type convertible to `bool` (not `std::predicate`, so a stateful visitor may stop after a count), returns `std::optional<std::uint32_t>` (`eot_delta` when EOT is reached, `std::nullopt` on early stop / missing EOT), stops early if `fn` returns `false`, and propagates exceptions unchanged. Structural errors throw `ParseError(byte_offset, track_index, event_index)`. |
 | **Writer & Width Checks** | Wide parameter types (`int32_t` pitch-bend value, `uint32_t` format/tpq, `uint64_t` delta/eot_delta) prevent narrowing before validation. Enforces Format 0 `<= 1` track, `ntrks <= 65535` (`uint16_t`), data `<= 127`, `tpq 1..32767`, `mspq <= 16777215`, delta & Meta/SysEx VLQ `< 2^28`, and `MTrk <= UINT32_MAX`. `finish()` / `write_file()` consume the writer (`std::logic_error` on repeat calls or writes after finish). |
 | **SMF Edge Rules** | End-of-Track (EOT) delta counts toward track length; trailing bytes after EOT and unknown chunks skip by declared length; `0xF0`/`0xF7` carry VLQ lengths; running status carries across Meta/SysEx for real-world files. |
 | **3 Fidelity Levels** | **Message semantics** (`symusic::Score` round-trip) · **Raw payload** (streaming `Event` bytes as written) · **Raw payload replay** (`MidiFile::to_bytes_raw()` / `write_file_raw()`, preserving exact ticks, order, raw payloads incl. `>127` bytes, unknown Meta/SysEx, and EOT delta while re-encoding status bytes deterministically). |

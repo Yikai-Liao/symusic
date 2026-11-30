@@ -17,8 +17,8 @@ title: Headers & Spec
       title: 'Governance & Build',
       items: [
         { id: 'meta-standards', label: 'Meta-Standards & CLI/CI', path: 'symusic · minimidi · pyvec — Engineering Meta-Standards', badge: 'All 3', tone: 'blue', summary: 'Unified naming, architecture, file layout, comments/docs, Conventional Commits & Pull Request (PR) rules, plus clice/ruff/mypy/pyright/CMake CI enforcement.' },
-        { id: 'cmake-options',  label: 'CMake Options & Presets', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: 'Minimal 7-option static-only pure-MIT core symusic CMake surface, MINIMIDI_* & PYVEC_* options, retired 0.6 flags, standard presets, and 4-tier PRIVATE dependency resolution.' },
-        { id: 'layout-symusic', label: 'symusic/ Layout', path: 'symusic/ (0.6 → 0.7 Directory Reorganization)', badge: '0.7', tone: 'green', summary: '100% pure-MIT static core layout with stdlib-only include/symusic/, repo-private src/*_impl.h, multi-binding bindings/, and independently packaged packages/*.' },
+        { id: 'cmake-options',  label: 'CMake Options & Presets', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: 'Six-option (0.7) static-only pure-MIT core symusic CMake surface, MINIMIDI_* & PYVEC_* options, retired 0.6 flags, standard presets, and 4-tier PRIVATE dependency resolution.' },
+        { id: 'layout-symusic', label: 'symusic/ Layout', path: 'symusic/ (0.6 → 0.7 Directory Reorganization)', badge: '0.7', tone: 'green', summary: 'pure-MIT static core layout with stdlib-only include/symusic/, repo-private src/*_impl.h, multi-binding bindings/, and independently packaged packages/*.' },
         { id: 'layout-minimidi',label: 'minimidi/ Layout', path: 'minimidi/ (v0.10)', badge: 'v0.10', tone: 'green', summary: 'Standalone C++20 Standard MIDI File (SMF) library linked PRIVATE inside symusic::symusic.' },
         { id: 'layout-pyvec',   label: 'pyvec/ Layout', path: 'pyvec/ (v0.2 · Single-Header C++20)', badge: 'v0.2', tone: 'purple', summary: 'Zero-dependency C++20 single-header library (PyVec<T> + make_pinned<T>), isolated inside bindings/python/.' }
       ]
@@ -80,7 +80,7 @@ title: Headers & Spec
 - **Title (Commits & PRs)**: Conventional Commits `<type>(<scope>): <summary>` — imperative, lowercase, no trailing period, `<= 64` chars; append `!` before `:` + `BREAKING CHANGE:` footer for breaking work.
 - **Types**: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `build`, `style`, `chore`, `revert`.
 - **Repo scope allowlists**: `symusic` (`core`, `io`, `synth`, `pianoroll`, `abi`, `python`, `js`, `go`, `c`, `cli`, `typing`, `cmake`, `docs`, `deps`, `ci`); `minimidi` (`stream`, `dom`, `writer`, `wire`, `cmake`, `bench`, `docs`, `ci`); `pyvec` (`flat`, `paged`, `pool`, `cmake`, `bench`, `docs`, `ci`).
-- **PR & body discipline**: Never bundle `feat`/`fix`, `refactor`, and `perf` in one PR; body wrapped at 72 chars explaining *why*; PR body includes summary, exact verification commands run, `benchmarks/ab.py` table on hot-path changes, and AI-tool disclosure when applicable.
+- **PR & body discipline**: Never bundle `feat`/`fix`, `refactor`, and `perf` in one PR; body wrapped at 72 chars explaining *why*; PR body includes summary, exact verification commands run, `bench/ab.py` table on hot-path changes, and AI-tool disclosure when applicable.
 
 ### 4. Automated CLI & CI/CD Enforcement Matrix
 
@@ -92,7 +92,7 @@ Use standard existing tooling (`clice`, `ruff`, `mypy`, `pyright`, Catch2, CMake
 | **Stdlib-only headers** | Dedicated CMake compile-test target including every `include/symusic/*.h` **without** linking `fmt`/`minimidi`/`pyvec`/`zpp_bits` under `-std=c++20 -pedantic-errors -Wall -Wextra -Werror` | Required `header-audit` job (Linux/macOS/Windows) |
 | **C99 ABI (frozen `v1`)** | CMake compile & runtime test compiling `c_score_abi.h` (no `-lm`) with `gcc -std=c99 -pedantic-errors -Wall -Wextra -Werror` + alignment, UTF-8, `symusic_c_score_move` & `release()` round-trip assertions | Required `c-abi` job |
 | **CMake consumers (static)** | `cmake --preset dev && ctest --preset dev` | GCC/Clang/MSVC static `consumer_submodule`, `consumer_fetchcontent`, clean `consumer_find_package`, `consumer_host_fmt`, WASM, CMake `3.21` floor |
-| **Sanitizers** | `cmake --preset asan-ubsan && ctest --preset asan-ubsan` | Required AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) on all 3 repos |
+| **Sanitizers** | `cmake --preset asan-ubsan && cmake --build --preset asan-ubsan -j2 && ctest --preset asan-ubsan` | Required AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) on all 3 repos |
 | **Python typing & docs** | `ruff check`, `pytest tests/typecheck` (`mypy` & `pyright`; `ty` advisory) + `pytest tests/test_docs_examples.py` + `sphinx -W` | Required `python-typing` & `docs` jobs (`sphinx -W` + `linkcheck`) |
 | **Commit & PR titles** | Conventional Commits (`<type>(<scope>): <summary>`, `<= 64` chars) | Required `pr-title` Action + C++ Catch2 / Python pytest semantics suites |
 
@@ -100,7 +100,9 @@ Use standard existing tooling (`clice`, `ruff`, `mypy`, `pyright`, Catch2, CMake
 
 <template #cmake-options>
 
-### Pure-MIT Core `symusic` CMake Options (`SYMUSIC_*`, CMake `3.21+`, Only 7 Options!)
+### Pure-MIT Core `symusic` CMake Options (`SYMUSIC_*`, CMake `3.21+`)
+
+The core has six options in 0.7; `SYMUSIC_BUILD_C_API` is added in 0.8.
 
 All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ONLY pure-MIT `symusic::symusic` (zero `dlopen`, zero `Threads`, zero GPL/LGPL). Companion packages under `packages/` own their own scoped `CMakeLists.txt` options (e.g., `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` requiring CMake `3.25+` inside `packages/symusic-fluidsynth/`).
 
@@ -130,8 +132,8 @@ All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ON
 | `SYMUSIC_ENABLE_LTO` | Standard `CMAKE_INTERPROCEDURAL_OPTIMIZATION` (core target only, never leaked to `INTERFACE`; `release` preset) |
 | `SYMUSIC_FAST_BUILD` | `CMakePresets.json` `dev` preset (`RelWithDebInfo`, IPO `OFF`) |
 | `SYMUSIC_SANITIZE` / `SYMUSIC_ENABLE_COVERAGE` | `CMakePresets.json` `asan-ubsan` & `coverage` presets |
-| `SYMUSIC_TIME_BUILD_RULES` | Standard `-DCMAKE_RULE_LAUNCH_COMPILE="cmake -E time"` |
-| `SYMUSIC_WARN_ON_LEAKS` | Deleted in 0.7 (resolved upstream in current nanobind; no option needed) |
+| `SYMUSIC_TIME_BUILD_RULES` | Standard `-DCMAKE_CXX_COMPILER_LAUNCHER="cmake;-E;time" -DCMAKE_CXX_LINKER_LAUNCHER="cmake;-E;time"` (Makefile and Ninja generators) |
+| `SYMUSIC_WARN_ON_LEAKS` | Deleted in 0.7 with the binding's `nb::set_leak_warnings(false)` call; nanobind's default leak report stays on (false reports fixed upstream) |
 | Pre-0.6.1 aliases (`BUILD_SYMUSIC_*`, `ENABLE_LTO`, `MEM_LEAK_WARNING`) | Deleted in 0.7 |
 | Static core & standard CMake vars | Static-only `symusic::symusic` (no DLL export macros); honors `CMAKE_BUILD_TYPE`, `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, `CMAKE_INSTALL_PREFIX`, `FETCHCONTENT_FULLY_DISCONNECTED` |
 
@@ -163,7 +165,7 @@ SYMUSIC_INSTALL      = "OFF"
 <template #layout-symusic>
 
 ```text
-symusic/                              # 100% pure-MIT static core (root LICENSE = MIT)
+symusic/                              # pure-MIT static core (root LICENSE = MIT)
   include/
     symusic.h                         # Public umbrella header (C++20 stdlib-only)
     symusic/
@@ -246,7 +248,7 @@ pyvec/
 
 namespace symusic {
 
-// Static-only C++20 core (zero DLL export macro sprawl).
+// Static-only C++20 core (zero DLL export macros).
 using i8  = std::int8_t;
 using i16 = std::int16_t;
 using i32 = std::int32_t;
@@ -463,7 +465,7 @@ concept TimeEvent = requires { typename E::ttype; } && TType<typename E::ttype> 
 template<typename T>
 concept HasDuration = TimeEvent<T> && requires(T t) {
     { t.duration } -> std::convertible_to<typename T::unit>;
-}; // fixes 0.6/pr6 HashDuration typo
+}; // fixes 0.6 HashDuration typo
 
 template<TimeEvent E>
 void shift_time(E& event, time_input_t<typename E::ttype> offset);
@@ -524,8 +526,6 @@ struct BasicTrack {
         Vec<PitchBend<T>>     pitch_bends,
         Vec<TextEvent<T>>     lyrics
     );
-
-    void set_program(i64 value); // validates 0..127
 
     [[nodiscard]] unit          start() const;
     [[nodiscard]] unit          end() const;
@@ -816,7 +816,7 @@ namespace symusic {
 // Universal per-render contract shared across companion synth backend packages (packages/*)
 struct RenderOptions {
     AudioChannels              channels      = AudioChannels::Stereo;
-    std::optional<std::size_t> sample_frames = {}; // empty => natural length
+    std::optional<std::size_t> sample_frames = {}; // empty => backend-chosen length
     f64                        tail_seconds  = 1.0;
 };
 
@@ -874,7 +874,7 @@ extern "C" {
 #endif
 
 /* Frozen v1 interchange layout in symusic 0.7 (never modified across 0.7.x / 1.x;
- * future breaking extensions ship as v2 negotiated via max_version). */
+ * an incompatible layout would ship under a new capsule name). */
 #define SYMUSIC_C_ABI_VERSION 1u
 #define SYMUSIC_TTYPE_TICK 0u
 #define SYMUSIC_TTYPE_QUARTER 1u
@@ -916,7 +916,7 @@ static inline int symusic_c_mul_overflow(size_t count, size_t elem_size, size_t*
 }
 
 /* Copying AoS event records: always populated as real typed arrays inside one self-contained arena
- * freed by release(self) (~0.03 ms / 100k notes; zero const void* casts, zero CoW pinning). */
+ * freed by release(self) (zero const void* casts, zero CoW pinning). */
 typedef struct {
     SymusicCTimeBits time_bits;
     SymusicCTimeBits duration_bits;
@@ -997,7 +997,7 @@ typedef struct SymusicCScore {
     const SymusicCKeySignature*  key_signatures;
     size_t                       key_signature_count;
     SymusicCTexts                markers;
-    /* Owned snapshot: release != NULL (frees private_data only, never free(self), sets both NULL).
+    /* Owned snapshot: release != NULL (frees private_data only, never free(self), then zeroes *self).
      * Borrowed synchronous view: release == NULL && private_data == NULL. */
     void (*release)(struct SymusicCScore* self);
     void* private_data;
@@ -1086,7 +1086,7 @@ public:
 };
 
 template<TType T>
-[[nodiscard]] OwnedCScore to_c_score(const Score<T>& score);               // copying linear snapshot (~0.03 ms / 100k notes)
+[[nodiscard]] OwnedCScore to_c_score(const Score<T>& score);               // copying linear snapshot
 template<TType T>
 [[nodiscard]] Score<T> score_from_c_score(const SymusicCScore& c);         // borrowing: requires c.ttype == T (else invalid_argument); NEVER invokes c.release()
 template<TType T>
@@ -1478,7 +1478,7 @@ public:
     // Streams Events in file order; stops early if fn returns false.
     // Returns eot_delta on End-of-Track, or std::nullopt on early stop / missing EOT.
     template<typename Fn>
-        requires(std::predicate<Fn&, const Event&>)
+        requires(std::invocable<Fn&, const Event&> && std::convertible_to<std::invoke_result_t<Fn&, const Event&>, bool>)
     [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 

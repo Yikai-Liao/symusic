@@ -133,7 +133,7 @@ public:
     // 按文件顺序流式回调 Event（游标驻留寄存器）；fn 返回 false 立即早停。
     // 读到 End-of-Track 时返回 eot_delta，提前停止或缺少 EOT 时返回 std::nullopt。
     template<typename Fn>
-        requires(std::predicate<Fn&, const Event&>)
+        requires(std::invocable<Fn&, const Event&> && std::convertible_to<std::invoke_result_t<Fn&, const Event&>, bool>)
     [[nodiscard]] std::optional<std::uint32_t> for_each(Fn&& fn) const;
 };
 
@@ -260,7 +260,7 @@ struct MidiFile {
 |---|---|
 | **输入与生命周期** | 单段只读 `ByteSpan`，流式读取成功路径零堆分配。`MidiTrackReader::for_each` 期间 `Meta::data`/`SysEx::data` 直指输入缓冲（`ChannelMessage` 为 4 B 按值传递）。`MidiTrack` 返回 `const Event` 借用轨内 `bytes_` arena 直至轨道变更或销毁（编译期拦截 `track[0] = ev`；`push(track[0])` 与 `replace(i, track[j])` 先暂存自引用载荷，扩容绝不悬垂）。 |
 | **文件头与时间** | 支持 Format 0 / 1 / 2 与 `Division`（`TpqDivision` / `SmpteDivision`），超出 6 字节的 Header 扩展跳过；`MidiFileReader::from_bytes()` O(1) 读头。单一时间真相源 `u64 tick`（delta 由 `ev.tick - prev_tick` 无损算出；`to_bytes()` / `to_bytes_raw()` 在无符号减法前校验非递减，未排序抛 `std::invalid_argument`）；超过 4 字节的 Variable-Length Quantity (VLQ，变长整数) 报错。 |
-| **轨拉取与错误** | `for (MidiTrackReader t : reader)` 惰性产出 `MTrk` 切片（支持 O(1) 跳轨与并行解析）；`t.for_each(fn)` 约束 `std::predicate<Fn&, const Event&>`，返回 `std::optional<std::uint32_t>`（读到 EOT 返回 `eot_delta`，早停或缺失 EOT 返回 `std::nullopt`），`fn` 返回 `false` 立即早停，异常原样传播；结构错误抛 `ParseError(byte_offset, track_index, event_index)`。 |
+| **轨拉取与错误** | `for (MidiTrackReader t : reader)` 惰性产出 `MTrk` 切片（支持 O(1) 跳轨与并行解析）；`t.for_each(fn)` 约束 `std::invocable<Fn&, const Event&>` 且返回值可转为 `bool`（不用 `std::predicate`，有状态的访问器可在计数到达时停止），返回 `std::optional<std::uint32_t>`（读到 EOT 返回 `eot_delta`，早停或缺失 EOT 返回 `std::nullopt`），`fn` 返回 `false` 立即早停，异常原样传播；结构错误抛 `ParseError(byte_offset, track_index, event_index)`。 |
 | **写出与宽度检查** | 宽入参（`int32_t` 弯音、`uint32_t` format/tpq、`uint64_t` delta/eot_delta）防止检查前截断；强制校验 Format 0 至多 1 轨、`ntrks <= 65535`（`uint16_t`）、数据字节 `<= 127`、`tpq 1..32767`、`mspq <= 16777215`、delta 与 Meta/SysEx VLQ `< 2^28` 及单轨 `MTrk <= UINT32_MAX`；`finish()` / `write_file()` 消费终结 writer（之后再写或重复调用抛 `std::logic_error`）。 |
 | **SMF 边界细节** | End-of-Track (EOT，轨末标记) 的 delta 计入轨道长度并由 `for_each` 返回，EOT 后尾随字节及未知 chunk 按声明长度跳过；`0xF0`/`0xF7` 均带 VLQ 长度；兼容真实文件跨 Meta / SysEx 复用 Running Status。 |
 | **三档保真度** | **消息语义**（`symusic::Score` 往返）· **原始负载**（流式 `Event` 原样字节）· **原始负载回放**（`MidiFile::to_bytes_raw()` / `write_file_raw()`，精确保留 tick、轨序与消息序、含 `>127` 字节在内的原始负载、未知 Meta/SysEx 与 EOT delta，允许按确定性规则重编码状态字节）。 |

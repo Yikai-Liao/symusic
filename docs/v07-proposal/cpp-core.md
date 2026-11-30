@@ -1,6 +1,6 @@
 # Native C++ API & Language Standard
 
-symusic 0.7 establishes a **100% pure MIT**, static-only, C++-first **C++20** core (`symusic::symusic`, default `ValueStorage`). The Python binding uses it in 0.7; the TypeScript binding uses its Wasm build on Node.js, Bun and browsers, and Go uses the C ABI ([JS & CLI direction](./js-cli.md)). Public headers under `include/symusic/` provide complete class declarations over stdlib-only `detail::ValueStorage` and depend solely on the C++20 standard library: `minimidi` and `{fmt}` are `PRIVATE` implementation dependencies, out-of-line storage-generic `*_impl.h` member definitions live in repo-private `src/`, and the core links no `pyvec`, no `zpp_bits` (kept private inside `bindings/python/` for same-version pickles), no `libcurl`/TLS, no `dlopen`/`Threads`, and nothing under the GPL or LGPL (FluidSynth and ABC live in separately packaged `packages/{symusic-fluidsynth,symusic-abc}/`; legacy 0.6 `prestosynth` is dropped from `symusic`). Behaviour that every binding must reproduce, such as clip windows, rounding and MIDI export, is specified once in [semantics.md](./semantics.md); this page gives the C++ spelling.
+symusic 0.7 establishes a **pure MIT**, static-only, C++-first **C++20** core (`symusic::symusic`, default `ValueStorage`). The Python binding uses it in 0.7; the TypeScript binding uses its Wasm build on Node.js, Bun and browsers, and Go uses the C ABI ([JS & CLI direction](./js-cli.md)). Public headers under `include/symusic/` provide complete class declarations over stdlib-only `detail::ValueStorage` and depend solely on the C++20 standard library: `minimidi` and `{fmt}` are `PRIVATE` implementation dependencies, out-of-line storage-generic `*_impl.h` member definitions live in repo-private `src/`, and the core links no `pyvec`, no `zpp_bits` (kept private inside `bindings/python/` for same-version pickles), no `libcurl`/TLS, no `dlopen`/`Threads`, and nothing under the GPL or LGPL (FluidSynth and ABC live in separately packaged `packages/{symusic-fluidsynth,symusic-abc}/`; legacy 0.6 `prestosynth` is dropped from `symusic`). Behaviour that every binding must reproduce, such as clip windows, rounding and MIDI export, is specified once in [semantics.md](./semantics.md); this page gives the C++ spelling.
 
 ## Layered Architecture
 
@@ -10,7 +10,7 @@ bindings/js (TS model + Wasm MIDI I/O on all JS hosts)   bindings/c & bindings/g
         │                                                           │                         │
         └─────────────────────────────┬─────────────────────────────┴─────────────────────────┘
                                       ▼
-       symusic::symusic  (100% Pure MIT Static C++20 Core · ValueStorage · Stdlib-Only Headers · 0 GPL/LGPL)
+       symusic::symusic  (Pure MIT Static C++20 Core · ValueStorage · Stdlib-Only Headers · 0 GPL/LGPL)
              Score<T> · Track · Event · EventColumns<E> · Pianoroll · AudioBuffer/WAV · c_score_abi.h (v1)
         ┌─────────────────────────────┴─────────────────────────────┐
         ▼                                                           ▼
@@ -18,47 +18,20 @@ bindings/js (TS model + Wasm MIDI I/O on all JS hosts)   bindings/c & bindings/g
   (PRIVATE to src/)                         symusic-fluidsynth (LGPL) · symusic-abc (GPL)
 ```
 
-## Native C++ API Alignment
-
-Reconciling `origin/07/pr6-api` headers with the proposed Python 0.7 surface ([RFC #136](./rfc-136.md)) while keeping idioms genuinely native C++20:
-
-| Area | Current (`07/pr6-api`) | Proposed Native C++ 0.7 |
-|---|---|---|
-| Defaults & naming | `Score<T, S = ValueStorage>`, public mutable `Score::ticks_per_quarter`, `Tempo<T>` (`microseconds_per_quarter`), `TextMeta<T>`, `get_beats()` / `get_downbeats()` | Single-parameter `Score<T = Tick>` and `Track<T = Tick>` aliasing `detail::BasicScore<T, detail::ValueStorage>` / `detail::BasicTrack<T, detail::ValueStorage>` (complete class template declarations in `include/symusic/` with stdlib-only `detail::ValueStorage`; out-of-line member definitions in repo-private `src/*_impl.h` explicitly instantiated in static `symusic::symusic`), `Score` as a `class` whose resolution is read-only `tpq()` (set by constructor; only `resample()` produces a different one), `Tempo<T = Tick>` (`mspq`), `TextEvent<T>`, `beats(start=0)` / `downbeats(start=0)` |
-| Event constructors & `Note` defaults | `i8` pitch/velocity; constructors take storage types, so `Note(0, 480, 300, 64)` wraps; constructor requires `velocity`, default sets `0`; redundant `start()` | Checked native wide inputs (`i64` for `Tick` times and all musical integers, `f64` for `Quarter`/`Second` times and `qpm` — standard C++ convention; callers wanting implicit conversion warnings use `-Wconversion`, while Python strictly validates `__index__` and rejects `bool`/floats at the binding boundary). `time_input_t<T>` is `i64` for `Tick` (`std::overflow_error` outside `i32`) and `f64` for `Quarter`/`Second` (`std::invalid_argument` on NaN/Inf, `std::overflow_error` outside finite `f32`); musical integers validate range (`std::invalid_argument`, e.g., `pitch`/`velocity` `0..127`, `duration >= 0`). `i8` storage, default `velocity = 64` (`0x40`), drop `start()` (keep `.time`, `.end()`). Fields stay public; assigning one is unchecked, and every encoder validates what it writes. MIDI export skips silent notes (`velocity == 0` or `duration == 0`) and rejects a `tpq` outside `1..32767` ([MIDI export](./semantics.md#midi-export)) |
-| `Tempo` construction | `Tempo::from_qpm(t, 120.0)` exists, but brace initialization `Tempo<Tick>{0, 120}` silently means `120 µs/quarter` (500,000 QPM) | `Tempo` has no two-number constructor, so `Tempo<Tick>{0, 120}` no longer compiles. Every construction names its unit: `Tempo::from_qpm(t, 120.0)` or `Tempo::from_mspq(t, 500000)` (`mspq` = microseconds per quarter); static converters `qpm_to_mspq` / `mspq_to_qpm` |
-| `clip`/`trim` & `adjust_time` | `clip(start, end, bool clip_end)`; `trim(start, end, min_overlap, start_mode, end_mode)` with string modes; mutating free `void ops::adjust_time` | `clip(start, end, const ClipOptions& = {})`; `ClipOptions` holds `head` (default `ClipMode::Drop`) and `tail` (default `ClipMode::Keep`) of `enum class ClipMode { Keep, Drop, Cut }`; `trim`, `min_overlap` and mutating `ops::*` helpers go; returning `score.adjust_time(orig, target)` taking `span`. Both follow [clip](./semantics.md#clip) and [adjust_time](./semantics.md#warping-time) |
-| File I/O, free helpers & members | Free `read_file`/`write_file`, `read_score(path, format, decode_abc)` and `read_score_file(path)` returning bytes; free `convert` / `resample` / `pianoroll`; public `repr.h` pulling `<fmt/...>` | Minimal public header surface splitting pure in-memory codecs (`from_*`/`to_*`) from file I/O (`read_*`/`write_*`), with no generic `from_file`/`to_file` or `DataFormat` enum: core MIDI lives on `Score` as `Score::from_midi(bytes, opts)` / `to_midi()` and `Score::read_midi(path, opts)` / `write_midi(path)` (raw `read_file`/`write_file`, `read_score`, `serialize`/`deserialize`, and `<fmt/...>` leave public headers; GPL ABC leaves `symusic` completely for standalone `symusic-abc`, [boundaries](./cpp-boundaries.md)). Members `to<To>()` (explicitly instantiated for all `3 × 3` unit pairs), single-step `resample()`, `Tick`-only `pianoroll()`; free `sort_tracks`, `sort_events`, `is_sorted`, `convert_time`, `convert_times`, and `events_from_columns` serve `std::vector`/`std::span` |
-| `Pianoroll` & Audio / Synth | `operator()` returns `T*`, non-`const get()`, `release()` hands out a raw `uint8_t*` for `delete[]`; no score-level declaration; `Synthesizer` hard-links `prestosynth` | Backed by `vec<pianoroll_t>`: `operator()` returns `T&` (+ `const`, bounds-checked), `span` view, O(1) `take() &&`, `ScorePianoroll` declared in full, `std::overflow_error` on volume overflow. Core keeps only zero-dep pure-MIT `AudioBuffer`, `RenderOptions` (`channels`, `sample_frames`, `tail_seconds`), and `to_wav()` / `write_wav()` (`include/symusic/audio.h`), while FluidSynth lives in separately packaged `packages/symusic-fluidsynth/` consuming `SymusicCScore` copying snapshots via frozen `v1` `c_score_abi.h` (independently versioned, outside core 0.7 stability promise; 0.6 `prestosynth` is removed from `symusic`) |
-| Emptiness idiom | `Score::empty()`, `Track::empty()`, `Note::empty()` | Uniform `is_*` predicates in C++ and Python: `Score::is_empty()`, `Track::is_empty()`, `Note::is_silent()` ([emptiness](./semantics.md#bounds-and-emptiness); only STL sequence containers like `std::vector` / `pyvec` keep `.empty()`). Later bindings follow their host's predicate spelling |
-| Sorting | `sort(bool reverse = false)` | `sort(SortOrder order = SortOrder::Ascending)`, because a setting is never a `bool` parameter ([conventions](../development/conventions.md#language-rules)); Python keeps `reverse=` as `list.sort` does. Stable, with the keys in [sort keys](./semantics.md#sort-keys) |
-| Copies | A `copy()` member on every event, track and score | No `copy()` member: value types copy with their copy constructor (`auto y = x;`), which with `ValueStorage` shares nothing. Python keeps `copy()` |
-
-> [!WARNING]
-> **7 verified defects caught during the `07/pr6-api` header audit**
->
-> - **`std::numeric_limits<f32>::min()` instead of `lowest()`** in `Track::end` / `ops::end` (`Score::end()` already uses `lowest()`) — breaks negative floating-point timestamps (add regression test for all-negative + empty track returning `0`).
-> - **`HashDuration` typo** (`HasDuration`) in public concepts.
-> - **Global `fmt::formatter<std::shared_ptr<T>>`** specialization in `repr.h` — ODR hazard for any host project using `fmt`.
-> - **`checked_event_field` compares via `f64`.** Every current destination field's bounds are exact in `f64`, so no input is misjudged today; a future `i64` destination would lose exact bounds checking above `2^53`. Compare integers with `std::in_range` instead.
-> - **`read_score()` cannot accept `MidiReadOptions`**: its MIDI branch always uses the defaults, so a file reader cannot select `overflow = ByteOverflow::Clamp`.
-> - **Unused `#include "pdqsort.h"`** leaked by `ops.h`.
-> - **`minimidi` `Message::channel()` on `0xFF` Meta events** masks the low nibble (`0xF`), misassigning lyrics to channel 15 on the no-notes fallback in `ScoreBuilder::finish_group`.
-
 ## Decision: Stay on C++20
 
 > [!TIP]
 > **Proposed Decision**
 >
-> `symusic`, `minimidi` and `pyvec` stay on **C++20** (`cxx_std_20`). Lowering to C++17 would help only hosts that cannot compile C++20: Android NDK r23–r25, whose libc++ lacks `std::ranges::sort`, hosts pinned to `/std:c++17` such as ROS 2 and older JUCE projects, and old Xcode toolchains. The planned C ABI, JS/WASM and Go `cgo` bindings consume a compiled library and do not depend on its language standard. The cost would be rewriting about 178 constrained template parameters, 23 `requires` clauses and 125 `std::span` uses at #134.
+> `symusic`, `minimidi` and `pyvec` stay on **C++20** (`cxx_std_20`). Lowering to C++17 would help only hosts that cannot compile C++20: Android NDK r23–r25, whose libc++ lacks `std::ranges::sort`, hosts pinned to `/std:c++17` such as ROS 2 and older JUCE projects, and old Xcode toolchains. The planned C ABI, JS/WASM and Go `cgo` bindings consume a compiled library and do not depend on its language standard. The cost would be rewriting about 178 constrained template parameters, 23 `requires` clauses and 125 `std::span` uses.
 >
 > Lowering later stays possible without breaking callers as long as public signatures do not change. The one exception is vocabulary types in signatures: `std::span` must either stay or be replaced before 0.7 freezes the API, so that choice is settled now: public signatures keep `std::span`.
 
-`zpp_bits` is removed from the C++ core (`include/symusic/` and `src/`, dropping `DataFormat::ZPP` from public C++ headers so C++ interchange uses standard MIDI and C++ consumers never pull `zpp_bits`). Inside `bindings/python/`, PR #129/#134's private `zpp_bits` **`SYMZ v2`** pickle serializer stays in place for same-version Python pickles (version header explicitly rejects cross-version payloads with `ValueError`, with no cross-version binary wire promise).
+`zpp_bits` is removed from the C++ core (`include/symusic/` and `src/`, dropping `DataFormat::ZPP` from public C++ headers so C++ interchange uses standard MIDI and C++ consumers never pull `zpp_bits`). Inside `bindings/python/`, the private `zpp_bits` **`SYMZ v2`** pickle serializer stays in place for same-version Python pickles: its header carries schema version `2`, `__setstate__` rejects any other schema version with `ValueError`, and a pickle is promised to load only in the symusic version that wrote it.
 
 ## Proposed C++ 0.7 API Synopsis
 
-Complete public C++20 declarations for every proposed and changed type in `namespace symusic` (draft until RFC #136 closes and the post-Wave-4 freeze gate passes). `symusic::symusic` is a **static-only** C++20 library (no Windows `BUILD_SHARED_LIBS=ON` DLL export-macro sprawl; the 0.8+ C99 engine `bindings/c/` provides a clean C shared-library boundary without STL types). `TType` is **closed** to `Tick`, `Quarter`, and `Second` (`Score<CustomUnit>` fails at concept check, never at link time). Public headers declare the complete class templates `detail::BasicTrack<T, S>` and `detail::BasicScore<T, S>` over stdlib-only `detail::ValueStorage` so callers can construct values, access fields, and instantiate `std::vector<Track<T>>`, while **out-of-line member function definitions** live in repo-private `src/*_impl.h` and are explicitly instantiated per unit. Public `symusic::Track<T = Tick>` and `symusic::Score<T = Tick>` alias `detail::BasicTrack<T, detail::ValueStorage>` and `detail::BasicScore<T, detail::ValueStorage>` so the storage policy never enters caller signatures. The behaviour behind each declaration is in [semantics.md](./semantics.md).
+Complete public C++20 declarations for every proposed and changed type in `namespace symusic`. `symusic::symusic` is a **static-only** C++20 library (no Windows `BUILD_SHARED_LIBS=ON` DLL export macros; the 0.8+ C99 engine `bindings/c/` provides a clean C shared-library boundary without STL types). `TType` is **closed** to `Tick`, `Quarter`, and `Second` (`Score<CustomUnit>` fails at concept check, never at link time). Public headers declare the complete class templates `detail::BasicTrack<T, S>` and `detail::BasicScore<T, S>` over stdlib-only `detail::ValueStorage` so callers can construct values, access fields, and instantiate `std::vector<Track<T>>`, while **out-of-line member function definitions** live in repo-private `src/*_impl.h` and are explicitly instantiated per unit. Public `symusic::Track<T = Tick>` and `symusic::Score<T = Tick>` alias `detail::BasicTrack<T, detail::ValueStorage>` and `detail::BasicScore<T, detail::ValueStorage>` so the storage policy never enters caller signatures. The behaviour behind each declaration is in [semantics.md](./semantics.md).
 
 ### Time Units, Concepts, Enums & Options
 
@@ -105,14 +78,16 @@ enum class AudioEncoding : u8 { Pcm16, Float32 }; // WAV sample encoding (zero-d
 // Universal per-render contract shared across every synth backend package (packages/*).
 struct RenderOptions {
     AudioChannels              channels      = AudioChannels::Stereo;
-    std::optional<std::size_t> sample_frames = {};  // exact output length; empty => natural length
-    f64                        tail_seconds  = 1.0; // >= 0, finite; part of the natural length, ignored with sample_frames
+    std::optional<std::size_t> sample_frames = {};  // exact output length; empty => backend-chosen length
+    f64                        tail_seconds  = 1.0; // >= 0, finite; rendered after the last scheduled event, ignored with sample_frames
 };
 
 } // namespace symusic
 ```
 
 ### Events (`event.h`)
+
+Compare integers with `std::in_range` in `checked_event_field`.
 
 All events inherit the empty tag `TimeStamp<T>` (`using ttype = T; using unit = typename T::unit;`) and declare `typename T::unit time{0};` directly as their first field—keeping every numeric event `std::is_standard_layout` and `std::is_trivially_copyable` for compact storage and fast linear copies into NumPy and copying `SymusicCScore` snapshots (`c_score_abi.h` copies field-by-field with zero-initialized `_pad` bytes and does not rely on zero-copy struct reinterpretation). Events default to `T = Tick`, and are structs with public fields and checked constructors. Constructors take native wide inputs (`time_input_t<T>` = `i64` for `Tick` or `f64` for `Quarter`/`Second`, and `i64` for musical integers) and range-check before narrowing to storage fields: `Tick` times/durations outside `i32` throw `std::overflow_error`; `Quarter`/`Second` times/durations throw `std::invalid_argument` on NaN/Inf and `std::overflow_error` outside finite `f32`; musical integers outside their musical domain or durations `< 0` throw `std::invalid_argument` (callers wanting warnings on C++ implicit numeric conversions enable `-Wconversion`). Assigning a field directly is unchecked: keeping it valid is the caller's precondition for correct results, never for memory safety, and encoders check every value they write ([conventions](../development/conventions.md#design-rules)). Events compare by value (`operator==`), stream with `operator<<` (`<iosfwd>` in header, no `<fmt/...>` leak), copy by value (no `copy()` member), and drop `serialize()`/`deserialize()`, `operator->`/`operator*`, and redundant `start()`.
 
@@ -202,7 +177,7 @@ struct KeySignature : TimeStamp<T> {
 template<TType T = Tick>
 struct Tempo : TimeStamp<T> {
     typename T::unit time{0};
-    i32              mspq{500000}; // microseconds per quarter, > 0; MIDI export requires <= 16777215 (reverts #134's microseconds_per_quarter)
+    i32              mspq{500000}; // microseconds per quarter, > 0; MIDI export requires <= 16777215
 
     Tempo() = default; // no two-number constructor: Tempo<Tick>{0, 120} does not compile
     [[nodiscard]] static Tempo         from_qpm(time_input_t<T> time, f64 qpm);
@@ -276,6 +251,8 @@ extern template struct Note<Second>; // ... and likewise for all 8 events
 
 ### `Track` & `Score` (`track.h`, `score.h`)
 
+`Track::end` and `ops::end` use `std::numeric_limits<f32>::lowest()` for negative floating-point timestamps. An empty track returns `0`.
+
 No `*_inplace` methods, no `trim()`, no `ScoreNative`/`TrackNative`, no `serialize()`/`deserialize()`, no `copy()`. Installed headers (`include/symusic/detail/storage.h`, `track.h`, `score.h`) provide the **complete class template declarations** of `detail::BasicTrack<T, S>` and `detail::BasicScore<T, S>` over stdlib-only `detail::ValueStorage`, plus `extern template` declarations (for `ValueStorage` and all 9 `to<To>()` specializations) and public aliases `Track<T = Tick>` / `Score<T = Tick>` (shown expanded for `ValueStorage` below). Only the **out-of-line member function definitions** live in repo-private `src/*_impl.h` and are explicitly instantiated in `src/`. Mutators return `void` with the strong exception guarantee; transforms are `[[nodiscard]] const` and return a fresh value that shares nothing with the receiver, even when nothing changes (`to<Tick>()` on a `Tick` score, `resample()` to the same `tpq`).
 
 ```cpp
@@ -308,8 +285,6 @@ struct Track {
           vec<ControlChange<T>> controls,
           vec<PitchBend<T>>     pitch_bends,
           vec<TextEvent<T>>     lyrics);
-
-    void set_program(i64 value); // validates 0..127
 
     // Queries
     [[nodiscard]] unit          start() const;
@@ -456,7 +431,7 @@ template<ColumnEvent E, typename... T>
 [[nodiscard]] vec<E> events_from_columns(std::span<const T>... columns);
 
 // Frozen v1 copying C99 snapshot bridge (include/symusic/c_score.h).
-// Keeps c_score_abi.h 100% pure C99; always owns a self-contained copying snapshot (never borrows or dangles).
+// Keeps c_score_abi.h pure C99; always owns a self-contained copying snapshot (never borrows or dangles).
 class OwnedCScore { // move-only RAII owner; safe across threads and PyCapsule hand-off
 public:
     OwnedCScore() noexcept = default;
@@ -473,7 +448,7 @@ public:
 };
 
 template<TType T>
-[[nodiscard]] OwnedCScore to_c_score(const Score<T>& score);               // self-contained linear copying snapshot (~0.03 ms / 100k notes; never dangles)
+[[nodiscard]] OwnedCScore to_c_score(const Score<T>& score);               // self-contained linear copying snapshot (never dangles)
 template<TType T>
 [[nodiscard]] Score<T>    score_from_c_score(const SymusicCScore& c);      // borrowing: requires c.ttype == T (else invalid_argument); NEVER invokes c.release()
 template<TType T>
@@ -580,33 +555,11 @@ int main() {
     auto warped = window.adjust_time(std::span(original), std::span(target));
     auto resampled = warped.resample(480);  // one rounding step
 
-    auto snapshot = to_c_score(resampled);  // self-contained copying C99 snapshot (~0.03 ms / 100k notes)
+    auto snapshot = to_c_score(resampled);  // self-contained copying C99 snapshot
     symusic::fluidsynth::FluidSynth synth("gm.sf3", {.sample_rate = 44100, .interpolation = symusic::fluidsynth::Interpolation::Highest});
     AudioBuffer audio = synth.render(*snapshot.get(), {.sample_frames = 44100 * 30});  // exactly 30 s, stereo
     write_wav("out.wav", audio);  // zero-dependency MIT WAV in core symusic
 }
-```
-
-**0.7 Current (PRs #129–#134)**
-
-```cpp
-#include "symusic.h"
-using namespace symusic;
-
-// Score<Tick> defaults to ValueStorage (pure std::vector, zero shared_ptr)
-auto bytes = read_score_file("piece.mid");
-auto score = Score<Tick>::from_midi(
-    bytes, {.invalid_data_bytes = InvalidDataBytes::Clamp}
-);
-
-auto window = score.clip(0, 1920);
-EventColumns<Note<Tick>> cols(window.tracks[0].notes);
-auto pedals = window.tracks[0].pedals();  // derived from CC64
-auto midi_out = window.to_midi();
-
-// Runtime-loaded FluidSynth (dlopen / LoadLibraryExW)
-Synthesizer synth(lib_path, "gm.sf3", SynthSettings{.sample_rate = 44100});
-AudioBuffer audio = synth.render(window, /*stereo=*/true);
 ```
 
 **0.6 (Legacy)**
