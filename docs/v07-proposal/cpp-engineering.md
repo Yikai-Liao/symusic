@@ -139,7 +139,7 @@ minimidi/
 pyvec/
   CMakeLists.txt & CMakePresets.json # Root CMake 3.21+ entry (pyvec::pyvec) + dev/asan-ubsan/release presets
   LICENSE                            # Dual-licensed MIT OR Apache-2.0
-  include/pyvec/pyvec.hpp            # Zero-dependency C++20 single header (PyVec<T>, make_pinned<T>)
+  include/pyvec/pyvec.hpp            # Zero-dependency C++20 single header (PyVec<T>, make_handle<T>)
   tests/                             # Self-reinsert, cross-list cycle, is_flat, throwing-T exception safety, ASan/UBSan suite
   bench/                             # Shared PR benchmark harness
 ```

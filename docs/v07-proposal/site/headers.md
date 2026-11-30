@@ -20,7 +20,7 @@ title: Headers & Spec
         { id: 'cmake-options',  label: 'CMake Options & Presets', path: 'CMakeLists.txt · CMakePresets.json · pyproject.toml', badge: '3.21+', tone: 'green', summary: 'Six-option (0.7) static-only pure-MIT core symusic CMake surface, MINIMIDI_* & PYVEC_* options, retired 0.6 flags, standard presets, and 4-tier PRIVATE dependency resolution.' },
         { id: 'layout-symusic', label: 'symusic/ Layout', path: 'symusic/ (0.6 → 0.7 Directory Reorganization)', badge: '0.7', tone: 'green', summary: 'pure-MIT static core layout with stdlib-only include/symusic/, repo-private src/*_impl.h, multi-binding bindings/, and independently packaged packages/*.' },
         { id: 'layout-minimidi',label: 'minimidi/ Layout', path: 'minimidi/ (v0.10)', badge: 'v0.10', tone: 'green', summary: 'Standalone C++20 Standard MIDI File (SMF) library linked PRIVATE inside symusic::symusic.' },
-        { id: 'layout-pyvec',   label: 'pyvec/ Layout', path: 'pyvec/ (v0.2 · Single-Header C++20)', badge: 'v0.2', tone: 'purple', summary: 'Zero-dependency C++20 single-header library (PyVec<T> + make_pinned<T>), isolated inside bindings/python/.' }
+        { id: 'layout-pyvec',   label: 'pyvec/ Layout', path: 'pyvec/ (v0.2 · Single-Header C++20)', badge: 'v0.2', tone: 'purple', summary: 'Zero-dependency C++20 single-header library (PyVec<T> + make_handle<T>), isolated inside bindings/python/.' }
       ]
     },
     {
@@ -45,7 +45,7 @@ title: Headers & Spec
     {
       title: 'pyvec & minimidi (0.7)',
       items: [
-        { id: 'pyvec-hpp',     label: 'pyvec/pyvec.hpp', path: 'pyvec/include/pyvec/pyvec.hpp', badge: 'v0.2', tone: 'purple', summary: 'Zero-dependency C++20 single header (Slice, PyVec<T>, make_pinned<T>).' },
+        { id: 'pyvec-hpp',     label: 'pyvec/pyvec.hpp', path: 'pyvec/include/pyvec/pyvec.hpp', badge: 'v0.2', tone: 'purple', summary: 'Zero-dependency C++20 single header (Slice, PyVec<T>, make_handle<T>).' },
         { id: 'minimidi-hpp',  label: 'minimidi/minimidi.hpp', path: 'minimidi/include/minimidi/minimidi.hpp', badge: 'v0.10', tone: 'green', summary: 'Zero-dependency C++20 single header: symmetric MidiFile/MidiFileReader/MidiFileWriter + MidiTrack/MidiTrackReader/MidiTrackWriter, unified Event (4B ChannelMessage + zero-copy Meta/SysEx), and 24B arena-backed MidiFile with raw payload replay.' }
       ]
     }
@@ -225,7 +225,7 @@ minimidi/
 pyvec/
   CMakeLists.txt & CMakePresets.json  # Root CMake 3.21+ entry (pyvec::pyvec) + dev/asan-ubsan/release presets
   LICENSE                             # Dual-licensed MIT OR Apache-2.0
-  include/pyvec/pyvec.hpp             # Zero-dependency C++20 single header (PyVec<T>, make_pinned<T>)
+  include/pyvec/pyvec.hpp             # Zero-dependency C++20 single header (PyVec<T>, make_handle<T>)
   tests/                              # Self-reinsert, cross-list cycle, is_flat, throwing-T, ASan/UBSan suite
   bench/                              # Shared PR benchmark harness
 ```
@@ -1233,7 +1233,7 @@ public:
     PyVec(PyVec&& other) noexcept = default;
     PyVec& operator=(const PyVec& other);
     PyVec& operator=(PyVec&& other) noexcept = default;
-    static PyVec adopt(std::vector<T>&& vec); // O(1) adopt into Mode::Flat
+    explicit PyVec(std::vector<T>&& vec) noexcept; // O(1) move into Mode::Flat
 
     [[nodiscard]] std::size_t size() const noexcept;
     [[nodiscard]] bool        empty() const noexcept;
@@ -1256,7 +1256,7 @@ public:
     const_iterator  cbegin() const noexcept; const_iterator  cend() const noexcept;
     shared_iterator share_begin();           shared_iterator share_end();
 
-    [[nodiscard]] handle_type share(std::size_t i);
+    [[nodiscard]] handle_type at_shared(std::size_t i);
     void                      set_shared(std::size_t i, handle_type handle);
     void                      push_back(const T& value);
     void                      push_back(T&& value);
@@ -1266,13 +1266,14 @@ public:
     void                      insert(std::size_t pos, const T& value);
     void                      insert(std::size_t pos, T&& value);
     void                      insert_shared(std::size_t pos, handle_type handle);
-    [[nodiscard]] handle_type pop(std::size_t pos);
+    [[nodiscard]] handle_type pop_shared(std::size_t pos);
     void                      erase(std::size_t pos);
     template<typename Pred>
     std::size_t               erase_if(Pred pred);
     void                      clear() noexcept;
 
-    void                extend(std::span<const T> values);
+    template<std::ranges::input_range R>
+    void                append_range(R&& values);
     void                extend_shared(PyVec& other);
     void                extend_shared(std::span<const handle_type> handles);
     [[nodiscard]] PyVec slice_shared(Slice s);
@@ -1280,7 +1281,7 @@ public:
     void                replace_slice_shared(Slice s, std::span<const handle_type> handles);
     void                erase_slice(Slice s);
 
-    template<typename Compare = std::less<T>>
+    template<typename Compare = std::less<>>
     void sort(Compare comp = {});
     void permute(std::span<const std::size_t> order);
     void reverse();
@@ -1292,7 +1293,7 @@ public:
 // ~20-line thread-local 4KB page pool (aliasing std::shared_ptr<T>) for trivially destructible T <= 64 B;
 // non-trivial types forward directly to std::make_shared<T>.
 template<typename T, typename... Args>
-[[nodiscard]] std::shared_ptr<T> make_pinned(Args&&... args);
+[[nodiscard]] std::shared_ptr<T> make_handle(Args&&... args);
 
 } // namespace pyvec
 ```

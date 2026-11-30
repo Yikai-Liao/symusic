@@ -42,7 +42,7 @@ public:
     PyVec(PyVec&& other) noexcept = default;
     PyVec& operator=(const PyVec& other);
     PyVec& operator=(PyVec&& other) noexcept = default;
-    static PyVec adopt(std::vector<T>&& vec);   // O(1) adopt into Mode::Flat
+    explicit PyVec(std::vector<T>&& vec) noexcept;   // O(1) move into Mode::Flat
 
     // Capacity, layout queries & value borrows (valid until next structural change)
     [[nodiscard]] std::size_t size() const noexcept;
@@ -68,7 +68,7 @@ public:
     shared_iterator share_begin();           shared_iterator share_end(); // Upgrades Flat -> PagedDirect once
 
     // Single-element sharing, replacement & mutation
-    [[nodiscard]] handle_type share(std::size_t i);        // Non-const: may upgrade Flat -> PagedDirect
+    [[nodiscard]] handle_type at_shared(std::size_t i);    // Non-const: may upgrade Flat -> PagedDirect
     void                      set_shared(std::size_t i, handle_type handle);
     void                      push_back(const T& value);
     void                      push_back(T&& value);
@@ -78,14 +78,15 @@ public:
     void                      insert(std::size_t pos, const T& value);
     void                      insert(std::size_t pos, T&& value);
     void                      insert_shared(std::size_t pos, handle_type handle);
-    [[nodiscard]] handle_type pop(std::size_t pos);        // Remove and return handle
+    [[nodiscard]] handle_type pop_shared(std::size_t pos); // Remove and return handle
     void                      erase(std::size_t pos);
     template<typename Pred>
     std::size_t               erase_if(Pred pred);         // Single-pass O(N) compaction
     void                      clear() noexcept;
 
-    // Bulk extend & single-pass O(N) slice operations (safe on self-alias `a.extend_shared(a)` / `a[:] = a`)
-    void                      extend(std::span<const T> values);                  // Stays Flat if Flat
+    // Bulk append & single-pass O(N) slice operations (safe on self-alias `a.extend_shared(a)` / `a[:] = a`)
+    template<std::ranges::input_range R>
+    void                      append_range(R&& values);                           // Stays Flat if Flat
     void                      extend_shared(PyVec& other);                        // Self-safe handle share
     void                      extend_shared(std::span<const handle_type> handles);
     [[nodiscard]] PyVec       slice_shared(Slice s);                              // Retains only touched 4KB pages
@@ -94,7 +95,7 @@ public:
     void                      erase_slice(Slice s);                               // Single-pass O(N) range/strided erase
 
     // Member reorders move slot handles (preserving identity); is_sorted shortcut + std::stable_sort
-    template<typename Compare = std::less<T>>
+    template<typename Compare = std::less<>>
     void                      sort(Compare comp = {});
     void                      permute(std::span<const std::size_t> order);        // Atomic reorder for Python sort(key=...)
     void                      reverse();
@@ -107,7 +108,7 @@ public:
 // ~20-line thread-local 4KB page pool (aliasing std::shared_ptr<T>) for trivially destructible T <= 64 B;
 // non-trivial types (e.g. TextEvent) forward directly to std::make_shared<T>.
 template<typename T, typename... Args>
-[[nodiscard]] std::shared_ptr<T> make_pinned(Args&&... args);
+[[nodiscard]] std::shared_ptr<T> make_handle(Args&&... args);
 
 } // namespace pyvec
 ```
@@ -116,9 +117,9 @@ template<typename T, typename... Args>
 
 | Operation | Contract (`v0.2`) |
 |---|---|
-| **Value vs shared insert** | `push_back`/`emplace_back`/`extend` create independent elements (preserving `Flat`). `push_back_shared`/`extend_shared` share existing handles across slots/lists with zero strong cycles. |
+| **Value vs shared insert** | `push_back`/`emplace_back`/`append_range` create independent elements (preserving `Flat`). `push_back_shared`/`extend_shared` share existing handles across slots/lists with zero strong cycles. |
 | **Copy vs `shallow_copy`** | Copy constructor is **deep** (aligns with `std::vector`). Python shallow copy uses explicit `shallow_copy()`. |
-| **`share(i)` & `flat_data()`** | `share(i)` returns `std::shared_ptr<T>` (may upgrade `Flat → PagedDirect`; out of range throws `std::out_of_range` unchanged). `flat_data()` is non-null **only** in `Flat` mode, enabling fast linear copies into NumPy, private `zpp_bits` pickle, and copying `SymusicCScore` snapshots without atomic CoW pins. |
+| **`at_shared(i)` & `flat_data()`** | `at_shared(i)` returns `std::shared_ptr<T>` (may upgrade `Flat → PagedDirect`; out of range throws `std::out_of_range` unchanged). `flat_data()` is non-null **only** in `Flat` mode, enabling fast linear copies into NumPy, private `zpp_bits` pickle, and copying `SymusicCScore` snapshots without atomic CoW pins. |
 | **Reorders & `permute`** | Member `sort`, `permute` (validating permutation for single-pass Python `sort(key=...)`), `reverse`, `insert`, `erase`, `erase_if` move slot handles so external `Note` references keep identity; `std::sort(v.begin(), v.end())` swaps values instead. |
 | **Slices & `erase_slice`** | `slice_shared` retains only the 4KB pages holding sliced elements (**4.1 KB** vs 2.4 MB); `replace_slice_shared` is self-alias safe (`a[:] = a`); `erase_slice` compacts in one O(N) pass. |
 | **Safety & Threads** | Mode upgrades & owner registration commit after allocations succeed (`std::bad_alloc` leaves state unchanged). Concurrent reads on unmutated lists are safe; pages may free on another thread; a `const` list does not make shared elements read-only. |
@@ -129,18 +130,18 @@ template<typename T, typename... Args>
 pyvec/
   CMakeLists.txt & CMakePresets.json # Root CMake 3.21+ entry (pyvec::pyvec) + presets
   LICENSE                            # Dual-licensed MIT OR Apache-2.0
-  include/pyvec/pyvec.hpp            # Zero-dependency C++20 single header + make_pinned<T>
+  include/pyvec/pyvec.hpp            # Zero-dependency C++20 single header + make_handle<T>
   tests/                             # Self-reinsert, cross-list cycle, is_flat, throwing-T, AddressSanitizer (ASan) / UndefinedBehaviorSanitizer (UBSan)
   bench/                             # Shared PR benchmark harness
 ```
 
 | Workload (`-O3`, passes AddressSanitizer / UndefinedBehaviorSanitizer) | `pyvec v0.2` | Baseline |
 |---|---|---|
-| Bulk 200k `Note` (`adopt` + RAM) | **12.0 B/el**, `adopt` **0.02 µs** | Matches `std::vector`; **40% less RAM** vs `pyvec 0.6` (20 B/el) |
+| Bulk 200k `Note` (`PyVec(std::vector&&)` + RAM) | **12.0 B/el**, move-in **0.02 µs** | Matches `std::vector`; **40% less RAM** vs `pyvec 0.6` (20 B/el) |
 | 1-element slice retention | **4.1 KB** | vs **2.4 MB** (**580× reduction**) |
 | External 10k append / 200k scan / random / `PagedDirect kCap=256` | **44.9 µs** / **241.6 µs** / **1,664 µs** / **262.2 µs** | **8.4×** vs ExtTable / **1.69×** / **1.40×** / **1.25×** vs `kCap=339` |
 | Sort 200k (`is_sorted` + `std::stable_sort`) | Random **11.11 ms**, sorted **0.225 ms** | **25% faster** random & **15% faster** sorted vs `gfx::timsort` |
-| Standalone 200k `Note<Tick>` (`make_pinned<T>`, interleaved 64B PyObj) | **12.1 B/note**, seq **150 µs**, rand **720 µs**, destroy **0.81 ms** | vs `std::make_shared`: **4.0× less RAM** (48 B), **10.9×** GCC / **5.2×** Clang seq, **2.4–3.2×** rand, **2.3–5.5×** destroy |
+| Standalone 200k `Note<Tick>` (`make_handle<T>`, interleaved 64B PyObj) | **12.1 B/note**, seq **150 µs**, rand **720 µs**, destroy **0.81 ms** | vs `std::make_shared`: **4.0× less RAM** (48 B), **10.9×** GCC / **5.2×** Clang seq, **2.4–3.2×** rand, **2.3–5.5×** destroy |
 
 - **Why Python-only (and why we keep the `pyvec` name)**: Only Python combines slow interpreter loops with deterministic CPython reference counting; JavaScript / TypeScript and Go keep `Score`/`Track`/events natively on the host and only cross into C++ for MIDI/ABC I/O and FluidSynth (see [4-Host Matrix](/bindings.html)).
 - **No `notes.contiguous()`**: In-place compaction would silently sever live external `Note` references; `score.copy()` / `copy.deepcopy()` rebuilds `Flat` storage unless internal aliases exist, and bulk callers use `EventList.from_numpy(...)`.

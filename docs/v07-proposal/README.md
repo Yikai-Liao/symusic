@@ -15,7 +15,7 @@
 | **Repo Directory Layouts** (`symusic` 0.6→0.7, `minimidi`, `pyvec`) | [cpp-engineering.md §2](cpp-engineering.md#2-repository-directory-layouts-06--07) | `/headers.html#layout-symusic` |
 | **`include/symusic/` C++20 Headers** (`mtype.h`, `event.h`, `track.h`, `score.h`, `ops.h`, `soa.h`, `pianoroll.h`, `audio.h`, `c_score.h`) | [cpp-core.md](cpp-core.md#proposed-c-07-api-synopsis) | `/headers.html#symusic-score` |
 | **`include/symusic/c_score_abi.h`** (frozen `v1` copying C99 AoS ABI) & **`bindings/c/include/symusic_c.h`** (0.8+) | [cpp-engineering.md §4](cpp-engineering.md#4-two-c99-headers-interchange-data-c_score_abih-frozen-v1-in-07-vs-engine-library-symusic_ch-08) | `/headers.html#symusic-c-abi` |
-| **`pyvec/include/pyvec/pyvec.hpp`** (`PyVec<T>`, `make_pinned<T>`) | [cpp-boundaries.md §3](cpp-boundaries.md#3-pyvec-v02--zero-cycle-binding-vector-for-python) | `/headers.html#pyvec-hpp` |
+| **`pyvec/include/pyvec/pyvec.hpp`** (`PyVec<T>`, `make_handle<T>`) | [cpp-boundaries.md §3](cpp-boundaries.md#3-pyvec-v02--zero-cycle-binding-vector-for-python) | `/headers.html#pyvec-hpp` |
 | **`minimidi/include/minimidi/minimidi.hpp`** (single zero-dep stdlib header) | [cpp-boundaries.md §1](cpp-boundaries.md#1-minimidi--standalone-smf-wire-library) | `/headers.html#minimidi-hpp` |
 
 ## Building the Preview Site
@@ -40,7 +40,7 @@ bun run deploy    # build, sync assets to RandallFlare R2, and deploy the Worker
 | [migration.md](migration.md) | 92 documented 0.6 → 0.7 changes (66 Python + 26 C++ Core), highlighting silent traps. |
 | [rfc-136.md](rfc-136.md) | Five open downstream feedback questions tracked in Issue #136. |
 | [cpp-core.md](cpp-core.md) | Layered multi-binding architecture, stdlib-only Native C++ 0.7 API synopsis, and the decision to stay on C++20. |
-| [cpp-boundaries.md](cpp-boundaries.md) | Module boundaries across `minimidi v0.10` (single zero-dep header: `MidiFileReader`/`MidiFileWriter` + 24B arena `MidiFile`/`MidiTrack` over unified `Event`), NoteOn/NoteOff pairing, `pyvec v0.2` (monotonic 3-state, zero-cycle `TaggedPtr`, `make_pinned<T>`), pure-MIT core WAV/SoundFont base, and separately packaged `packages/{symusic-fluidsynth,symusic-abc}/`. |
+| [cpp-boundaries.md](cpp-boundaries.md) | Module boundaries across `minimidi v0.10` (single zero-dep header: `MidiFileReader`/`MidiFileWriter` + 24B arena `MidiFile`/`MidiTrack` over unified `Event`), NoteOn/NoteOff pairing, `pyvec v0.2` (monotonic 3-state, zero-cycle `TaggedPtr`, `make_handle<T>`), pure-MIT core WAV/SoundFont base, and separately packaged `packages/{symusic-fluidsynth,symusic-abc}/`. |
 | [cpp-engineering.md](cpp-engineering.md) | Unified 3-repo engineering meta-standards (`symusic` · `minimidi` · `pyvec`), automated CLI/CI enforcement (`clice`, `ruff`, `mypy`, `pyright`, CMake compile tests), repo directory layouts, standardized CMake options & `CMakePresets.json`, frozen `v1` copying C99 ABI rules, and `tessera-order` docs ownership matrix. |
 | [js-cli.md](js-cli.md) | Python skill CLI in 0.7. Open 0.8+ design direction for TypeScript/Wasm (Node.js, Bun, browsers) and the MIDI/soundtrack CLI. |
 

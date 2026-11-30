@@ -42,7 +42,7 @@ public:
     PyVec(PyVec&& other) noexcept = default;
     PyVec& operator=(const PyVec& other);
     PyVec& operator=(PyVec&& other) noexcept = default;
-    static PyVec adopt(std::vector<T>&& vec);   // O(1) 接管连续 vector，初始为 Mode::Flat
+    explicit PyVec(std::vector<T>&& vec) noexcept;   // O(1) 接管连续 vector，初始为 Mode::Flat
 
     // 容量、内存形态查询与值借用（下次结构变更前有效）
     [[nodiscard]] std::size_t size() const noexcept;
@@ -68,7 +68,7 @@ public:
     shared_iterator share_begin();           shared_iterator share_end(); // 仅首次触发 Flat -> PagedDirect
 
     // 单元素句柄借出、替换与增删
-    [[nodiscard]] handle_type share(std::size_t i);        // 非 const：首次 share 可能升级至 PagedDirect
+    [[nodiscard]] handle_type at_shared(std::size_t i);    // 非 const：首次 at_shared 可能升级至 PagedDirect
     void                      set_shared(std::size_t i, handle_type handle);
     void                      push_back(const T& value);
     void                      push_back(T&& value);
@@ -78,14 +78,15 @@ public:
     void                      insert(std::size_t pos, const T& value);
     void                      insert(std::size_t pos, T&& value);
     void                      insert_shared(std::size_t pos, handle_type handle);
-    [[nodiscard]] handle_type pop(std::size_t pos);        // 移除并返回句柄
+    [[nodiscard]] handle_type pop_shared(std::size_t pos); // 移除并返回句柄
     void                      erase(std::size_t pos);
     template<typename Pred>
     std::size_t               erase_if(Pred pred);         // 单趟 O(N) 压缩
     void                      clear() noexcept;
 
-    // 批量 extend 与单趟 O(N) 切片操作（自别名安全：`a.extend_shared(a)` / `a[:] = a`）
-    void                      extend(std::span<const T> values);                  // Flat 下保持 Flat
+    // 批量 append_range 与单趟 O(N) 切片操作（自别名安全：`a.extend_shared(a)` / `a[:] = a`）
+    template<std::ranges::input_range R>
+    void                      append_range(R&& values);                           // Flat 下保持 Flat
     void                      extend_shared(PyVec& other);                        // 批量共享句柄（自追加安全）
     void                      extend_shared(std::span<const handle_type> handles);
     [[nodiscard]] PyVec       slice_shared(Slice s);                              // 仅保留被切片触及的 4KB 页
@@ -94,7 +95,7 @@ public:
     void                      erase_slice(Slice s);                               // 单趟 O(N) 区间 / 步长删除
 
     // 成员重排移动槽位句柄（保持已发出 handle_type 指向原对象）；内置 std::is_sorted 短路 + std::stable_sort
-    template<typename Compare = std::less<T>>
+    template<typename Compare = std::less<>>
     void                      sort(Compare comp = {});
     void                      permute(std::span<const std::size_t> order);        // 原子置换，支撑 Python sort(key=...)
     void                      reverse();
@@ -107,7 +108,7 @@ public:
 // 约 20 行线程局部 4KB 页池分配器（标准别名 std::shared_ptr<T>），服务于 <= 64 B 的平凡析构类型；
 // 非平凡类型（如 TextEvent）直接退回 std::make_shared<T>。
 template<typename T, typename... Args>
-[[nodiscard]] std::shared_ptr<T> make_pinned(Args&&... args);
+[[nodiscard]] std::shared_ptr<T> make_handle(Args&&... args);
 
 } // namespace pyvec
 ```
@@ -116,9 +117,9 @@ template<typename T, typename... Args>
 
 | 操作 | `v0.2` 契约 |
 |---|---|
-| **值插入 vs 共享插入** | `push_back`/`emplace_back`/`extend` 写入独立元素（保持 `Flat`）；`push_back_shared`/`extend_shared` 跨槽位/跨表共享同一句柄且绝无强引用环。 |
+| **值插入 vs 共享插入** | `push_back`/`emplace_back`/`append_range` 写入独立元素（保持 `Flat`）；`push_back_shared`/`extend_shared` 跨槽位/跨表共享同一句柄且绝无强引用环。 |
 | **拷贝 vs `shallow_copy`** | 拷贝构造为**深拷贝**（对齐 `std::vector`）；Python 浅拷贝走显式 `shallow_copy()`。 |
-| **`share(i)` 与 `flat_data()`** | `share(i)` 返回 `std::shared_ptr<T>`（首次调用可按需升级 `Flat → PagedDirect`；越界抛 `std::out_of_range` 且不改状态）。`flat_data()` 仅在 `Flat` 模式非空，供 NumPy、私有 `zpp_bits` pickle 与拷贝型 `SymusicCScore` 快照做快速线性拷贝，无需原子 CoW 钉住计数。 |
+| **`at_shared(i)` 与 `flat_data()`** | `at_shared(i)` 返回 `std::shared_ptr<T>`（首次调用可按需升级 `Flat → PagedDirect`；越界抛 `std::out_of_range` 且不改状态）。`flat_data()` 仅在 `Flat` 模式非空，供 NumPy、私有 `zpp_bits` pickle 与拷贝型 `SymusicCScore` 快照做快速线性拷贝，无需原子 CoW 钉住计数。 |
 | **重排与 `permute`** | 成员 `sort`、`permute`（校验置换后原子重排，支撑单趟求值的 Python `sort(key=...)`）、`reverse`、`insert`、`erase`、`erase_if` 移动槽位句柄并保持外部 `Note` 身份；泛型 `std::sort(v.begin(), v.end())` 交换值而不保身份。 |
 | **切片与 `erase_slice`** | `slice_shared` 仅保留被触及的 4KB 页（**4.1 KB** 对比 2.4 MB）；`replace_slice_shared` 自别名安全（`a[:] = a`）；`erase_slice` 单趟 O(N) 压缩。 |
 | **异常安全与并发** | 模式升级与外部所有者登记在分配全成功后提交（`std::bad_alloc` 保持原状态）；无写线程时并发读安全，页可在其他线程释放；`const` 容器不限制外部已持有的句柄修改元素。 |
@@ -129,18 +130,18 @@ template<typename T, typename... Args>
 pyvec/
   CMakeLists.txt & CMakePresets.json # CMake 3.21+ 入口（pyvec::pyvec）+ 标准 presets
   LICENSE                            # MIT OR Apache-2.0 双许可
-  include/pyvec/pyvec.hpp            # 零依赖 C++20 单头文件 + make_pinned<T>
+  include/pyvec/pyvec.hpp            # 零依赖 C++20 单头文件 + make_handle<T>
   tests/                             # 自插入、跨表循环、is_flat、抛异常类型、AddressSanitizer (ASan) / UndefinedBehaviorSanitizer (UBSan)
   bench/                             # 共享 PR 基准套件
 ```
 
 | 基准负载（`-O3`，全通过 AddressSanitizer / UndefinedBehaviorSanitizer） | `pyvec v0.2` | 基线对比 |
 |---|---|---|
-| 20 万 `Note` 批量导入（`adopt` + 内存） | **12.0 B/元素**，`adopt` **0.02 µs** | 持平 `std::vector`；比旧 `pyvec 0.6`（20 B/元素）**省 40% 内存** |
+| 20 万 `Note` 批量导入（`PyVec(std::vector&&)` + 内存） | **12.0 B/元素**，移入 **0.02 µs** | 持平 `std::vector`；比旧 `pyvec 0.6`（20 B/元素）**省 40% 内存** |
 | 单元素切片内存滞留 | **4.1 KB** | 对比 **2.4 MB**（**降 580×**） |
 | 外部 1 万追加 / 20 万扫描 / 随机 / `PagedDirect kCap=256` | **44.9 µs** / **241.6 µs** / **1,664 µs** / **262.2 µs** | 快于 ExtTable **8.4×** / **1.69×** / **1.40×** / 快于 `kCap=339` **1.25×** |
 | 20 万排序（`is_sorted` + `std::stable_sort`） | 随机 **11.11 ms**，有序 **0.225 ms** | 随机快 **25%**、有序快 **15%**（对比 `gfx::timsort`） |
-| 独立 20 万 `Note<Tick>`（`make_pinned<T>`，交错 64B PyObj） | **12.1 B/音符**、顺序 **150 µs**、随机 **720 µs**、析构 **0.81 ms** | 对比 `std::make_shared`：**省 4.0× 内存**（48 B）、顺序快 **10.9×** (GCC) / **5.2×** (Clang)、随机快 **2.4–3.2×**、析构快 **2.3–5.5×** |
+| 独立 20 万 `Note<Tick>`（`make_handle<T>`，交错 64B PyObj） | **12.1 B/音符**、顺序 **150 µs**、随机 **720 µs**、析构 **0.81 ms** | 对比 `std::make_shared`：**省 4.0× 内存**（48 B）、顺序快 **10.9×** (GCC) / **5.2×** (Clang)、随机快 **2.4–3.2×**、析构快 **2.3–5.5×** |
 
 - **为什么仅 Python 需要（也因此保留 `pyvec` 原名）**：只有 Python 兼具解释器循环慢与确定性引用计数；JavaScript / TypeScript 与 Go 直接在宿主侧原生持有 `Score`/`Track`/事件，仅 MIDI/ABC 读写与 FluidSynth 调 C++（详见[多端矩阵](/zh/bindings.html)）。
 - **不公开 `notes.contiguous()`**：原地压缩会静默切断外部存活的 `Note` 引用；`score.copy()` / `copy.deepcopy()` 在无内部共享时默认重建 `Flat`，批量构建使用 `EventList.from_numpy(...)`。
