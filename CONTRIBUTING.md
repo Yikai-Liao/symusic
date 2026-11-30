@@ -131,7 +131,7 @@ Edit the existing page that owns a topic before adding a new one. Delete obsolet
 
 ## Commits and pull requests
 
-Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `type(scope): summary`, imperative, lowercase, no final period, at most 64 characters.
+Titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `type(scope): summary`, imperative, lowercase, no final period, at most 72 characters.
 
 | Type | Change |
 |---|---|

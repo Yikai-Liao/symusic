@@ -172,7 +172,7 @@ def test_pr_title_accepts(title: str) -> None:
         "feature: add a thing",
         "fix(parser): handle eof",
         "fix: handle eof.",
-        "fix: " + "x" * 64,
+        "fix: " + "x" * (check_pr_title.MAX_LENGTH - 4),
         "fix:missing space",
     ],
 )
