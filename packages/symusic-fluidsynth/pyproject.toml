@@ -1,0 +1,64 @@
+[build-system]
+requires = ["scikit-build-core>=0.10"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "symusic-fluidsynth"
+version = "0.7.0"
+description = "Standalone LGPL-2.1-or-later FluidSynth 2.6+ synthesis backend for symusic."
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.10"
+authors = [
+    {name = "Yikai Liao", email = "lyk-boya@outlook.com"},
+    {name = "Zhongqi Luo", email = "luozhongqi@mail.com"},
+]
+keywords = ["midi", "music", "fluidsynth", "soundfont", "synthesis", "symusic"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU Lesser General Public License v2 or later (LGPLv2+)",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: MIDI",
+    "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis",
+]
+# Compatible with symusic>=0.7,<0.8 via frozen v1 c_score_abi.h (PyCapsule("symusic_c_score")).
+# Kept standalone without a hard symusic runtime dependency so any v1 c_score_abi producer can
+# render directly and the package remains independently testable.
+dependencies = [
+    "numpy",
+]
+
+[project.optional-dependencies]
+symusic = ["symusic>=0.7,<0.8"]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/Yikai-Liao/symusic"
+Repository = "https://github.com/Yikai-Liao/symusic.git"
+Issues = "https://github.com/Yikai-Liao/symusic/issues"
+
+[tool.scikit-build]
+cmake.version = ">=3.21"
+ninja.version = ">=1.11"
+wheel.packages = ["python/symusic_fluidsynth"]
+wheel.py-api = "cp312"
+
+[tool.scikit-build.cmake.define]
+SYMUSIC_FLUIDSYNTH_BUILD_PYTHON = "ON"
+SYMUSIC_FLUIDSYNTH_INSTALL = "OFF"
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+filterwarnings = ["error"]
+testpaths = ["tests/python"]
