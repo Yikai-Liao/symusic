@@ -55,6 +55,8 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     ("scripts/update_submodules.py", frozenset()),
     ("scripts/*", frozenset({"python", "wheels"})),
     ("python/*", frozenset({"python"})),
+    # Standalone companion packages (excluded from root core CMake/sdist; lint still runs).
+    ("packages/*", frozenset()),
     # pytest runs the guide pages' examples, the site includes them and the
     # wheel bundles them. This rule must precede "*.md", which would otherwise
     # match them.
