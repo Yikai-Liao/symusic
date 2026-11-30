@@ -134,9 +134,7 @@ def _encode_memfs_request(files: list[tuple[str, bytes]]) -> bytes:
         msg = f"too many virtual input files ({len(files)} > {_MAX_FILES})"
         raise ValueError(msg)
     total_bytes = 0
-    chunks: list[bytes] = [
-        struct.pack(">III", _REQ_MAGIC, _PROTO_VERSION, len(files))
-    ]
+    chunks: list[bytes] = [struct.pack(">III", _REQ_MAGIC, _PROTO_VERSION, len(files))]
     for name, payload in files:
         name_bytes = name.encode("utf-8")
         if not name_bytes or len(name_bytes) > _MAX_NAME_LEN or b"\x00" in name_bytes:
@@ -158,9 +156,7 @@ def _decode_memfs_response(
     """Return (flags, exit_code, payload) or None if the response frame is invalid."""
     if len(stdout) < 20:
         return None
-    magic, version, flags, exit_code, payload_len = struct.unpack(
-        ">IIIiI", stdout[:20]
-    )
+    magic, version, flags, exit_code, payload_len = struct.unpack(">IIIiI", stdout[:20])
     if magic != _RESP_MAGIC or version != _PROTO_VERSION:
         return None
     if len(stdout) != 20 + payload_len:

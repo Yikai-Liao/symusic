@@ -105,9 +105,7 @@ def make_empty_midi() -> bytes:
     return header + track
 
 
-def make_memfs_response(
-    flags: int, exit_code: int, payload: bytes
-) -> bytes:
+def make_memfs_response(flags: int, exit_code: int, payload: bytes) -> bytes:
     return (
         struct.pack(
             ">IIIiI",
@@ -229,7 +227,9 @@ def test_tune_zero_skips_broken_tune_and_keeps_macros() -> None:
     )
     body = "X:{ref}\nM:4/4\nL:1/4\nK:C\n%%MIDIx higher\nC D E F|\n"
     for ref in (7, 0):
-        midi_bytes, _ = abc_to_midi(first + definitions + body.format(ref=ref), tune=ref)
+        midi_bytes, _ = abc_to_midi(
+            first + definitions + body.format(ref=ref), tune=ref
+        )
         assert note_pitches(midi_bytes) == [62, 64, 66, 67]
 
 
@@ -266,7 +266,9 @@ def test_base_dir_none_has_zero_host_filesystem_access(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "secret.abc").write_text("C D\n", encoding="utf-8")
-    (tmp_path / "stress.txt").write_text("4\n95 1\n80 1\n85 1\n80 1\n95 1\n", encoding="utf-8")
+    (tmp_path / "stress.txt").write_text(
+        "4\n95 1\n80 1\n85 1\n80 1\n95 1\n", encoding="utf-8"
+    )
 
     # Even though secret.abc is in cwd, base_dir=None must deny opening it.
     abc_with_inc = make_roundtrip_abc_text().replace(
@@ -297,9 +299,7 @@ def test_base_dir_none_has_zero_host_filesystem_access(
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"], ids=["lf", "crlf", "cr"])
-def test_include_inside_base_dir_all_line_endings(
-    tmp_path: Path, newline: str
-) -> None:
+def test_include_inside_base_dir_all_line_endings(tmp_path: Path, newline: str) -> None:
     sub = tmp_path / "parts"
     sub.mkdir()
     (sub / "notes.abc").write_bytes(f"C D{newline}".encode())
@@ -426,9 +426,7 @@ def test_symlink_escape_rejected_and_internal_symlink_allowed(tmp_path: Path) ->
     inside.write_text("C D\n", encoding="utf-8")
     ok_link = base / "ok.abc"
     ok_link.symlink_to(inside)
-    abc_ok = make_roundtrip_abc_text().replace(
-        "C D E F|", "%%abc-include ok.abc\nE F|"
-    )
+    abc_ok = make_roundtrip_abc_text().replace("C D E F|", "%%abc-include ok.abc\nE F|")
     midi_bytes, diag = abc_to_midi(abc_ok, base_dir=base)
     assert diag == []
     assert note_pitches(midi_bytes) == [60, 62, 64, 65]
@@ -615,7 +613,9 @@ def test_multithread_stress() -> None:
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(worker, range(32)))
 
-    assert all(pitches == [60, 62, 64, 65] and has_title for pitches, has_title in results)
+    assert all(
+        pitches == [60, 62, 64, 65] and has_title for pitches, has_title in results
+    )
 
 
 def test_package_metadata_and_py_typed() -> None:
