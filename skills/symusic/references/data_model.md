@@ -1,129 +1,127 @@
 # Data model
 
-A `Score` holds global events and a list of `Track` objects; each `Track` holds the events of one part. Every object has a time unit, described in [time_units.md](time_units.md). How these objects map to MIDI and ABC files is in [files.md](files.md).
+A `Score` holds global events and a `TrackList` of `Track` objects; each `Track` holds the events of one part. Every object has a time unit (`Tick`, `Quarter` or `Second`), described in [time_units.md](time_units.md). How these objects map to MIDI, ABC, pickle and the C ABI is in [files.md](files.md).
 
 ## Score
 
 | Attribute | Content |
 |---|---|
-| `ticks_per_quarter`, alias `tpq` | MIDI resolution, kept in every time unit |
-| `tempos` | `Tempo` events |
-| `time_signatures` | `TimeSignature` events |
-| `key_signatures` | `KeySignature` events |
-| `markers` | `TextMeta` events, such as rehearsal marks |
-| `tracks` | `Track` objects |
+| `tpq` | Read-only MIDI resolution (`int >= 1`), kept in every time unit; use `resample(tpq)` to change resolution |
+| `tempos` | `EventList[Tempo[T]]` |
+| `time_signatures` | `EventList[TimeSignature[T]]` |
+| `key_signatures` | `EventList[KeySignature[T]]` |
+| `markers` | `EventList[TextEvent[T]]`, such as rehearsal marks |
+| `tracks` | `TrackList[T]` |
 
 The global lists apply to every track. Create a score with:
 
 | Call | Result |
 |---|---|
-| `Score(path)`, `Score.from_file(path)` | Load a MIDI or ABC file |
-| `Score.from_midi(data)`, `Score.from_abc(text)` | Load from bytes or a string |
-| `Score(960)`, `Score.from_tpq(960)` | An empty score with 960 ticks per quarter |
-| `Score(other, ttype="second")`, `Score.from_other(other, ttype)` | A deep copy of `other`, converted like `other.to(ttype)` |
-
-All of them take `ttype`, default `"tick"`.
+| `Score(*, tpq=960, ..., ttype=Tick)` | An in-memory score (keyword-only; accepts `tracks`, `tempos`, `time_signatures`, `key_signatures`, `markers`) |
+| `Score.read_midi(path_or_stream, *, ttype=Tick, overflow="raise")` | Load MIDI from a path or binary stream |
+| `Score.from_midi(data, *, ttype=Tick, overflow="raise")` | Load MIDI from bytes |
+| `Score.read_abc(path_or_stream, *, ttype=Tick, tune=None)` | Load ABC from a path or UTF-8 text stream (`symusic[abc]`) |
+| `Score.from_abc(text, *, ttype=Tick, tune=None)` | Load ABC from a string (`symusic[abc]`) |
+| `Score.from_c_score(obj)` | Import from a `SymusicCScore` producer or `PyCapsule("symusic_c_score")` |
 
 ## Track
 
-| Attribute | Content |
+| Attribute or method | Content |
 |---|---|
-| `name` | Track name |
-| `program` | General MIDI program, 0–127 |
-| `is_drum` | Whether the track plays on the drum channel |
-| `notes` | `Note` events |
-| `controls` | `ControlChange` events |
-| `pitch_bends` | `PitchBend` events |
-| `pedals` | `Pedal` events, sustain pedal regions |
-| `lyrics` | `TextMeta` events |
+| `name` | Track name (`str`) |
+| `program` | General MIDI program, `0..127` |
+| `is_drum` | Whether the track plays on drum channel 9 (zero-based) |
+| `notes` | `EventList[Note[T]]` |
+| `controls` | `EventList[ControlChange[T]]` |
+| `pitch_bends` | `EventList[PitchBend[T]]` |
+| `lyrics` | `EventList[TextEvent[T]]` |
+| `pedals()` | Method returning a detached `tuple[Pedal[T], ...]` derived from CC64 controls |
 
 ```python
-from symusic import Note, Score, Track
+from symusic import Note, Quarter, Score, Track
 
-score = Score(480, ttype="quarter")
-bass = Track("bass", program=33, ttype="quarter")
-bass.notes.append(Note(0.0, 1.0, 40, 90, ttype="quarter"))
+score = Score(tpq=480, ttype=Quarter)
+bass = Track("bass", program=33, ttype=Quarter)
+bass.notes.append(Note(0.0, 1.0, 40, 90, ttype=Quarter))
 score.tracks.append(bass)
 print(score)
 ```
 
-`Track(name, program, is_drum, notes, controls, pitch_bends, pedals, ttype)` copies the lists it receives. A track must have the unit of the score it joins; appending a quarter track to a tick score raises `TypeError`.
+Passing a plain Python list to `Track(notes=[...])` or `Score(tracks=[...])` wraps those existing element handles in a new `EventList` or `TrackList` without copying the elements. A track must have the unit of the score it joins; appending a `Quarter` track to a `Tick` score raises `TypeError`.
 
 ## Events
 
 | Class | Fields | Lives in | Default sort key |
 |---|---|---|---|
-| `Note` | `time`, `duration`, `pitch`, `velocity` | `Track.notes` | `(time, duration, pitch, velocity)` |
-| `Pedal` | `time`, `duration` | `Track.pedals` | `(time, duration)` |
-| `ControlChange` | `time`, `number`, `value` | `Track.controls` | `(time, number, value)` |
+| `Note` | `time`, `duration`, `pitch`, `velocity=64` | `Track.notes` | `(time, duration, pitch, velocity)` |
+| `Pedal` | `time`, `duration` | Returned by `Track.pedals()` | `time` |
+| `ControlChange` | `time`, `number`, `value` | `Track.controls` | `time` |
 | `PitchBend` | `time`, `value` | `Track.pitch_bends` | `time` |
-| `TextMeta` | `time`, `text` | `Track.lyrics`, `Score.markers` | `time` |
-| `Tempo` | `time`, `qpm`, `mspq` | `Score.tempos` | `time` |
+| `TextEvent` | `time`, `text` | `Track.lyrics`, `Score.markers` | `time` |
+| `Tempo` | `time`, `qpm` / `mspq` | `Score.tempos` | `time` |
 | `TimeSignature` | `time`, `numerator`, `denominator` | `Score.time_signatures` | `time` |
-| `KeySignature` | `time`, `key`, `tonality` | `Score.key_signatures` | `time` |
+| `KeySignature` | `time`, `fifths`, `minor` | `Score.key_signatures` | `time` |
 
-- Every constructor takes the fields in table order, then `ttype`: `Note(0, 480, 60, 100)`, `ControlChange(0, 64, 127, ttype="quarter")`.
-- `Note` and `Pedal` also have `start` (the same as `time`) and `end` (`time + duration`). `Note.empty()` is true when the duration or the velocity is 0 or less.
-- `pitch` and `velocity` are stored in 8 bits. A value outside −128..127 raises `TypeError`; symusic does not enforce the MIDI range 0–127.
-- `Tempo` stores microseconds per quarter note (`mspq`, an integer); `qpm` (quarter notes per minute) is computed from it and can be set. Create one with `Tempo(0, qpm=100)` or `Tempo(0, mspq=600000)`.
-- `KeySignature.key` counts sharps (positive) or flats (negative); `tonality` is 0 for major and 1 for minor.
-- Events compare and hash by value.
+- Constructors take positional fields in table order and keyword-only `ttype=Tick`: `Note(0, 480, 60)` (default `velocity=64`), `ControlChange(0, 64, 127, ttype=Quarter)`.
+- Every numeric input is validated at entry: integer fields accept `__index__` integers (including NumPy integers) and reject floats and `bool` with `TypeError`; `Quarter` and `Second` times reject `bool` (`TypeError`) and NaN or infinity (`ValueError`). Musical ranges are enforced (`pitch`, `velocity`, `program`, `number`, `value` in `0..127`; `PitchBend.value` in `-8192..8191`; `fifths` in `-7..7`; `numerator` in `1..255`; `denominator` a power of 2 in `1..128`; `duration >= 0`; `tpq >= 1`; `mspq >= 1`), raising `ValueError` outside the domain and `OverflowError` when time arithmetic leaves `int32` or finite `float32`.
+- `Note` and `Pedal` expose read-only `end` (`time + duration`; assigning `end` raises `AttributeError`). `note.is_silent()` is true when `duration == 0` or `velocity == 0`.
+- `Tempo` stores microseconds per quarter note (`mspq`, integer, default `500000`) and exposes writable `qpm` (quarter notes per minute). Construct with `Tempo(0, 120.0)` / `Tempo(0, qpm=120.0)` or `Tempo(0, mspq=500000)`; passing both `qpm` and `mspq` raises `ValueError`. `Tempo.__match_args__` is `("time", "qpm")`.
+- `KeySignature` takes `fifths` (`-7..7`, positive for sharps, negative for flats) and boolean `minor` (`False` for major, `True` for minor), and exposes read-only `tonic` (pitch class `0..11`; `ks.tonic + 12 * ks.minor` gives a 24-key index).
+- Events, tracks and scores compare by value (requiring the same `ttype`), are unhashable (`__hash__ = None`), and are final classes (subclassing raises `TypeError`). `Score` and `Track` support weak references.
 
 ## Event lists
 
-Every list attribute is a typed list, such as `NoteTickList`. It supports indexing, slicing, `len`, iteration, `del`, `append`, `extend`, `insert`, `pop`, `remove`, `clear` and `count`, plus:
+Every event list is an `EventList[E]` and `score.tracks` is a `TrackList[T]`. Build empty or initialized lists with `EventList(Note, items=(), *, ttype=Tick)` and `TrackList(items=(), *, ttype=Tick)`. Both implement `collections.abc.MutableSequence` (`len`, indexing, slicing, iteration, `del`, `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `count`) plus:
 
 | Method | Effect |
 |---|---|
-| `sort(key=None, reverse=False, inplace=True)` | Sort by `key`, or by the default sort key |
-| `is_sorted(key=None, reverse=False)` | Check the order |
-| `filter(function, inplace=True)` | Keep the events for which `function` returns true |
-| `adjust_time(original_times, new_times, inplace=False)` | Warp times; see [Transformations](#transformations) |
-| `numpy()`, `Note.from_numpy(...)` | Convert to and from one NumPy array per field; see [arrays.md](arrays.md) |
+| `sort(*, key=None, reverse=False)` | Stable in-place sort by `key` or default sort key; returns `None` |
+| `is_sorted(*, key=None, reverse=False)` | Return whether the list is ordered under `key` and `reverse` |
+| `filtered(pred)` | Return a new list sharing the elements for which `pred` is true |
+| `to_numpy()`, `EventList.from_numpy(EventType, **cols, ttype=Tick)` | Convert to and from one NumPy array per field; see [arrays.md](arrays.md) |
+
+Because `ControlChange` sorts stably by `time` alone, same-time controller sequences (such as CC64 release then press, or Bank Select `CC0`/`CC32`) keep their written order. `EventList` and `TrackList` equality checks the element type and `ttype`, so a list never equals a plain Python `list`: use `not notes` to test emptiness and `list(notes) == expected` to compare against a Python `list`.
 
 ```python
 from symusic import Score
 
-score = Score("song.mid")
-notes = score.tracks[0].notes
-notes.filter(lambda n: n.velocity >= 40)  # in place
-notes.sort(key=lambda n: (n.pitch, n.time))
-print(notes.is_sorted(key=lambda n: (n.pitch, n.time)))
+score = Score.read_midi("song.mid")
+track = score.tracks[0]
+track.notes = track.notes.filtered(lambda n: n.velocity >= 40)
+track.notes.sort(key=lambda n: (n.pitch, n.time))
+print(track.notes.is_sorted(key=lambda n: (n.pitch, n.time)))
 ```
 
 ## References and copies
 
-An event or track read from a list is a reference into the score: `score.tracks[0].notes[0].pitch = 72` changes the score. A reference stays valid when the list is appended to, sorted or shrunk, and an event or track removed with `pop` or `remove` stays usable on its own.
-
-Copies differ in depth:
+An event or track read from a list is a reference into the score: `score.tracks[0].notes[0].pitch = 72` mutates the score. A reference stays bound to the same element through sorting, insertion and deletion of other elements, and an element removed with `pop` or `remove` stays valid on its own. Copy constructors (`Score(other)`, `Note(other)`) do not exist; use `.copy()` or `copy`.
 
 | Operation | Result |
 |---|---|
-| `score.copy()`, `track.copy()`, `copy.deepcopy(x)` | Deep: new tracks, lists and events |
-| `score.copy(deep=False)`, `copy.copy(score)` | A new score that shares the `tracks` list and every event |
-| `notes.copy()`, `notes[a:b]` | A new list that shares the events, like Python's `list.copy` |
-| `copy.deepcopy(notes)` | A new list with new events |
-| `track.notes = [...]` | A new list with copies of the events |
-| `track.notes = other.notes` | Both attributes hold the same list |
-| `score.tracks = [...]` | A new list that shares the tracks |
+| `score.copy()`, `track.copy()`, `note.copy()` | Deep copy, identical to `copy.deepcopy(x)` (preserves internal aliases) |
+| `copy.deepcopy(x)` | Deep copy preserving internal aliases (`[n, n]` copies to `[m, m]`) and honoring the caller's `memo` |
+| `copy.copy(score)`, `copy.copy(track)` | Shallow: a new outer object sharing its lists and tracks |
+| `notes.copy()`, `notes[:]`, `copy.copy(notes)` | Shallow: a new list sharing the same element handles |
+| `track.notes = [n1, n2]`, `score.tracks = [t1]` | A new list wrapping the existing element handles without copying them (rebinds the attribute; use `track.notes[:] = [...]` to mutate through aliases) |
+| `track.notes = other.notes` | Both attributes share the same `EventList` container with zero copy |
+| `clip()`, `adjust_time()`, `to()`, `resample()` | Fresh independent values detached from the source with no internal alias sharing |
 
 ## Transformations
 
-Score and track methods return a new object unless you pass `inplace=True`; with it they change the receiver, so existing references see the change. `sort` is the exception and works in place unless you pass `inplace=False`. `to` and `resample` always return a new score.
+No method takes `inplace=`. Domain mutators change the receiver in place and return `None`; returning transforms leave the source unchanged and return a new object.
 
-| Method | On | Effect |
-|---|---|---|
-| `shift_time(offset)` | Score, Track, events | Add `offset` to every time; times may become negative |
-| `shift_pitch(offset)` | Score, Track, `Note` | Add `offset` to every pitch |
-| `shift_velocity(offset)` | Score, Track, `Note` | Add `offset` to every velocity |
-| `clip(start, end, clip_end=False)` | Score, Track | Keep the events in `[start, end)` |
-| `trim(start, end, min_overlap=0, start_mode="remove", end_mode="remove")` | Track | Keep the notes and pedals inside the window |
-| `adjust_time(original_times, new_times)` | Score, Track, lists | Warp times piecewise linearly |
-| `sort(reverse=False)` | Score, Track | Sort every event list by its default key |
+| Category | Method | On | Effect |
+|---|---|---|---|
+| In-place (`None`) | `sort(*, reverse=False)` | Score, Track | Stable sort of every unique event list by default key; keeps `score.tracks` order |
+| In-place (`None`) | `shift_time(offset)` | Score, Track | Add `offset` once to every reachable event; times may become negative |
+| In-place (`None`) | `shift_pitch(offset)` | Score, Track | Add `offset` once to every reachable note (including drums) |
+| In-place (`None`) | `shift_velocity(offset)` | Score, Track | Add `offset` once to every reachable note |
+| Returns new | `clip(start, end, *, head="drop", tail="keep")` | Score, Track | Select events in half-open `[start, end)` |
+| Returns new | `adjust_time(original, target)` | Score, Track | Warp times piecewise linearly between anchors |
+| Returns new | `to(unit, *, min_duration=0)` | Score | Convert time unit; see [time_units.md](time_units.md) |
+| Returns new | `resample(tpq, *, min_duration=0)` | Score | Convert directly to `Score[Tick]` at `tpq` |
 
-- `shift_pitch` and `shift_velocity` raise `ValueError` when a result leaves −128..127; they do not clamp to 0–127.
-- `clip` keeps events by their start time. With `clip_end=True`, notes and pedals must also end at or before `end`. Times are not shifted, so the clipped score still starts near `start`; follow with `shift_time(-start)` to move it to 0. The tempo, time signature and key signature in effect at `start` are kept and moved to `start`.
-- `trim` handles notes and pedals that cross `start` or `end`: `"remove"` drops them, `"truncate"` cuts them at the boundary. A truncated note must still overlap the window by at least `min_overlap`. Control changes, pitch bends and lyrics are clipped by time.
-- `adjust_time` maps each time through straight segments between the anchor pairs `(original_times[i], new_times[i])`, which must be sorted and of equal length, with at least two anchors. Events that start before the first anchor or end after the last are dropped. In ticks the mapped times are truncated toward zero.
-- `Score.sort` and `Track.sort` sort the event lists of each track and the global lists; they do not reorder `tracks`.
-- `start()` and `end()` on a score or track return the earliest event time and the latest event end, or 0 when there are no events. `note_num()` counts notes. `empty()` is true for a track without events and for a score without tracks or global events.
+- **Atomic shifts.** If any shifted value leaves its valid range (`OverflowError` for time, `ValueError` for pitch or velocity outside `0..127`), the shift raises and leaves the entire object unchanged.
+- **Clip.** `clip(start, end, *, head="drop", tail="keep")` selects the half-open window `[start, end)` in the same coordinates; call `result.shift_time(-start)` to move it to 0. A note sticking out before `start` (`head`) or after `end` (`tail`) is `"drop"`ped, `"cut"` at the boundary, or `"keep"` kept unchanged. Defaults (`head="drop"`, `tail="keep"`) keep every note whose onset lies in `[start, end)` so adjacent windows partition notes without duplicates; `tail="drop"` keeps only notes wholly inside `[start, end)`. Notes ending at `start` or starting at `end` are dropped. `start == end` returns an empty result; `start > end` raises `ValueError`. All tracks are kept (even if emptied). Active tempo, time signature and key signature at `t0 = min(start, earliest kept note onset)` are carried into `t0`, and events in `(t0, max(end, latest kept note end))` are kept. Controls are filtered by time, so a sustain pedal held across `start` loses its press.
+- **Warping time.** `adjust_time(original, target)` requires two equal-length sequences of at least 2 finite, strictly increasing anchors (else `ValueError`). Events outside `[original[0], original[-1]]` are dropped; notes must have both onset and end inside, each endpoint maps independently, and `Tick` results round half away from zero. Active tempo, time signature and key signature at `original[0]` are carried to `target[0]`.
+- **Bounds and counts.** `start()` and `end()` scan all events (ignoring empty tracks and lists, returning `0` when empty). `score.note_count()` counts notes across tracks (`len(track.notes)` on a track). `is_empty()` is true when no event exists anywhere in the track or score (empty tracks do not make a score non-empty; check `not score.tracks` to test track count).

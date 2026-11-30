@@ -1,67 +1,98 @@
-# Files: MIDI, ABC and pickle
+# Files: MIDI, ABC, pickle and C ABI
 
-symusic reads and writes Standard MIDI Files natively, converts ABC notation through the bundled `abc2midi` and `midi2abc` programs, and pickles any of its objects. The objects themselves are described in [data_model.md](data_model.md).
+symusic reads and writes Standard MIDI Files natively, pickles any object for same-version caching or multiprocessing, and exchanges scores through a frozen `v1` C99 ABI. ABC notation is available through the optional `symusic[abc]` package. The objects themselves are described in [data_model.md](data_model.md).
 
-## Loading
+## Loading and saving
+
+Pure in-memory codecs (`from_*` / `to_*`) are separate from file and stream I/O (`read_*` / `write_*`), with no `format=` flag and no path-versus-content ambiguity:
 
 ```python
+from pathlib import Path
 from symusic import Score
 
-score = Score("song.mid")  # the same as Score.from_file("song.mid")
-with open("song.mid", "rb") as f:
-    same = Score.from_midi(f.read())
+score = Score.read_midi("song.mid")
+same = Score.from_midi(Path("song.mid").read_bytes())
 assert score == same
+
+with open("song.mid", "rb") as stream:
+    from_stream = Score.read_midi(stream)
+assert from_stream == score
 ```
 
-`Score(path)` and `Score.from_file(path)` pick the format from the extension: `.mid`, `.midi`, `.MID` and `.MIDI` are MIDI, `.abc` is ABC, and any other extension raises `ValueError`. Pass `fmt="midi"` or `fmt="abc"` (in any letter case) to override it. `Score.from_midi(data)` reads bytes and `Score.from_abc(text)` reads a string. Every loader takes `ttype`; see [time_units.md](time_units.md).
+- `Score.read_midi(path_or_stream, *, ttype=Tick, overflow="raise")` and `score.write_midi(path_or_stream)` accept a path (`str | os.PathLike[str]`) or a binary stream (`BinaryIO`, caller-closed).
+- `Score.from_midi(data, *, ttype=Tick, overflow="raise")` decodes `bytes` (or buffer) and `score.to_midi()` encodes `bytes`.
+- File I/O errors raise an `OSError` subclass chosen by `errno` (`FileNotFoundError`, `IsADirectoryError`, `PermissionError`, or `OSError` with `ESPIPE` on a FIFO). Malformed MIDI or ABC raises `symusic.ParseError` (a `ValueError` subclass).
 
 ## Reading MIDI
 
-- **Resolution.** `ticks_per_quarter` comes from the file header. Files with SMPTE time division raise `RuntimeError` ("Division type is not ticks per quarter").
-- **Tracks.** symusic splits each MIDI track by channel and current program, so one MIDI track that plays two instruments, or switches program partway, becomes several `Track` objects. Each takes the name of its MIDI track, and `is_drum` is set for channel 10 (index 9).
-- **Dropped data.** A track is created only when a note or a lyric arrives, so control changes and pitch bends on a channel and program that never play a note are dropped. Note-ons that are never released are dropped.
-- **Notes.** Note-on and note-off events pair first in, first out per channel and pitch; a note-on with velocity 0 counts as a note-off.
-- **Pedals.** Sustain pedal regions are derived from control change 64 on each channel: a value of 64 or more presses the pedal, a lower value releases it. The control changes stay in `controls` as well.
-- **Meta events.** Track names, lyrics and markers are read as text with bytes that are not valid UTF-8 removed; empty lyrics and markers are dropped. Markers go to `score.markers`. Lyrics go to the track for channel 16 of their MIDI track, so they usually form a separate `Track`, with the MIDI track's name, instead of joining the track with the notes. Tempo, time signature and key signature events from every MIDI track go to the global lists. All other meta events and SysEx messages are ignored.
-- **Order.** Notes are sorted by time only, so `notes.is_sorted()` with the default key can be false after loading; call `score.sort()` when you need the full order. The global lists are sorted by time.
-- **Invalid data.** A data byte above 127 raises `RuntimeError`, for example "Get control_value=168", and so does a pitch bend outside −8192..8191 ("Get pitch_bend=..."). `sanitize_data=True` clamps those bytes to 127 and accepts the pitch bend instead.
+- **Resolution and format.** `tpq` comes from the file header. SMPTE time division and SMF Format 2 files raise `ParseError`. Absolute ticks accumulate in `uint64`; any tick above `int32` raises `OverflowError`.
+- **Tracks and pairing.** Within each MIDI track, NoteOn and NoteOff pair first-in first-out per channel and pitch across program changes; a NoteOn with velocity 0 is a NoteOff. Unmatched NoteOffs are ignored, and NoteOns still open at track end are dropped. Each MIDI track splits into one symusic `Track` per `(channel, program)` in ascending `(channel, program)` order, taking the MIDI track's name (`FF 03`), with `is_drum=True` for channel 9 (zero-based). A `(channel, program)` group that holds controls or pitch bends but no notes still becomes a `Track`.
+- **Bank Select and CC64 sustain.** Same-tick Bank Select (`CC0`/`CC32`) immediately preceding a `ProgramChange` attaches to the target `(channel, program)` group rather than creating a spurious track. `CC64` sustain is channel-wide: after a `CC64 >= 64` press, subsequent `CC64` events on that channel stay with the pressed group across program changes until a `CC64 < 64` release closes it. Calling `track.pedals()` derives closed `Pedal` pairs from `track.controls`.
+- **Lyrics and meta events.** `FF 05` lyrics collect per MIDI track and attach to the track's earliest closed-note-bearing `(channel, program)` group (or first `ProgramChange` group, else `(0, 0)`). Empty lyrics and markers are skipped. Tempo, Time Signature, Key Signature and Marker (`FF 06`) events from all tracks go to the score's global lists, stably sorted by time. Other Meta events and all SysEx events are dropped.
+- **Text encoding.** Valid UTF-8 in track names, lyrics and markers is preserved verbatim. Invalid byte sequences (such as legacy Shift-JIS or Latin-1) are decoded lossily using the Unicode/WHATWG maximal-subpart rule (replacing ill-formed bytes with `U+FFFD`), so reading text never raises `UnicodeDecodeError`.
+- **Byte overflow.** By default (`overflow="raise"`), any 7-bit channel data byte above 127 raises `ParseError`. Pass `overflow="clamp"` to clamp out-of-range channel data bytes to 127 (clamping PitchBend LSB and MSB bytes before combining). Structural errors and invalid Meta events (such as `mspq == 0`, `numerator == 0`, `denominator > 128`, `fifths` outside `-7..7`, or `minor` outside `0..1`) raise `ParseError` in both modes.
 
 ## Writing MIDI
 
-`score.dump_midi(path)` writes a file and `score.dumps_midi()` returns bytes. A score in quarters or seconds is converted to ticks first, the same way as `to("tick")`; to keep short notes from rounding to zero length, convert yourself with `score.to("tick", min_dur=1)` and dump the result.
+`score.write_midi(path_or_stream)` writes a file or binary stream and `score.to_midi()` returns `bytes`. A `Quarter` or `Second` score is converted to `Tick` first; pass `score.to(Tick, min_duration=1).write_midi(path)` when short notes must not round to duration 0.
 
-- The file is a multi-track (format 1) file with the score's `ticks_per_quarter`. Each `Track` becomes one MIDI track with its name and a program change at time 0.
-- The global events go into the first MIDI track, or into a track of their own when the score has no tracks.
-- Drum tracks use channel 10. Every other track takes a channel from 1–9 and 11–16 by its position in `tracks`, drum tracks included, so channels repeat from the sixteenth track on.
-- `pedals` are not written; the sustain pedal reaches the file only through the control changes in `controls`, so editing `pedals` does not change the file.
+- **Format and tracks.** Writes SMF Format 1 at `score.tpq`. Track 0 holds score-level meta events (an empty score still writes a valid Format 1 file with Track 0). Each track with at least one exportable event (non-silent note, control, pitch bend or non-empty lyric) becomes one MIDI track; tracks with no exportable events are omitted.
+- **Channels.** Drum tracks use channel 9. Non-empty melodic tracks take channels `0..8, 10..15` in order (counting melodic tracks only) and wrap after 15.
+- **Notes and same-tick order.** Silent notes (`velocity == 0` or `duration == 0`) and empty-text lyrics and markers are skipped. At any equal tick, Track 0 emits `TimeSignature`, `KeySignature`, `Tempo`, then `markers`; each instrument track emits `Track Name` (tick 0 only), `lyrics`, Bank Select (`CC0`/`CC32`), `ProgramChange` (at tick 0 and re-emitted after any mid-track Bank Select), remaining `ControlChange`, `PitchBend`, `NoteOff`, then `NoteOn`, keeping list order within each kind. The writer sorts copies stably, so the score need not be sorted beforehand.
+- **Sustain pedals.** Write sustain as CC64 in `track.controls`; `track.pedals()` is a read-only derived view.
+- **SMF limits.** `tpq` outside `1..32767`, `mspq > 16777215`, or any negative event time raises `ValueError`. A note `end()` overflowing `int32`, a delta or VLQ length `>= 2^28`, more than `65535` MIDI tracks, or an `MTrk` chunk over `UINT32_MAX` bytes raises `OverflowError`.
 
-A MIDI file read and written again keeps notes, control changes, pitch bends, lyrics, track names, programs and the global events. It loses what reading drops, and the track layout follows the rules above rather than the original file; a `Track` that holds both notes and lyrics comes back as two tracks.
+Reading back an exported file matches the source (converted to `Tick`, without silent notes, empty lyrics/markers, or empty tracks, once sorted) when no same-pitch notes in one track are nested inside each other and same-tick `CC0`/`CC32` already precede other controls.
 
 ## ABC
 
+ABC notation is packaged separately in `symusic-abc` (GPL-2.0-or-later):
+
+```bash
+pip install "symusic[abc]"
+```
+
+Without it, calling `Score.read_abc`, `Score.from_abc`, `score.write_abc` or `score.to_abc` raises `ImportError` with an install hint. `ABCConversionWarning` lives in core `symusic` so warning filters work without importing the companion package.
+
+<!-- docs-test: skip, requires optional symusic[abc] extra -->
 ```python
 from symusic import Score
 
-score = Score("tune.abc")
-abc_text = score.dumps_abc()
-score.dump_abc("out.abc")
+score = Score.read_abc("tune.abc")
+abc_text = score.to_abc()
+score.write_abc("out.abc")
 ```
 
-- **Reading.** symusic runs `abc2midi` on the text and reads the MIDI file it writes, so the result follows `abc2midi`, including its `%%MIDI` directives, and the rules in [Reading MIDI](#reading-midi). Only the first tune of a file is read. `abc2midi` starts notes one tick late, at tick 1 of 480 ticks per quarter.
-- **Errors.** If `abc2midi` reports any error, even one it recovers from, loading raises `RuntimeError` ("Process exited with code 1: ..."). The converter's messages, which give the line and column, are printed to standard output, not included in the exception.
-- **Writing.** `dump_abc` and `dumps_abc` write the score as MIDI and run `midi2abc` on it. `midi2abc` infers note lengths and bar lines from the timing, so a score that is not quantized produces irregular notation, and the `T:` title line names the temporary MIDI file.
+- `Score.read_abc(path_or_stream, *, ttype=Tick, tune=None)` and `score.write_abc(path_or_stream)` accept a path (UTF-8) or a UTF-8 text stream (`TextIO`, yielding/accepting `str`). `Score.from_abc(text, *, ttype=Tick, tune=None)` and `score.to_abc()` work on strings in memory. ABC readers do not take `overflow=`.
+- `tune=None` reads the first tune; an integer `tune=N` selects the tune whose `X:` field has decimal value `N` (missing tune raises `ValueError`; `bool` or non-integer raises `TypeError`).
+- `from_abc` and stream `read_abc` forbid all host-file includes (`%%abc-include`); path `read_abc(path)` restricts auxiliary includes to canonical relative paths inside `path.parent`.
+- Converter diagnostics emit `symusic.ABCConversionWarning` (filter with Python's standard `warnings` module). Parse failures raise `symusic.ParseError`.
 
 ## Pickle
 
-Scores, tracks, events and event lists support `pickle` and `copy.deepcopy`. A pickle stores symusic's binary representation, so it round-trips exactly and is the fast way to send scores to worker processes:
+Scores, tracks, events and lists support `pickle` using a versioned same-version binary codec (`SYMZ v2`) with full validation on unpickling. Pickles are fast for multiprocessing and local caches within the same symusic version; unpickling a payload from another schema version raises `ValueError`, and alias identity is not preserved. Use MIDI for cross-version storage.
 
 ```python
 import pickle
 from symusic import Score
 
-score = Score("song.mid")
+score = Score.read_midi("song.mid")
 restored = pickle.loads(pickle.dumps(score))
 assert restored == score
 ```
 
 [datasets.md](datasets.md) shows a multiprocessing pipeline.
+
+## C ABI interchange
+
+symusic exposes a frozen `v1` C99 score snapshot protocol (`PyCapsule("symusic_c_score")`) so external C, C++, Rust or Go extensions (such as `symusic-fluidsynth`) can exchange scores without C++ ABI coupling or MIDI serialization:
+
+```python
+from symusic import Score, get_include
+
+score = Score.read_midi("song.mid")
+capsule = score.__symusic_c_score__()
+rebuilt = Score.from_c_score(capsule)
+assert rebuilt == score
+print(get_include())  # directory containing symusic/c_score_abi.h
+```
