@@ -6,12 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CHECK(cond)                                                              \
-    do {                                                                         \
-        if (!(cond)) {                                                           \
+#define CHECK(cond)                                                                    \
+    do {                                                                               \
+        if (!(cond)) {                                                                 \
             fprintf(stderr, "CHECK failed at %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-            abort();                                                             \
-        }                                                                        \
+            abort();                                                                   \
+        }                                                                              \
     } while (0)
 
 static void write_be32_u(unsigned char* p, uint32_t v) {
@@ -22,21 +22,21 @@ static void write_be32_u(unsigned char* p, uint32_t v) {
 }
 
 static void test_request_parsing_and_reads(void) {
-    const char* name1 = "@memfs/input.abc";
-    const char* data1 = "line1\nline2\n";
-    const char* name2 = "stress-0.txt";
-    const char* data2 = "reel 4/4\n4 2\n95 1.25\n80 0.75\n";
-    unsigned char frame[512];
-    size_t off = 0;
+    const char*     name1 = "@memfs/input.abc";
+    const char*     data1 = "line1\nline2\n";
+    const char*     name2 = "stress-0.txt";
+    const char*     data2 = "reel 4/4\n4 2\n95 1.25\n80 0.75\n";
+    unsigned char   frame[512];
+    size_t          off = 0;
     AbcmidiMemFile* f1;
     AbcmidiMemFile* f2;
-    char buf[64];
-    char s_name[32];
-    char s_meter[8];
-    int nseg = 0;
-    int nval = 0;
-    int gain = 0;
-    float fdur = 0.0f;
+    char            buf[64];
+    char            s_name[32];
+    char            s_meter[8];
+    int             nseg = 0;
+    int             nval = 0;
+    int             gain = 0;
+    float           fdur = 0.0f;
 
     write_be32_u(frame + off, (uint32_t)ABCMIDI_MEMFS_REQ_MAGIC);
     off += 4;
@@ -108,11 +108,11 @@ static void test_request_parsing_and_reads(void) {
 }
 
 static void test_output_backfill_and_closed_gate(void) {
-    AbcmidiMemFile* out;
-    long len_offset;
-    long end_offset;
+    AbcmidiMemFile*      out;
+    long                 len_offset;
+    long                 end_offset;
     const unsigned char* data;
-    size_t data_len = 0;
+    size_t               data_len = 0;
 
     abcmidi_memfs_reset("@memfs/input.abc", "output.mid");
     abcmidi_memfs_set_stderr_sink(0);
@@ -166,7 +166,7 @@ static void test_output_backfill_and_closed_gate(void) {
 
 static void test_output_and_stderr_caps(void) {
     AbcmidiMemFile* out;
-    size_t data_len = 0;
+    size_t          data_len = 0;
 
     abcmidi_memfs_reset("@memfs/input.abc", "output.abc");
     abcmidi_memfs_set_caps(8u, 10u);
@@ -193,7 +193,7 @@ static void test_output_and_stderr_caps(void) {
 
 static void test_malformed_requests_rejected(void) {
     unsigned char bad_magic[12] = {'B', 'A', 'D', '!', 0, 0, 0, 1, 0, 0, 0, 0};
-    unsigned char bad_ver[12] = {'S', 'M', 'F', 'S', 0, 0, 0, 2, 0, 0, 0, 0};
+    unsigned char bad_ver[12]   = {'S', 'M', 'F', 'S', 0, 0, 0, 2, 0, 0, 0, 0};
     unsigned char truncated[16] = {'S', 'M', 'F', 'S', 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 4};
 
     abcmidi_memfs_reset("@memfs/input.abc", "output.mid");
