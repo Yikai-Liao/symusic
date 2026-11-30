@@ -331,7 +331,9 @@ def test_missing_abc_import_error_hints(tmp_path: Path) -> None:
         score.dump_abc(tmp_path / "out2.abc")
 
 
-def test_abc_bridge_passes_supplied_path_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_abc_bridge_passes_supplied_path_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     score = _sample_score()
     calls = []
 
@@ -339,7 +341,9 @@ def test_abc_bridge_passes_supplied_path_parent(tmp_path: Path, monkeypatch: pyt
         calls.append((text, tune, base_dir))
         return score.to_midi(), ["converter diagnostic"]
 
-    monkeypatch.setitem(sys.modules, "symusic_abc", SimpleNamespace(abc_to_midi=convert))
+    monkeypatch.setitem(
+        sys.modules, "symusic_abc", SimpleNamespace(abc_to_midi=convert)
+    )
     target = tmp_path / "original" / "tune.abc"
     target.parent.mkdir()
     target.write_text(SIMPLE_ABC, encoding="utf-8")

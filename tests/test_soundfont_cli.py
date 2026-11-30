@@ -55,7 +55,9 @@ def _write_test_manifest(
 def test_repo_soundfonts_manifest_schema() -> None:
     manifest = json.loads(_soundfont._MANIFEST.read_text(encoding="utf-8"))
     assert manifest["schemaVersion"] == 1
-    sf3, sf2 = (manifest["presets"][f"musescore_general_{fmt}"] for fmt in ("sf3", "sf2"))
+    sf3, sf2 = (
+        manifest["presets"][f"musescore_general_{fmt}"] for fmt in ("sf3", "sf2")
+    )
     assert sf3["filename"] == "MuseScore_General.sf3"
     assert sf2["filename"] == "MuseScore_General.sf2"
     for preset in (sf3, sf2):
@@ -125,28 +127,19 @@ def test_download_soundfont_atomic_local_http_and_force(
         dest = cache_dir / "test.sf3"
         dest.write_bytes(b"corrupt previous copy")
 
-        result = _soundfont.download_soundfont(
-            "test_sf3", cache_dir=cache_dir
-        )
+        result = _soundfont.download_soundfont("test_sf3", cache_dir=cache_dir)
         assert result == dest
         assert dest.read_bytes() == PAYLOAD
         assert list(cache_dir.iterdir()) == [dest]
         assert len(requests_seen) == 1
 
         # Second call hits verified cache without network.
-        assert (
-            _soundfont.download_soundfont(
-                "test_sf3", cache_dir=cache_dir
-            )
-            == dest
-        )
+        assert _soundfont.download_soundfont("test_sf3", cache_dir=cache_dir) == dest
         assert len(requests_seen) == 1
 
         # force=True re-downloads and verifies before atomic replace.
         assert (
-            _soundfont.download_soundfont(
-                "test_sf3", cache_dir=cache_dir, force=True
-            )
+            _soundfont.download_soundfont("test_sf3", cache_dir=cache_dir, force=True)
             == dest
         )
         assert len(requests_seen) == 2
@@ -188,9 +181,7 @@ def test_failed_download_preserves_destination_and_formats_path(
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     with pytest.raises(ConnectionError) as exc_info:
-        _soundfont.download_soundfont(
-            "test_sf3", cache_dir=cache_dir
-        )
+        _soundfont.download_soundfont("test_sf3", cache_dir=cache_dir)
     # Error message must include the concrete filesystem path (not a bound-method repr).
     assert str(dest) in str(exc_info.value)
     assert "bound method" not in str(exc_info.value)
@@ -305,7 +296,6 @@ def test_cli_skill_show_path_and_install(
     # With --force succeeds with exit 0.
     forced = runner.invoke(_cli.cli, ["skill", "install", "--force"])
     assert forced.exit_code == _cli.EXIT_OK
-
 
 
 def test_cli_exit_codes_4_2_and_1_and_json_errors(

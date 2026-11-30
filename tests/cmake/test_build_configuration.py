@@ -19,7 +19,9 @@ def test_core_ipo(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[2]
 
     def configure(enabled: bool, *extra_args: str) -> list[str]:
-        build_dir = tmp_path / ("bad_compiler" if extra_args else "ipo_on" if enabled else "ipo_off")
+        build_dir = tmp_path / (
+            "bad_compiler" if extra_args else "ipo_on" if enabled else "ipo_off"
+        )
         result = subprocess.run(
             [
                 "cmake",

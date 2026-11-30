@@ -193,17 +193,20 @@ def test_wrapper_identity_on_reorder_and_properties() -> None:
         return note.pitch
 
     notes.sort(key=key)
-    assert seen[0] is earlier and seen[1] is later
+    assert seen[0] is earlier
+    assert seen[1] is later
     assert notes[0] is later
     notes.reverse()
-    assert notes[0] is earlier and notes[1] is later
+    assert notes[0] is earlier
+    assert notes[1] is later
 
     tracks.sort()
     assert tracks[0] is bass
     tracks.sort(key=lambda track: -track.program)
     assert tracks[0] is lead
     tracks.reverse()
-    assert tracks[0] is bass and tracks[1] is lead
+    assert tracks[0] is bass
+    assert tracks[1] is lead
 
 
 def test_wrapper_identity_after_last_reference_is_deleted() -> None:
@@ -508,8 +511,15 @@ def test_mutable_sequence_repr_and_strict_inputs(tmp_path: Path) -> None:
     }
     ns.update(Track=Track, TrackList=TrackList, EventList=EventList, Score=Score)
     assert eval(repr(ev), ns) == ev
-    repr_score = Score(tracks=[Track("a'\nb", notes=[Note(i, 1, 60) for i in range(8)])])
-    for value in (repr_score, repr_score.tracks, repr_score.tracks[0], repr_score.tracks[0].notes):
+    repr_score = Score(
+        tracks=[Track("a'\nb", notes=[Note(i, 1, 60) for i in range(8)])]
+    )
+    for value in (
+        repr_score,
+        repr_score.tracks,
+        repr_score.tracks[0],
+        repr_score.tracks[0].notes,
+    ):
         assert eval(repr(value), ns) == value
     assert eval(repr(Note(0, 480, 60, 80)), ns) == Note(0, 480, 60, 80)
     assert eval(repr(KeySignature(0, -1, minor=True)), ns) == KeySignature(
@@ -554,7 +564,9 @@ for n in s.tracks[0].notes:
 
 def test_sort_key_cannot_mutate_parent_scope() -> None:
     notes = EventList(Note, [Note(1, 1, 60), Note(0, 1, 62)])
-    track = Track(notes=notes, controls=[ControlChange(1, 64, 127), ControlChange(0, 64, 0)])
+    track = Track(
+        notes=notes, controls=[ControlChange(1, 64, 127), ControlChange(0, 64, 0)]
+    )
     score = Score(tracks=[track], tempos=[Tempo(1, 100), Tempo(0, 120)])
     for parent in (track, score):
         before = score.copy()
@@ -581,14 +593,22 @@ def test_from_numpy_rejects_bool_in_mixed_numeric_sequence() -> None:
 def test_from_numpy_preserves_numpy_bool_scalars() -> None:
     with pytest.raises(TypeError, match="bool"):
         EventList.from_numpy(
-            Note, time=[np.bool_(True), 10], duration=[10, 10], pitch=[60, 62], velocity=[64, 64]
+            Note,
+            time=[np.bool_(True), 10],
+            duration=[10, 10],
+            pitch=[60, 62],
+            velocity=[64, 64],
         )
-    keys = EventList.from_numpy(KeySignature, time=[0], fifths=[0], minor=[np.bool_(True)])
+    keys = EventList.from_numpy(
+        KeySignature, time=[0], fifths=[0], minor=[np.bool_(True)]
+    )
     assert keys[0].minor is True
 
 
 @pytest.mark.parametrize("codec", ["midi", "abc"])
-def test_stream_write_rejects_oversized_count(codec, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stream_write_rejects_oversized_count(
+    codec, monkeypatch: pytest.MonkeyPatch
+) -> None:
     class OverReportingStream:
         def write(self, chunk: str | bytes) -> int:
             return len(chunk) + 1
@@ -596,7 +616,9 @@ def test_stream_write_rejects_oversized_count(codec, monkeypatch: pytest.MonkeyP
     score = Score(tracks=[Track(notes=[Note(0, 10, 60)])])
     if codec == "abc":
         monkeypatch.setitem(
-            sys.modules, "symusic_abc", SimpleNamespace(midi_to_abc=lambda _: ("X:1\n", []))
+            sys.modules,
+            "symusic_abc",
+            SimpleNamespace(midi_to_abc=lambda _: ("X:1\n", [])),
         )
     with pytest.raises(RuntimeError, match="invalid count"):
         getattr(score, f"write_{codec}")(OverReportingStream())
