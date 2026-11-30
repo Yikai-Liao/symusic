@@ -1,361 +1,387 @@
+#include "symusic/score.h"
+
+#include <algorithm>
+#include <array>
+#include <filesystem>
 #include <limits>
 #include <map>
+#include <optional>
 #include <queue>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
 
 #ifdef _MSC_VER
 #pragma warning(disable : 4996)
 #endif
 
-#include "minimidi/MiniMidi.hpp"
-#include "pdqsort.h"
-#include "MetaMacro.h"
+#include <minimidi/MiniMidi.hpp>
 
-#include "symusic/score.h"
-#include "symusic/ops.h"
-#include "symusic/utils.h"
-#include "symusic/conversion.h"
+#include "io/common.h"
+#include "symusic/detail/event_fields.h"
+#include "utils.h"
 
 namespace symusic {
 
-namespace details {
-// define some utils
+namespace {
 
-[[nodiscard]] bool is_valid_midi_data_byte(const uint8_t value) { return value <= 0x7F; }
+constexpr i32 kMaxMidiTpq  = 32767;
+constexpr i32 kMaxMidiMspq = 16777215;
 
-void ensure_valid_midi_data_byte(
-    const char* const field_name, const uint8_t value, const bool sanitize_data
-) {
-    if (!sanitize_data && !is_valid_midi_data_byte(value)) {
-        throw std::runtime_error("Get " + std::string(field_name) + "=" + std::to_string(value));
+[[nodiscard]] bool is_valid_midi7(const u8 value) noexcept { return value <= 0x7Fu; }
+
+void ensure_valid_midi7(const char* const field_name, const u8 value, const bool clamp) {
+    if (!clamp && !is_valid_midi7(value)) {
+        throw ParseError(
+            "MIDI channel data byte " + std::string(field_name) + "=" + std::to_string(value)
+            + " exceeds 127"
+        );
     }
 }
 
-[[noreturn]] SYMUSIC_COLD void throw_midi_time_overflow(const uint32_t time) {
-    throw std::runtime_error(
+[[noreturn]] SYMUSIC_COLD void throw_midi_time_overflow(const u32 time) {
+    throw std::overflow_error(
         "MIDI event time " + std::to_string(time) + " exceeds the 32-bit tick range"
     );
 }
 
-template<typename T>
-void sort_by_time(vec<T>& data) {
-    pdqsort_branchless(data.begin(), data.end(), [](const auto& a, const auto& b) {
-        return (a.time) < (b.time);
-    });
-}
+struct TrackKey {
+    u8 channel;
+    u8 program;
 
-template<typename T>
-struct TrackHandler {
-    TrackNative<T> track;
-
-    TrackHandler() = default;
-    TrackHandler(const std::string& name, uint8_t program, bool is_drum) :
-        track(name, program, is_drum) {}
+    bool operator==(const TrackKey&) const  = default;
+    auto operator<=>(const TrackKey&) const = default;
 };
 
-template<typename T>
+struct PendingBankSelect {
+    Tick::unit time;
+    u8         number;
+    u8         value;
+};
+
 struct NoteManager {
     struct Slot {
-        uint32_t              count = 0;
-        uint32_t              index = 0;
-        std::vector<Note<T>>* notes = nullptr;
+        u32              count = 0;
+        std::size_t      index = 0;
+        vec<Note<Tick>>* notes = nullptr;
     };
 
-    // 16 channels * 128 pitches
-    std::array<Slot, 16 * 128> slots{};
-    // useed if multiple note is activated at the same channel and pitch
-    std::unordered_map<uint16_t, std::queue<std::pair<uint32_t, std::vector<Note<T>>*>>> overflow;
+    std::array<Slot, 16 * 128>                                                    slots{};
+    std::unordered_map<u16, std::queue<std::pair<std::size_t, vec<Note<Tick>>*>>> overflow;
 
     void add(
-        const uint8_t         channel,
-        uint8_t               pitch,
-        typename T::unit      time,
-        int8_t                velocity,
-        std::vector<Note<T>>& notes
+        const u8         channel,
+        const u8         pitch,
+        const Tick::unit time,
+        const i8         velocity,
+        vec<Note<Tick>>& notes
     ) {
-        const uint16_t key = channel * 128 + pitch;
-        // Create a note placeholder with duration -1
-        notes.emplace_back(time, -1, pitch, velocity);
-        const auto idx = notes.size() - 1;
+        const auto key = static_cast<u16>(static_cast<u16>(channel) * 128u + pitch);
+        // Placeholder with duration -1; unmatched open notes are removed in finalize().
+        Note<Tick> placeholder;
+        placeholder.time     = time;
+        placeholder.duration = -1;
+        placeholder.pitch    = static_cast<i8>(pitch);
+        placeholder.velocity = velocity;
+        notes.push_back(placeholder);
+        const std::size_t idx = notes.size() - 1;
 
         if (Slot& slot = slots[key]; slot.count++ == 0) {
             slot.index = idx;
             slot.notes = &notes;
         } else {
-            // Put the extra note into the queue
             overflow.try_emplace(key).first->second.emplace(idx, &notes);
         }
     }
 
-    bool end(const uint8_t channel, const uint8_t pitch, typename T::unit end_time) {
-        const uint16_t key  = channel * 128 + pitch;
-        Slot&          slot = slots[key];
-        if (slot.count == 0 || !slot.notes) return false;
+    void end(const u8 channel, const u8 pitch, const Tick::unit end_time) {
+        const auto key  = static_cast<u16>(static_cast<u16>(channel) * 128u + pitch);
+        Slot&      slot = slots[key];
+        if (slot.count == 0 || slot.notes == nullptr) { return; }
 
-        // Modify the duration of the placeholder
-        auto& note    = (*slot.notes)[slot.index];
-        note.duration = end_time - note.time;
+        Note<Tick>& note = (*slot.notes)[slot.index];
+        note.duration    = detail::sub_time<i32>(end_time, note.time);
 
         if (--slot.count > 0) {
-            // Pop the queue if needed
             auto& [new_idx, new_notes] = overflow[key].front();
             slot.index                 = new_idx;
             slot.notes                 = new_notes;
             overflow[key].pop();
         }
-        return true;
     }
 };
 
-struct TrackKey {
-    uint8_t channel;
-    uint8_t program;
-
-    bool operator==(const TrackKey& other) const {
-        return channel == other.channel && program == other.program;
-    }
-    auto operator<=>(const TrackKey& other) const {
-        return std::tie(channel, program) <=> std::tie(other.channel, other.program);
-    }
-};
-
-
-
-template<typename T>
-class TrackManager {
-    // Used to manager multiple symusic Track corresponding to a single MIDI Track
-    NoteManager<T>                      noteManager;
-    std::map<TrackKey, TrackHandler<T>> formalTracks;
-    // used to store events if a real track haven't been created
-    std::array<TrackHandler<T>, 16> stragglers;
-    // last track cache to accelerate track searching
-    TrackHandler<T>* lastTrack = nullptr;
-    TrackKey         lastKey{255, 255};
-    // used to reserve enough space when create a track
-    size_t msg_num = 0;
-    // the current program number for each channel
-    std::array<uint8_t, 16> cur_instr{};
-
-    std::vector<Note<T>>& get_notes(uint8_t channel) { return get<false>(channel).track.notes; }
-
+class MidiTrackAccumulator {
 public:
-    explicit TrackManager(const size_t msg_num) : msg_num(msg_num) {}
+    explicit MidiTrackAccumulator(const std::size_t reserve_hint) : reserve_hint_(reserve_hint) {}
 
-    void set_program(uint8_t channel, uint8_t program) { cur_instr[channel] = program; }
-
-    template<bool create_new>
-    TrackHandler<T>& get(uint8_t channel) {
-        const uint8_t  program = cur_instr[channel];
-        const TrackKey key{channel, program};
-
-        if (lastTrack && lastKey == key) { return *lastTrack; }
-
-        if (auto it = formalTracks.find(key); it != formalTracks.end()) {
-            lastKey   = key;
-            lastTrack = &it->second;
-            return *lastTrack;
+    void flush_pending_bank_select(const u8 channel) {
+        auto& pending = pending_bank_select_[channel];
+        if (pending.empty()) { return; }
+        Track<Tick>& track = get_or_create(channel);
+        for (const auto& cc : pending) {
+            track.controls.emplace_back(cc.time, cc.number, cc.value);
         }
-        // Only create real track if handling notes or lyrics
-        auto& straggler = stragglers[channel];
-        if constexpr (!create_new) return straggler;
-
-        straggler.track.program = program;
-        straggler.track.is_drum = channel == 9;
-
-        auto [iter, inserted] = formalTracks.try_emplace(key, std::move(straggler));
-
-        stragglers[channel] = TrackHandler<T>();
-
-        auto& newTrack = iter->second;
-        newTrack.track.notes.reserve(msg_num / 2 + 1);
-        lastKey   = key;
-        lastTrack = &newTrack;
-        return *lastTrack;
+        pending.clear();
     }
 
-    void add_note(uint8_t channel, uint8_t pitch, typename T::unit time, int8_t velocity) {
-        // Add a note placeholder with duration == -1
-        // This strategy removes the need for sorting the notes
-        auto& track = get<true>(channel).track;
-        noteManager.add(channel, pitch, time, velocity, track.notes);
+    void flush_pending_bank_select_before(const u8 channel, const Tick::unit cur_tick) {
+        auto& pending = pending_bank_select_[channel];
+        if (!pending.empty() && pending.front().time != cur_tick) {
+            flush_pending_bank_select(channel);
+        }
     }
 
-    bool end_note(uint8_t channel, uint8_t pitch, typename T::unit end_time) {
-        // Close a note on event (modify the note placeholder)
-        return noteManager.end(channel, pitch, end_time);
+    void set_program(const u8 channel, const u8 program, const Tick::unit cur_tick) {
+        flush_pending_bank_select_before(channel, cur_tick);
+        cur_program_[channel] = program;
+        if (!first_program_key_.has_value()) { first_program_key_ = TrackKey{channel, program}; }
+        // Same-tick CC0/CC32 immediately before ProgramChange attaches to the new group.
+        flush_pending_bank_select(channel);
     }
 
-    void finalize(ScoreNative<T>& score, const std::string& name) {
-        // Remove invalid placeholder (duration == -1)
-        for (auto& [_, handler] : formalTracks) {
-            if (!handler.track.empty()) {
-                auto& notes = handler.track.notes;
-                notes.erase(
-                    std::remove_if(
-                        notes.begin(), notes.end(), [](const Note<T>& n) { return n.duration < 0; }
-                    ),
-                    notes.end()
-                );
+    void add_note(const u8 channel, const u8 pitch, const Tick::unit time, const i8 velocity) {
+        flush_pending_bank_select(channel);
+        Track<Tick>& track = get_or_create(channel);
+        note_manager_.add(channel, pitch, time, velocity, track.notes);
+    }
 
-                handler.track.name = name;
-                score.tracks.push_back(std::move(handler.track));
+    void end_note(const u8 channel, const u8 pitch, const Tick::unit end_time) {
+        flush_pending_bank_select(channel);
+        note_manager_.end(channel, pitch, end_time);
+    }
+
+    void add_control(const u8 channel, const Tick::unit time, const u8 number, const u8 value) {
+        flush_pending_bank_select_before(channel, time);
+        if (number == 0 || number == 32) {
+            pending_bank_select_[channel].push_back({time, number, value});
+            return;
+        }
+        flush_pending_bank_select(channel);
+
+        if (number == 64) {
+            if (value >= 64) {
+                if (!sustain_owner_[channel].has_value()) {
+                    sustain_owner_[channel] = TrackKey{channel, cur_program_[channel]};
+                }
+                get_or_create_key(*sustain_owner_[channel])
+                    .controls.emplace_back(time, number, value);
+            } else {
+                const TrackKey key
+                    = sustain_owner_[channel].value_or(TrackKey{channel, cur_program_[channel]});
+                get_or_create_key(key).controls.emplace_back(time, number, value);
+                sustain_owner_[channel].reset();
+            }
+            return;
+        }
+
+        get_or_create(channel).controls.emplace_back(time, number, value);
+    }
+
+    void add_pitch_bend(const u8 channel, const Tick::unit time, const i32 value) {
+        flush_pending_bank_select(channel);
+        get_or_create(channel).pitch_bends.emplace_back(time, value);
+    }
+
+    void add_lyric(const Tick::unit time, std::string text) {
+        if (text.empty()) { return; }
+        track_lyrics_.emplace_back(time, std::move(text));
+    }
+
+    void finalize(Score<Tick>& score, const std::string& track_name) {
+        for (u8 ch = 0; ch < 16; ++ch) { flush_pending_bank_select(ch); }
+
+        std::optional<TrackKey> earliest_note_key;
+        Tick::unit              earliest_note_time = 0;
+        for (auto& [key, track] : tracks_) {
+            auto& notes = track.notes;
+            notes.erase(
+                std::remove_if(
+                    notes.begin(), notes.end(), [](const Note<Tick>& n) { return n.duration < 0; }
+                ),
+                notes.end()
+            );
+            for (const Note<Tick>& note : notes) {
+                if (!earliest_note_key.has_value() || note.time < earliest_note_time) {
+                    earliest_note_key  = key;
+                    earliest_note_time = note.time;
+                }
+            }
+        }
+
+        if (!track_lyrics_.empty()) {
+            TrackKey lyric_key{0, 0};
+            if (earliest_note_key.has_value()) {
+                lyric_key = *earliest_note_key;
+            } else if (first_program_key_.has_value()) {
+                lyric_key = *first_program_key_;
+            }
+            auto& target_lyrics = get_or_create_key(lyric_key).lyrics;
+            target_lyrics.insert(
+                target_lyrics.end(),
+                std::make_move_iterator(track_lyrics_.begin()),
+                std::make_move_iterator(track_lyrics_.end())
+            );
+        }
+
+        for (auto& [key, track] : tracks_) {
+            if (!track.is_empty()) {
+                track.name = track_name;
+                score.tracks.push_back(std::move(track));
             }
         }
     }
+
+private:
+    Track<Tick>& get_or_create(const u8 channel) {
+        return get_or_create_key(TrackKey{channel, cur_program_[channel]});
+    }
+
+    Track<Tick>& get_or_create_key(const TrackKey key) {
+        auto [it, inserted] = tracks_.try_emplace(key, "", key.program, key.channel == 9);
+        if (inserted) { it->second.notes.reserve(reserve_hint_ / 2 + 1); }
+        return it->second;
+    }
+
+    std::size_t                             reserve_hint_ = 0;
+    NoteManager                             note_manager_;
+    std::map<TrackKey, Track<Tick>>         tracks_;
+    std::array<u8, 16>                      cur_program_{};
+    std::array<std::optional<TrackKey>, 16> sustain_owner_{};
+    std::array<vec<PendingBankSelect>, 16>  pending_bank_select_{};
+    vec<TextEvent<Tick>>                    track_lyrics_;
+    std::optional<TrackKey>                 first_program_key_;
 };
 
-/**
- * Parse the given MIDI view while optionally sanitizing payload bytes prior to decoding.
- *
- * @param midi MIDI view produced by minimidi.
- * @param tick2unit Converter that maps MIDI ticks to the desired time unit.
- * @param sanitize_data Clamp payload bytes to the 7-bit MIDI range before parsing.
- */
-template<TType T, typename Conv, typename Container>   // only works for Tick and Quarter
-    requires(std::is_same_v<T, Tick> || std::is_same_v<T, Quarter>)
-[[nodiscard]] Score<T> parse_midi(
-    const minimidi::MidiFileView<Container>& midi, Conv tick2unit, bool sanitize_data = false
-) {
-    typedef typename T::unit unit;
-    // remove this redundant copy in the future
-    const u16      tpq = midi.ticks_per_quarter();
-    ScoreNative<T> score(tpq);   // create a score with the given ticks per quarter
-    int            count = -1;
-    for (const minimidi::TrackView<Container>& midi_track : midi) {
+template<typename Container>
+Score<Tick> parse_midi_view(const minimidi::MidiFileView<Container>& midi, const bool clamp) {
+    if (midi.format() == minimidi::MidiFormat::MultiSong) {
+        throw ParseError("SMF Format 2 is not supported");
+    }
+    const u16 tpq = midi.ticks_per_quarter();
+    if (tpq < 1 || tpq > kMaxMidiTpq) {
+        throw ParseError("MIDI tpq must be in [1, 32767], got " + std::to_string(tpq));
+    }
 
-        const size_t    message_num = midi_track.size / 3 + 100;
-        TrackManager<T> trackManager(message_num);
-        std::string     cur_name;
-        count += 1;
-        // channel -> pedal_on
-        std::array<unit, 16> last_pedal_on;
-        last_pedal_on.fill(-1);
-        // iter midi messages in the track
+    Score<Tick> score(static_cast<i64>(tpq));
+
+    for (const minimidi::TrackView<Container>& midi_track : midi) {
+        const std::size_t    hint = midi_track.size / 3 + 100;
+        MidiTrackAccumulator acc(hint);
+        std::string          track_name;
 
         for (const auto& msg : midi_track) {
-            // Event times accumulate delta times in u32; anything above INT32_MAX (including a
-            // wrapped sum, which must pass through that range first) cannot be a valid tick.
-            if (msg.time > static_cast<uint32_t>(std::numeric_limits<Tick::unit>::max()))
-                [[unlikely]] {
+            if (msg.time > static_cast<u32>(std::numeric_limits<i32>::max())) [[unlikely]] {
                 throw_midi_time_overflow(msg.time);
             }
             const auto cur_tick = static_cast<Tick::unit>(msg.time);
-            const auto cur_time = tick2unit(cur_tick);
+
             switch (msg.type()) {
             case minimidi::MessageType::NoteOn: {
                 const auto& note_on = msg.template cast<minimidi::NoteOn>();
-                ensure_valid_midi_data_byte("pitch", note_on.pitch(), sanitize_data);
-                ensure_valid_midi_data_byte("velocity", note_on.velocity(), sanitize_data);
-                if (note_on.velocity() != 0) {
-                    trackManager.add_note(
-                        note_on.channel(), note_on.pitch(), cur_time, note_on.velocity()
-                    );
+                ensure_valid_midi7("pitch", note_on.pitch(), clamp);
+                ensure_valid_midi7("velocity", note_on.velocity(), clamp);
+                const u8 pitch = std::min<u8>(note_on.pitch(), 127);
+                const u8 vel   = std::min<u8>(note_on.velocity(), 127);
+                if (vel != 0) {
+                    acc.add_note(note_on.channel(), pitch, cur_tick, static_cast<i8>(vel));
                     break;
                 }
-                // The msg is treated as a NoteOff Message if velocity == 0
+                acc.end_note(note_on.channel(), pitch, cur_tick);
+                break;
             }
             case minimidi::MessageType::NoteOff: {
                 const auto& note_off = msg.template cast<minimidi::NoteOff>();
-                ensure_valid_midi_data_byte("pitch", note_off.pitch(), sanitize_data);
-                ensure_valid_midi_data_byte("velocity", note_off.velocity(), sanitize_data);
-                trackManager.end_note(note_off.channel(), note_off.pitch(), cur_time);
+                ensure_valid_midi7("pitch", note_off.pitch(), clamp);
+                ensure_valid_midi7("velocity", note_off.velocity(), clamp);
+                const u8 pitch = std::min<u8>(note_off.pitch(), 127);
+                acc.end_note(note_off.channel(), pitch, cur_tick);
                 break;
             }
             case minimidi::MessageType::ProgramChange: {
-                const auto&   program_change = msg.template cast<minimidi::ProgramChange>();
-                const uint8_t channel        = program_change.channel();
-                const uint8_t program        = program_change.program();
-                ensure_valid_midi_data_byte("program", program, sanitize_data);
-                trackManager.set_program(
-                    channel, program
-                );   // Changed to call TrackManager's method
+                const auto& pc = msg.template cast<minimidi::ProgramChange>();
+                ensure_valid_midi7("program", pc.program(), clamp);
+                acc.set_program(pc.channel(), std::min<u8>(pc.program(), 127), cur_tick);
                 break;
             }
             case minimidi::MessageType::ControlChange: {
-                const auto&   control_change = msg.template cast<minimidi::ControlChange>();
-                const uint8_t channel        = control_change.channel();
-
-                auto& handler = trackManager.template get<false>(channel);
-                auto& track   = handler.track;
-                if (track.controls.capacity() < message_num / 2) [[unlikely]] {
-                    track.controls.reserve(message_num / 2);
-                }
-
-                const uint8_t control_number = control_change.control_number();
-                const uint8_t control_value  = control_change.control_value();
-
-                ensure_valid_midi_data_byte("control_number", control_number, sanitize_data);
-                ensure_valid_midi_data_byte("control_value", control_value, sanitize_data);
-                track.controls.emplace_back(cur_time, control_number, control_value);
-                // Pedal Part
-                if (control_number == 64) {
-                    if (control_value >= 64) {
-                        if (last_pedal_on[channel] < 0) last_pedal_on[channel] = cur_time;
-                    } else {
-                        if (last_pedal_on[channel] >= 0) {
-                            track.pedals.emplace_back(
-                                last_pedal_on[channel], cur_time - last_pedal_on[channel]
-                            );
-                            last_pedal_on[channel] = -1;
-                        }
-                    }
-                }
+                const auto& cc = msg.template cast<minimidi::ControlChange>();
+                ensure_valid_midi7("control_number", cc.control_number(), clamp);
+                ensure_valid_midi7("control_value", cc.control_value(), clamp);
+                acc.add_control(
+                    cc.channel(),
+                    cur_tick,
+                    std::min<u8>(cc.control_number(), 127),
+                    std::min<u8>(cc.control_value(), 127)
+                );
                 break;
             }
             case minimidi::MessageType::PitchBend: {
-                const auto& pitch_bend = msg.template cast<minimidi::PitchBend>();
-                auto&       track = trackManager.template get<false>(pitch_bend.channel()).track;
-                auto        value = pitch_bend.pitch_bend();
-                if (!sanitize_data
-                    && (value < minimidi::PitchBend<>::MIN_PITCH_BEND
-                        || value > minimidi::PitchBend<>::MAX_PITCH_BEND))
-                    throw std::runtime_error("Get pitch_bend=" + std::to_string(value));
-                track.pitch_bends.emplace_back(cur_time, value);
+                const auto& pb    = msg.template cast<minimidi::PitchBend>();
+                i32         value = pb.pitch_bend();
+                if (!clamp && (value < -8192 || value > 8191)) {
+                    throw ParseError("MIDI pitch bend out of range: " + std::to_string(value));
+                }
+                value = std::clamp<i32>(value, -8192, 8191);
+                acc.add_pitch_bend(pb.channel(), cur_tick, value);
                 break;
             }
-                // Meta Message
             case minimidi::MessageType::Meta: {
-                switch (const auto& meta = msg.template cast<minimidi::Meta>(); meta.meta_type()) {
-                case (minimidi::MetaType::TrackName): {
-                    auto data = meta.meta_value();
-                    auto tmp  = std::string(data.begin(), data.end());
-                    cur_name  = strip_non_utf_8(tmp);
-                    break;
-                }
-                case (minimidi::MetaType::TimeSignature): {
-                    const auto& time_sig = meta.template cast<minimidi::TimeSignature>();
-                    score.time_signatures.emplace_back(
-                        tick2unit(cur_tick), time_sig.numerator(), time_sig.denominator()
+                const auto& meta = msg.template cast<minimidi::Meta>();
+                switch (meta.meta_type()) {
+                case minimidi::MetaType::TrackName: {
+                    const auto data = meta.meta_value();
+                    track_name      = detail::decode_utf8_lossy(
+                        std::string_view(reinterpret_cast<const char*>(data.data()), data.size())
                     );
                     break;
                 }
-                case (minimidi::MetaType::SetTempo): {
-                    // store the raw tempo value(mspq) directly
-                    // qpm is calculated when needed
-                    score.tempos.emplace_back(
-                        cur_time, meta.template cast<minimidi::SetTempo>().tempo()
+                case minimidi::MetaType::TimeSignature: {
+                    const auto& ts  = meta.template cast<minimidi::TimeSignature>();
+                    const u8    num = ts.numerator();
+                    const u8    den = ts.denominator();
+                    if (num == 0 || den == 0 || den > 128 || (den & (den - 1)) != 0) {
+                        throw ParseError("invalid MIDI TimeSignature meta event");
+                    }
+                    score.time_signatures.emplace_back(cur_tick, num, den);
+                    break;
+                }
+                case minimidi::MetaType::SetTempo: {
+                    const auto mspq
+                        = static_cast<i64>(meta.template cast<minimidi::SetTempo>().tempo());
+                    if (mspq <= 0) {
+                        throw ParseError("invalid MIDI SetTempo meta event with mspq <= 0");
+                    }
+                    score.tempos.push_back(Tempo<Tick>::from_mspq(cur_tick, mspq));
+                    break;
+                }
+                case minimidi::MetaType::KeySignature: {
+                    const auto& ks     = meta.template cast<minimidi::KeySignature>();
+                    const i8    fifths = ks.key();
+                    const u8    minor  = ks.tonality();
+                    if (fifths < -7 || fifths > 7 || minor > 1) {
+                        throw ParseError("invalid MIDI KeySignature meta event");
+                    }
+                    score.key_signatures.emplace_back(cur_tick, fifths, minor != 0);
+                    break;
+                }
+                case minimidi::MetaType::Lyric: {
+                    const auto data = meta.meta_value();
+                    auto       text = detail::decode_utf8_lossy(
+                        std::string_view(reinterpret_cast<const char*>(data.data()), data.size())
                     );
+                    acc.add_lyric(cur_tick, std::move(text));
                     break;
                 }
-                case (minimidi::MetaType::KeySignature): {
-                    const auto& k_msg = meta.template cast<minimidi::KeySignature>();
-                    score.key_signatures.emplace_back(cur_time, k_msg.key(), k_msg.tonality());
-                    break;
-                }
-                case (minimidi::MetaType::Lyric): {
-                    auto  data  = meta.meta_value();
-                    auto& track = trackManager.template get<true>(meta.channel()).track;
-                    auto  text  = strip_non_utf_8(std::string(data.begin(), data.end()));
-
-                    if (text.empty()) break;
-                    track.lyrics.emplace_back(cur_time, text);
-                    break;
-                }
-                case (minimidi::MetaType::Marker): {
-                    auto data = meta.meta_value();
-                    auto tmp  = std::string(data.begin(), data.end());
-                    auto text = strip_non_utf_8(tmp);
-                    if (text.empty()) break;
-                    score.markers.emplace_back(cur_time, text);
+                case minimidi::MetaType::Marker: {
+                    const auto data = meta.meta_value();
+                    auto       text = detail::decode_utf8_lossy(
+                        std::string_view(reinterpret_cast<const char*>(data.data()), data.size())
+                    );
+                    if (!text.empty()) { score.markers.emplace_back(cur_tick, std::move(text)); }
                     break;
                 }
                 default: break;
@@ -365,240 +391,317 @@ template<TType T, typename Conv, typename Container>   // only works for Tick an
             default: break;
             }
         }
-        trackManager.finalize(score, cur_name);
+        acc.finalize(score, track_name);
     }
-    sort_by_time(score.time_signatures);
-    sort_by_time(score.key_signatures);
-    sort_by_time(score.tempos);
-    sort_by_time(score.markers);
-    return to_shared(std::move(score));
+
+    auto by_time = [](const auto& a, const auto& b) { return a.time < b.time; };
+    std::stable_sort(score.time_signatures.begin(), score.time_signatures.end(), by_time);
+    std::stable_sort(score.key_signatures.begin(), score.key_signatures.end(), by_time);
+    std::stable_sort(score.tempos.begin(), score.tempos.end(), by_time);
+    std::stable_sort(score.markers.begin(), score.markers.end(), by_time);
+    return score;
 }
 
-minimidi::MidiFile<> to_midi(const Score<Tick>& score) {
-    minimidi::MidiFile<> midi{
-        minimidi::MidiFormat::MultiTrack, 0, static_cast<u16>(score.ticks_per_quarter)
-    };
-
-    midi.tracks.reserve(score.tracks->size() + 1);
-    minimidi::Messages<> init_msgs{};
-    {   // add meta messages
-        auto&        msgs        = init_msgs;
-        const size_t message_num = score.time_signatures->size() + score.key_signatures->size()
-                                   + score.tempos->size() + score.markers->size();
-        msgs.reserve(message_num);
-        // add time signatures
-        for (const auto& time_signature : *score.time_signatures) {
-            msgs.emplace_back(
-                minimidi::TimeSignature(
-                    time_signature->time, time_signature->numerator, time_signature->denominator
-                )
-            );
-        }
-        // add key signatures
-        for (const auto& key_signature : *score.key_signatures) {
-            msgs.emplace_back(
-                minimidi::KeySignature(
-                    key_signature->time, key_signature->key, key_signature->tonality
-                )
-            );
-        }
-        // add tempos
-        for (const auto& tempo : *score.tempos) {
-            msgs.emplace_back(minimidi::SetTempo(tempo->time, tempo->mspq));
-        }
-        // add markers
-        for (const auto& marker : *score.markers) {
-            msgs.emplace_back(minimidi::Marker(marker->time, marker->text));
-        }
+Score<Tick> parse_midi_tick(const std::span<const u8> bytes, const MidiReadOptions& opts) {
+    if (opts.overflow != ByteOverflow::Raise && opts.overflow != ByteOverflow::Clamp) {
+        throw std::invalid_argument("invalid ByteOverflow option");
     }
-    const std::array<u8, 15> valid_channel{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15};
+    const bool clamp = (opts.overflow == ByteOverflow::Clamp);
+    try {
+        if (clamp) {
+            const minimidi::MidiFileView<minimidi::container::SmallBytes> midi(
+                bytes.data(), bytes.size(), true
+            );
+            return parse_midi_view(midi, true);
+        }
+        const minimidi::MidiFileView<std::span<const u8>> midi(bytes.data(), bytes.size());
+        return parse_midi_view(midi, false);
+    } catch (const ParseError&) { throw; } catch (const std::overflow_error&) {
+        throw;
+    } catch (const std::exception& err) { throw ParseError(err.what()); }
+}
 
-    for (size_t idx = 0; const auto& track : *score.tracks) {
+void check_non_negative_tick(const Tick::unit t, const char* const kind) {
+    if (t < 0) {
+        throw std::invalid_argument(
+            std::string("MIDI export cannot encode negative ") + kind + " time " + std::to_string(t)
+        );
+    }
+}
+
+struct OrderedMidiMsg {
+    u32                 tick;
+    u8                  kind_rank;
+    std::size_t         seq;
+    minimidi::Message<> msg;
+};
+
+vec<u8> encode_midi_tick(const Score<Tick>& score) {
+    const i32 tpq = score.tpq();
+    if (tpq < 1 || tpq > kMaxMidiTpq) {
+        throw std::invalid_argument(
+            "MIDI export requires tpq in [1, 32767], got " + std::to_string(tpq)
+        );
+    }
+
+    minimidi::MidiFile<> midi{minimidi::MidiFormat::MultiTrack, 0, static_cast<u16>(tpq)};
+
+    // Track 0 (meta track): TimeSignature -> KeySignature -> Tempo -> Marker
+    {
+        vec<OrderedMidiMsg> ordered;
+        std::size_t         seq = 0;
+        for (const auto& ts : score.time_signatures) {
+            check_non_negative_tick(ts.time, "TimeSignature");
+            if (ts.numerator == 0 || ts.denominator == 0 || ts.denominator > 128
+                || (ts.denominator & (ts.denominator - 1)) != 0) {
+                throw std::invalid_argument("MIDI export: invalid TimeSignature");
+            }
+            ordered.push_back(
+                {static_cast<u32>(ts.time),
+                 0,
+                 seq++,
+                 minimidi::TimeSignature(static_cast<u32>(ts.time), ts.numerator, ts.denominator)}
+            );
+        }
+        for (const auto& ks : score.key_signatures) {
+            check_non_negative_tick(ks.time, "KeySignature");
+            if (ks.fifths < -7 || ks.fifths > 7) {
+                throw std::invalid_argument("MIDI export: invalid KeySignature fifths");
+            }
+            ordered.push_back(
+                {static_cast<u32>(ks.time),
+                 1,
+                 seq++,
+                 minimidi::KeySignature(static_cast<u32>(ks.time), ks.fifths, ks.minor ? 1 : 0)}
+            );
+        }
+        for (const auto& tempo : score.tempos) {
+            check_non_negative_tick(tempo.time, "Tempo");
+            if (tempo.mspq < 1 || tempo.mspq > kMaxMidiMspq) {
+                throw std::invalid_argument(
+                    "MIDI export requires tempo mspq in [1, 16777215], got "
+                    + std::to_string(tempo.mspq)
+                );
+            }
+            ordered.push_back(
+                {static_cast<u32>(tempo.time),
+                 2,
+                 seq++,
+                 minimidi::SetTempo(static_cast<u32>(tempo.time), static_cast<u32>(tempo.mspq))}
+            );
+        }
+        for (const auto& marker : score.markers) {
+            check_non_negative_tick(marker.time, "marker");
+            if (marker.text.empty()) { continue; }
+            ordered.push_back(
+                {static_cast<u32>(marker.time),
+                 3,
+                 seq++,
+                 minimidi::Marker(static_cast<u32>(marker.time), marker.text)}
+            );
+        }
+        std::stable_sort(
+            ordered.begin(), ordered.end(), [](const OrderedMidiMsg& a, const OrderedMidiMsg& b) {
+                return std::tie(a.tick, a.kind_rank, a.seq) < std::tie(b.tick, b.kind_rank, b.seq);
+            }
+        );
         minimidi::Messages<> msgs;
-        if (!init_msgs.empty()) {
-            msgs      = std::move(init_msgs);
-            init_msgs = {};
-        } else {
-            msgs = {};
-            msgs.reserve(
-                msgs.size() + track->note_num() * 2 + track->controls->size()
-                + track->pitch_bends->size() + track->lyrics->size() + 10
-            );
-        }
-        const u8 channel = track->is_drum ? 9 : valid_channel[idx % 15];
-        // add track name
-        if (!track->name.empty()) msgs.emplace_back(minimidi::TrackName(0, track->name));
-        // add program change
-        msgs.emplace_back(minimidi::ProgramChange(0, channel, track->program));
-        // Todo add check for Pedal
-        // add control change
-        for (const auto& control : *track->controls) {
-            msgs.emplace_back(
-                minimidi::ControlChange(control->time, channel, control->number, control->value)
-            );
-        }
-        // add pitch bend
-        for (const auto& pitch_bend : *track->pitch_bends) {
-            msgs.emplace_back(
-                minimidi::PitchBend(pitch_bend->time, channel, static_cast<i16>(pitch_bend->value))
-            );
-        }
-        // add lyrics
-        for (const auto& lyric : *track->lyrics) {
-            msgs.emplace_back(minimidi::Lyric(lyric->time, lyric->text));
-        }
-
-        gfx::timsort(msgs.begin(), msgs.end(), [](const auto& a, const auto& b) {
-            return (a.time) < (b.time);
-        });
-        // add notes
-        const size_t note_size  = track->notes->size();
-        const auto   note_begin = static_cast<ptrdiff_t>(msgs.size());
-
-        // collect notes and make sure they are sorted
-        vec<Note<Tick>> notes(track->notes->size());
-        bool            sorted    = true;
-        Tick::unit      prev_time = 0;
-        for (size_t j = 0; const auto& note : *track->notes) {
-            notes[j++] = note;
-            sorted &= note.time >= prev_time;
-            prev_time = note.time;
-        }
-        if (!sorted) { sort_by_time(notes); }
-        // add notes to messages
-        msgs.resize(msgs.size() + note_size * 2);
-        for (size_t i = note_begin; const auto& note : notes) {
-            if (note.duration > 0) {
-                msgs[i] = minimidi::NoteOff(note.end(), channel, note.pitch, note.velocity);
-                msgs[i + note_size]
-                    = minimidi::NoteOn(note.time, channel, note.pitch, note.velocity);
-            } else {   // empty note
-                msgs[i + note_size]
-                    = minimidi::NoteOff(note.time, channel, note.pitch, note.velocity);
-                msgs[i] = minimidi::NoteOn(note.time, channel, note.pitch, note.velocity);
-            }
-            i += 1;
-        }
-        // insertion sort note_off
-        pdqsort_detail::insertion_sort(
-            msgs.begin() + note_begin,
-            msgs.begin() + (note_begin + static_cast<ptrdiff_t>(note_size)),
-            [](const auto& a, const auto& b) { return (a.time) < (b.time); }
-        );
-        // merge note on and note off
-        gfx::timmerge(
-            msgs.begin() + note_begin,
-            msgs.begin() + note_begin + static_cast<ptrdiff_t>(note_size),
-            msgs.end(),
-            [](const auto& a, const auto& b) { return (a.time) < (b.time); }
-        );
-        // merge prev to (note on and note off)
-        gfx::timmerge(
-            msgs.begin(), msgs.begin() + note_begin, msgs.end(), [](const auto& a, const auto& b) {
-                return (a.time) < (b.time);
-            }
-        );
-        // messages will be sorted by time in minimidi
-        if (!msgs.empty()) {
-            // sort msgs by time using timsort
-            midi.tracks.emplace_back(std::move(msgs));
-            idx += 1;
-        }
+        msgs.reserve(ordered.size());
+        for (auto& item : ordered) { msgs.push_back(std::move(item.msg)); }
+        midi.tracks.emplace_back(std::move(msgs));
     }
-    if (!init_msgs.empty()) { midi.tracks.emplace_back(std::move(init_msgs)); }
-    return std::move(midi);
-}
 
-/**
- * Parse raw MIDI bytes to a score, optionally sanitizing payloads before decoding.
- *
- * @param bytes Raw MIDI bytes to parse.
- * @param sanitize_data Clamp payload bytes to the 7-bit MIDI range.
- */
-template<TType T>
-Score<T> parse_midi(const std::span<const u8> bytes, bool sanitize_data = false) {
-    const auto parse_view = [&](const auto& midi_view) -> Score<T> {
-        if constexpr (std::is_same_v<T, Tick>) {
-            return parse_midi<Tick>(midi_view, [](const Tick::unit x) { return x; }, sanitize_data);
-        } else if constexpr (std::is_same_v<T, Quarter>) {
-            const auto tpq = static_cast<float>(midi_view.ticks_per_quarter());
-            return parse_midi<Quarter>(
-                midi_view,
-                [tpq](const Tick::unit x) { return static_cast<float>(x) / tpq; },
-                sanitize_data
-            );
-        } else {
-            return convert<Second>(
-                parse_midi<Tick>(midi_view, [](const Tick::unit x) { return x; }, sanitize_data)
-            );
-        }
+    constexpr std::array<u8, 15> kMelodicChannels{
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15
     };
+    std::size_t melodic_idx = 0;
 
-    if (sanitize_data) {
-        const minimidi::MidiFileView<minimidi::container::SmallBytes> midi{
-            bytes.data(),
-            bytes.size(),
-            true   // sanitize data payloads to enforce strict MIDI range
-        };
-        return parse_view(midi);
+    for (const Track<Tick>& track : score.tracks) {
+        if (track.program > 127) {
+            throw std::invalid_argument("MIDI export: track program must be in [0, 127]");
+        }
+
+        // Validate every event on the track even if omitted, and determine if exportable.
+        bool has_exportable = false;
+        for (const auto& note : track.notes) {
+            check_non_negative_tick(note.time, "Note");
+            if (note.duration < 0) {
+                throw std::invalid_argument("MIDI export: note duration must be non-negative");
+            }
+            if (note.pitch < 0 || note.pitch > 127 || note.velocity < 0 || note.velocity > 127) {
+                throw std::invalid_argument("MIDI export: note pitch/velocity must be in [0, 127]");
+            }
+            (void)note.end();   // throws std::overflow_error on i32 overflow
+            if (!note.is_silent()) { has_exportable = true; }
+        }
+        for (const auto& cc : track.controls) {
+            check_non_negative_tick(cc.time, "ControlChange");
+            if (cc.number > 127 || cc.value > 127) {
+                throw std::invalid_argument(
+                    "MIDI export: control number/value must be in [0, 127]"
+                );
+            }
+            has_exportable = true;
+        }
+        for (const auto& pb : track.pitch_bends) {
+            check_non_negative_tick(pb.time, "PitchBend");
+            if (pb.value < -8192 || pb.value > 8191) {
+                throw std::invalid_argument("MIDI export: pitch bend must be in [-8192, 8191]");
+            }
+            has_exportable = true;
+        }
+        for (const auto& lyric : track.lyrics) {
+            check_non_negative_tick(lyric.time, "lyric");
+            if (!lyric.text.empty()) { has_exportable = true; }
+        }
+        if (!has_exportable) { continue; }
+
+        const u8 channel
+            = track.is_drum ? u8{9} : kMelodicChannels[melodic_idx++ % kMelodicChannels.size()];
+
+        // Complete same-tick order per semantics.md#midi-export:
+        // 0: TrackName (t=0) -> 1: Lyric -> 2: BankSelect (CC0/CC32) -> 3: ProgramChange ->
+        // 4: other ControlChange -> 5: PitchBend -> 6: NoteOff -> 7: NoteOn
+        vec<OrderedMidiMsg> ordered;
+        ordered.reserve(
+            track.notes.size() * 2 + track.controls.size() + track.pitch_bends.size()
+            + track.lyrics.size() + 4
+        );
+        std::size_t seq = 0;
+
+        if (!track.name.empty()) {
+            ordered.push_back({0, 0, seq++, minimidi::TrackName(0, track.name)});
+        }
+        for (const auto& lyric : track.lyrics) {
+            if (lyric.text.empty()) { continue; }
+            ordered.push_back(
+                {static_cast<u32>(lyric.time),
+                 1,
+                 seq++,
+                 minimidi::Lyric(static_cast<u32>(lyric.time), lyric.text)}
+            );
+        }
+
+        // Initial ProgramChange at tick 0 plus re-emission at any tick t > 0 with CC0/CC32.
+        ordered.push_back({0, 3, seq++, minimidi::ProgramChange(0, channel, track.program)});
+        vec<u32> bank_select_ticks;
+        for (const auto& cc : track.controls) {
+            const bool is_bank = (cc.number == 0 || cc.number == 32);
+            const auto t       = static_cast<u32>(cc.time);
+            if (is_bank && t > 0) { bank_select_ticks.push_back(t); }
+            ordered.push_back(
+                {t,
+                 is_bank ? u8{2} : u8{4},
+                 seq++,
+                 minimidi::ControlChange(t, channel, cc.number, cc.value)}
+            );
+        }
+        std::sort(bank_select_ticks.begin(), bank_select_ticks.end());
+        bank_select_ticks.erase(
+            std::unique(bank_select_ticks.begin(), bank_select_ticks.end()), bank_select_ticks.end()
+        );
+        for (const u32 t : bank_select_ticks) {
+            ordered.push_back({t, 3, seq++, minimidi::ProgramChange(t, channel, track.program)});
+        }
+
+        for (const auto& pb : track.pitch_bends) {
+            const auto t = static_cast<u32>(pb.time);
+            ordered.push_back(
+                {t, 5, seq++, minimidi::PitchBend(t, channel, static_cast<i16>(pb.value))}
+            );
+        }
+        for (const auto& note : track.notes) {
+            if (note.is_silent()) { continue; }
+            const auto start_t = static_cast<u32>(note.time);
+            const auto end_t   = static_cast<u32>(note.end());
+            ordered.push_back(
+                {end_t,
+                 6,
+                 seq++,
+                 minimidi::NoteOff(
+                     end_t, channel, static_cast<u8>(note.pitch), static_cast<u8>(note.velocity)
+                 )}
+            );
+            ordered.push_back(
+                {start_t,
+                 7,
+                 seq++,
+                 minimidi::NoteOn(
+                     start_t, channel, static_cast<u8>(note.pitch), static_cast<u8>(note.velocity)
+                 )}
+            );
+        }
+
+        std::stable_sort(
+            ordered.begin(), ordered.end(), [](const OrderedMidiMsg& a, const OrderedMidiMsg& b) {
+                return std::tie(a.tick, a.kind_rank, a.seq) < std::tie(b.tick, b.kind_rank, b.seq);
+            }
+        );
+
+        minimidi::Messages<> msgs;
+        msgs.reserve(ordered.size());
+        for (auto& item : ordered) { msgs.push_back(std::move(item.msg)); }
+        midi.tracks.emplace_back(std::move(msgs));
     }
 
-    const minimidi::MidiFileView<std::span<const uint8_t>> midi{bytes.data(), bytes.size()};
-    return parse_view(midi);
-}
-}   // namespace details
-
-template<>
-template<>
-Score<Tick> Score<Tick>::parse<DataFormat::MIDI>(const std::span<const u8> bytes) {
-    return details::parse_midi<Tick>(bytes);
-}
-
-template<>
-template<>
-Score<Quarter> Score<Quarter>::parse<DataFormat::MIDI>(const std::span<const u8> bytes) {
-    return details::parse_midi<Quarter>(bytes);
-}
-
-template<>
-template<>
-Score<Second> Score<Second>::parse<DataFormat::MIDI>(const std::span<const u8> bytes) {
-    return details::parse_midi<Second>(bytes);
-}
-
-template<>
-template<>
-vec<u8> Score<Tick>::dumps<DataFormat::MIDI>() const {
-    return details::to_midi(*this).to_bytes_sorted();
-}
-
-template<>
-template<>
-vec<u8> Score<Quarter>::dumps<DataFormat::MIDI>() const {
-    return details::to_midi(convert<Tick>(*this)).to_bytes_sorted();
-}
-
-template<>
-template<>
-vec<u8> Score<Second>::dumps<DataFormat::MIDI>() const {
-    return details::to_midi(convert<Tick>(*this)).to_bytes_sorted();
-}
-
-#define INSTANTIATE_GLOBAL_FUNC(__COUNT, T)                                                     \
-    template<>                                                                                  \
-    Score<T> parse<DataFormat::MIDI, Score<T>>(std::span<const u8> bytes) {                     \
-        return Score<T>::parse<DataFormat::MIDI>(bytes);                                        \
-    }                                                                                           \
-    template<>                                                                                  \
-    Score<T> parse<DataFormat::MIDI, Score<T>>(std::span<const u8> bytes, bool sanitize_data) { \
-        return details::parse_midi<T>(bytes, sanitize_data);                                    \
-    }                                                                                           \
-    template<>                                                                                  \
-    vec<u8> dumps<DataFormat::MIDI, Score<T>>(const Score<T>& data) {                           \
-        return data.dumps<DataFormat::MIDI>();                                                  \
+    if (midi.tracks.size() > 65535) {
+        throw std::overflow_error("MIDI export track count exceeds uint16_t limit (65535)");
     }
 
-REPEAT_ON(INSTANTIATE_GLOBAL_FUNC, Tick, Quarter, Second)
-#undef INSTANTIATE_GLOBAL_FUNC
+    return midi.to_bytes_sorted();
+}
+
+}   // namespace
+
+template<TType T>
+Score<T> Score<T>::from_midi(const std::span<const u8> bytes, const MidiReadOptions& opts) {
+    Score<Tick> tick_score = parse_midi_tick(bytes, opts);
+    if constexpr (std::same_as<T, Tick>) {
+        return tick_score;
+    } else {
+        return tick_score.template to<T>();
+    }
+}
+
+template<TType T>
+Score<T> Score<T>::read_midi(const std::filesystem::path& path, const MidiReadOptions& opts) {
+    const vec<u8> bytes = detail::read_binary_file(path);
+    return from_midi(bytes, opts);
+}
+
+template<TType T>
+vec<u8> Score<T>::to_midi() const {
+    if constexpr (std::same_as<T, Tick>) {
+        return encode_midi_tick(*this);
+    } else {
+        return encode_midi_tick(this->template to<Tick>());
+    }
+}
+
+template<TType T>
+void Score<T>::write_midi(const std::filesystem::path& path) const {
+    const vec<u8> bytes = to_midi();
+    detail::write_binary_file(path, bytes);
+}
+
+template Score<Tick>    Score<Tick>::from_midi(std::span<const u8>, const MidiReadOptions&);
+template Score<Quarter> Score<Quarter>::from_midi(std::span<const u8>, const MidiReadOptions&);
+template Score<Second>  Score<Second>::from_midi(std::span<const u8>, const MidiReadOptions&);
+
+template Score<Tick> Score<Tick>::read_midi(const std::filesystem::path&, const MidiReadOptions&);
+template Score<Quarter> Score<Quarter>::read_midi(
+    const std::filesystem::path&, const MidiReadOptions&
+);
+template Score<Second> Score<Second>::read_midi(
+    const std::filesystem::path&, const MidiReadOptions&
+);
+
+template vec<u8> Score<Tick>::to_midi() const;
+template vec<u8> Score<Quarter>::to_midi() const;
+template vec<u8> Score<Second>::to_midi() const;
+
+template void Score<Tick>::write_midi(const std::filesystem::path&) const;
+template void Score<Quarter>::write_midi(const std::filesystem::path&) const;
+template void Score<Second>::write_midi(const std::filesystem::path&) const;
 
 }   // namespace symusic

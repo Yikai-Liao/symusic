@@ -1,374 +1,356 @@
 #pragma once
-#ifndef SYMUSIC_TEST_TRACK_SCORE_HPP
-#define SYMUSIC_TEST_TRACK_SCORE_HPP
+
+#include <array>
+#include <limits>
+#include <span>
+#include <stdexcept>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 #include "symusic.h"
-#include "catch2/catch_test_macros.hpp"
-using namespace symusic;
 
-/**
- * Test suite for Track class operations
- * These tests verify that track-level operations work correctly
- */
-TEST_CASE("Test Track Operations", "[symusic][track]") {
-    SECTION("Track Default Constructor") {
-        // Test default constructor
-        Track<Tick> track;
-        REQUIRE(track.name == "");
-        REQUIRE(track.program == 0);
-        REQUIRE(track.is_drum == false);
-        REQUIRE(track.notes->empty());
-        REQUIRE(track.controls->empty());
-        REQUIRE(track.pitch_bends->empty());
-        REQUIRE(track.pedals->empty());
+TEST_CASE("Track and Score bounds, emptiness, and derived pedals", "[core][track][score]") {
+    using namespace symusic;
+
+    SECTION("Score defaults to tpq 960 and validates tpq >= 1") {
+        Score<> def;
+        REQUIRE(def.tpq() == 960);
+        REQUIRE(def.is_empty());
+        REQUIRE(def.start() == 0);
+        REQUIRE(def.end() == 0);
+        REQUIRE(def.note_count() == 0);
+        REQUIRE(def.track_count() == 0);
+
+        REQUIRE_THROWS_AS(Score<Tick>(0), std::invalid_argument);
+        REQUIRE_THROWS_AS(Score<Tick>(-480), std::invalid_argument);
+        REQUIRE_THROWS_AS(Score<Tick>(3000000000LL), std::invalid_argument);
+        REQUIRE_THROWS_AS(Track<Tick>("bad", 128, false), std::invalid_argument);
+        REQUIRE_THROWS_AS(Track<Tick>("bad", -1, false), std::invalid_argument);
     }
 
-    SECTION("Track Named Constructor") {
-        // Test named constructor
-        Track<Tick> track("Piano", 0, false);
-        REQUIRE(track.name == "Piano");
-        REQUIRE(track.program == 0);
-        REQUIRE(track.is_drum == false);
-    }
-
-    SECTION("Track Copy and Equality") {
-        // Create a track with some data
-        Track<Tick> track1("Piano", 0, false);
-        track1.notes->push_back(Note<Tick>{480, 240, 60, 80});
-        track1.controls->push_back(ControlChange<Tick>{120, 0, 100});
-
-        // Test copy constructor
-        Track<Tick> track2 = track1.copy();
-        REQUIRE(track1 == track2);
-
-        // Test deep copy
-        Track<Tick> track3 = track1.deepcopy();
-        REQUIRE(track1 == track3);
-
-        // Modify the original track and verify deep copy is unchanged
-        track1.notes->push_back(Note<Tick>{600, 240, 62, 80});
-        REQUIRE(track1 != track3);
-    }
-
-    SECTION("Track Start and End Time") {
-        Track<Tick> track("Piano", 0, false);
-
-        // Empty track should have start/end time of 0
-        REQUIRE(track.start() == 0);   // start() returns max() for empty, but min(max(), max()...)
-                                       // is max(), needs fix in track.cpp/score.cpp
-        REQUIRE(track.end() == 0);
-
-        // Add some notes and check start/end time
-        track.notes->push_back(Note<Tick>{100, 200, 60, 80});   // ends at 300
-        REQUIRE(track.start() == 100);   // Now expect 100 after adding the note
-        REQUIRE(track.end() == 300);     // End time should be correct
-
-        track.notes->push_back(Note<Tick>{400, 100, 62, 80});   // ends at 500
-        REQUIRE(track.start() == 100);   // Start time should still be the earliest
-        REQUIRE(track.end() == 500);     // End time should update
-
-        // Add other event types and check if end time updates
-        track.pedals->push_back(Pedal<Tick>{600, 200});   // ends at 800
-        REQUIRE(track.end() == 800);
-    }
-
-    SECTION("Track Sorting") {
-        Track<Tick> track("Piano", 0, false);
-
-        // Add notes in non-sorted order
-        track.notes->push_back(Note<Tick>{300, 200, 60, 80});
-        track.notes->push_back(Note<Tick>{100, 100, 62, 80});
-        track.notes->push_back(Note<Tick>{200, 150, 64, 80});
-
-        // Test sorting
-        track.sort_inplace();
-        REQUIRE(track.notes->at(0).time == 100);
-        REQUIRE(track.notes->at(1).time == 200);
-        REQUIRE(track.notes->at(2).time == 300);
-
-        // Test reverse sorting
-        track.sort_inplace(true);
-        REQUIRE(track.notes->at(0).time == 300);
-        REQUIRE(track.notes->at(1).time == 200);
-        REQUIRE(track.notes->at(2).time == 100);
-    }
-
-    SECTION("Track Clipping") {
-        Track<Tick> track("Piano", 0, false);
-
-        // Add some notes
-        track.notes->push_back(Note<Tick>{100, 200, 60, 80});   // 100-300
-        track.notes->push_back(Note<Tick>{300, 200, 62, 80});   // 300-500
-        track.notes->push_back(Note<Tick>{500, 200, 64, 80});   // 500-700
-
-        // Test clipping by start time
-        Track<Tick> clipped1 = track.clip(200, 600);
-        REQUIRE(clipped1.notes->size() == 2);
-        REQUIRE(clipped1.notes->at(0).time == 300);
-        REQUIRE(clipped1.notes->at(1).time == 500);
-
-        // Test clipping by end time
-        Track<Tick> clipped2 = track.clip(0, 400, true);
-        REQUIRE(clipped2.notes->size() == 1);
-        REQUIRE(clipped2.notes->at(0).time == 100);
-    }
-
-    SECTION("Track Time Shifting") {
-        Track<Tick> track("Piano", 0, false);
-
-        // Add some notes
-        track.notes->push_back(Note<Tick>{100, 200, 60, 80});
-        track.notes->push_back(Note<Tick>{300, 200, 62, 80});
-
-        // Test time shifting
-        Track<Tick> shifted = track.shift_time(50);
-        REQUIRE(shifted.notes->at(0).time == 150);
-        REQUIRE(shifted.notes->at(1).time == 350);
-
-        // Test inplace shifting
-        track.shift_time_inplace(-20);
-        REQUIRE(track.notes->at(0).time == 80);
-        REQUIRE(track.notes->at(1).time == 280);
-    }
-
-    SECTION("Track Pitch and Velocity Shifting") {
-        Track<Tick> track("Piano", 0, false);
-
-        // Add some notes
-        track.notes->push_back(Note<Tick>{100, 200, 60, 80});
-        track.notes->push_back(Note<Tick>{300, 200, 62, 70});
-
-        // Test pitch shifting
-        Track<Tick> pitched = track.shift_pitch(12);
-        REQUIRE(pitched.notes->at(0).pitch == 72);
-        REQUIRE(pitched.notes->at(1).pitch == 74);
-
-        // Test velocity shifting
-        Track<Tick> velocitied = track.shift_velocity(10);
-        REQUIRE(velocitied.notes->at(0).velocity == 90);
-        REQUIRE(velocitied.notes->at(1).velocity == 80);
-    }
-}
-
-/**
- * Test suite for Score class operations
- * These tests verify that score-level operations work correctly
- */
-TEST_CASE("Test Score Operations", "[symusic][score]") {
-    SECTION("Score Default Constructor") {
-        // Test default constructor
-        Score<Tick> score;
-        REQUIRE(score.ticks_per_quarter == 0);
-        REQUIRE(score.tracks->empty());
-        REQUIRE(score.time_signatures->empty());
-        REQUIRE(score.key_signatures->empty());
-        REQUIRE(score.tempos->empty());
-        REQUIRE(score.markers->empty());
-    }
-
-    SECTION("Score TPQ Constructor") {
-        // Test TPQ constructor
+    SECTION("Empty tracks do not affect is_empty, start, or end") {
         Score<Tick> score(480);
-        REQUIRE(score.ticks_per_quarter == 480);
-    }
-
-    SECTION("Score Copy and Equality") {
-        // Create a score with some data
-        Score<Tick> score1(480);
-
-        // Add a track
-        auto track = std::make_shared<Track<Tick>>("Piano", 0, false);
-        track->notes->push_back(Note<Tick>{480, 240, 60, 80});
-        score1.tracks->push_back(track);
-
-        // Add a tempo
-        score1.tempos->push_back(Tempo<Tick>{0, 500000});
-
-        // Test copy constructor
-        Score<Tick> score2 = score1.copy();
-        REQUIRE(score1 == score2);
-
-        // Test deep copy
-        Score<Tick> score3 = score1.deepcopy();
-        REQUIRE(score1 == score3);
-
-        // Modify the original score and verify deep copy is unchanged
-        score1.tempos->push_back(Tempo<Tick>{1000, 400000});
-        REQUIRE(score1 != score3);
-    }
-
-    SECTION("Score Start and End Time") {
-        Score<Tick> score(480);
-
-        // Empty score should have start/end time of 0
-        REQUIRE(score.start() == 0);   // start() returns max() for empty, needs fix in score.cpp
+        score.tracks.emplace_back("empty", 0, false);
+        REQUIRE(score.track_count() == 1);
+        REQUIRE(score.is_empty());
+        REQUIRE(score.start() == 0);
         REQUIRE(score.end() == 0);
 
-        // Add a track with notes
-        auto track = std::make_shared<Track<Tick>>("Piano", 0, false);
-        track->notes->push_back(Note<Tick>{100, 200, 60, 80});   // ends at 300
-        score.tracks->push_back(track);
-
-        // Test score start time after adding track
-        REQUIRE(score.start() == 100);   // Now expect 100 after adding the track with the note
-        REQUIRE(score.end() == 300);     // End time should be correct
-
-        track->notes->push_back(Note<Tick>{400, 100, 62, 80});   // ends at 500
-        REQUIRE(score.start() == 100);   // Start time should still be the earliest
-        REQUIRE(score.end() == 500);     // End time should update
-
-        // Add a tempo event that ends later
-        score.tempos->push_back(Tempo<Tick>{600, 500000});
+        score.tracks.emplace_back("melody", 1, false);
+        score.tracks[1].notes.emplace_back(500, 100, 60, 80);
+        REQUIRE_FALSE(score.is_empty());
+        REQUIRE(score.start() == 500);
         REQUIRE(score.end() == 600);
+        REQUIRE(score.note_count() == 1);
     }
 
-    SECTION("Score Clipping") {
-        Score<Tick> score(480);
+    SECTION("Negative float timestamps compute true end() instead of f32::min()") {
+        Track<Second> track("neg", 0, false);
+        track.notes.emplace_back(-2.5, 0.5, 60, 80);
+        REQUIRE(track.start() == Catch::Approx(-2.5f));
+        REQUIRE(track.end() == Catch::Approx(-2.0f));
 
-        // Add a track with notes
-        auto track = std::make_shared<Track<Tick>>("Piano", 0, false);
-        track->notes->push_back(Note<Tick>{100, 200, 60, 80});   // 100-300
-        track->notes->push_back(Note<Tick>{300, 200, 62, 80});   // 300-500
-        track->notes->push_back(Note<Tick>{500, 200, 64, 80});   // 500-700
-        score.tracks->push_back(track);
-
-        // Add some tempo events
-        score.tempos->push_back(Tempo<Tick>{0, 500000});
-        score.tempos->push_back(Tempo<Tick>{400, 400000});
-
-        // Test clipping
-        Score<Tick> clipped = score.clip(200, 600);
-
-        // Check that notes are clipped
-        REQUIRE(clipped.tracks->at(0)->notes->size() == 2);
-        REQUIRE(clipped.tracks->at(0)->notes->at(0).time == 300);
-        REQUIRE(clipped.tracks->at(0)->notes->at(1).time == 500);
-
-        // Check that tempos are clipped
-        // Keep the corrected expectation based on previous findings
-        REQUIRE(clipped.tempos->size() == 2);
-        REQUIRE(clipped.tempos->at(0).time == 200);
-        REQUIRE(clipped.tempos->at(1).time == 400);
-    }
-
-    SECTION("Score Time Shifting") {
-        Score<Tick> score(480);
-
-        // Add a track with notes
-        auto track = std::make_shared<Track<Tick>>("Piano", 0, false);
-        track->notes->push_back(Note<Tick>{100, 200, 60, 80});
-        track->notes->push_back(Note<Tick>{300, 200, 62, 80});
-        score.tracks->push_back(track);
-
-        // Add a tempo event
-        score.tempos->push_back(Tempo<Tick>{0, 500000});
-
-        // Test time shifting
-        Score<Tick> shifted = score.shift_time(50);
-        REQUIRE(shifted.tracks->at(0)->notes->at(0).time == 150);
-        REQUIRE(shifted.tracks->at(0)->notes->at(1).time == 350);
-        REQUIRE(shifted.tempos->at(0).time == 50);
-
-        // Test inplace shifting
-        score.shift_time_inplace(-20);
-        REQUIRE(score.tracks->at(0)->notes->at(0).time == 80);
-        REQUIRE(score.tracks->at(0)->notes->at(1).time == 280);
-        REQUIRE(score.tempos->at(0).time == -20);
-    }
-
-    SECTION("Score Pitch and Velocity Shifting") {
-        Score<Tick> score(480);
-
-        // Add a track with notes
-        auto track = std::make_shared<Track<Tick>>("Piano", 0, false);
-        track->notes->push_back(Note<Tick>{100, 200, 60, 80});
-        track->notes->push_back(Note<Tick>{300, 200, 62, 70});
-        score.tracks->push_back(track);
-
-        // Test pitch shifting
-        Score<Tick> pitched = score.shift_pitch(12);
-        REQUIRE(pitched.tracks->at(0)->notes->at(0).pitch == 72);
-        REQUIRE(pitched.tracks->at(0)->notes->at(1).pitch == 74);
-
-        // Test velocity shifting
-        Score<Tick> velocitied = score.shift_velocity(10);
-        REQUIRE(velocitied.tracks->at(0)->notes->at(0).velocity == 90);
-        REQUIRE(velocitied.tracks->at(0)->notes->at(1).velocity == 80);
-    }
-
-    SECTION("Score Note Count") {
-        Score<Tick> score(480);
-
-        // Add two tracks with notes
-        auto track1 = std::make_shared<Track<Tick>>("Piano", 0, false);
-        track1->notes->push_back(Note<Tick>{100, 200, 60, 80});
-        track1->notes->push_back(Note<Tick>{300, 200, 62, 80});
-        score.tracks->push_back(track1);
-
-        auto track2 = std::make_shared<Track<Tick>>("Guitar", 24, false);
-        track2->notes->push_back(Note<Tick>{100, 200, 48, 80});
-        score.tracks->push_back(track2);
-
-        // Test note count
-        REQUIRE(score.note_num() == 3);
-        REQUIRE(score.track_num() == 2);
-    }
-
-    SECTION("Score Beat Locations Use Current Time Unit") {
-        Score<Tick> score(480);
-        auto        track = std::make_shared<Track<Tick>>("Piano", 0, false);
-        track->notes->push_back(Note<Tick>{0, 3840, 60, 80});
-        score.tracks->push_back(track);
-
-        const auto beats     = score.get_beats();
-        const auto downbeats = score.get_downbeats();
-
-        REQUIRE(beats == vec<Tick::unit>{0, 480, 960, 1440, 1920, 2400, 2880, 3360});
-        REQUIRE(downbeats == vec<Tick::unit>{0, 1920});
-    }
-
-    SECTION("Score Beat Locations Follow Compound Meter Heuristic") {
         Score<Quarter> score(480);
-        auto           track = std::make_shared<Track<Quarter>>("Piano", 0, false);
-        track->notes->push_back(Note<Quarter>{0.f, 12.f, 60, 80});
-        score.tracks->push_back(track);
-        score.time_signatures->push_back(TimeSignature<Quarter>{0.f, 6, 8});
-
-        const auto beats     = score.get_beats();
-        const auto downbeats = score.get_downbeats();
-
-        REQUIRE(beats.size() == 8);
-        REQUIRE(beats[0] == Catch::Approx(0.f));
-        REQUIRE(beats[1] == Catch::Approx(1.5f));
-        REQUIRE(beats[2] == Catch::Approx(3.f));
-        REQUIRE(downbeats.size() == 4);
-        REQUIRE(downbeats[0] == Catch::Approx(0.f));
-        REQUIRE(downbeats[1] == Catch::Approx(3.f));
-        REQUIRE(downbeats[2] == Catch::Approx(6.f));
-        REQUIRE(downbeats[3] == Catch::Approx(9.f));
+        score.markers.emplace_back(-3.25, "intro");
+        REQUIRE(score.start() == Catch::Approx(-3.25f));
+        REQUIRE(score.end() == Catch::Approx(-3.25f));
     }
 
-    SECTION("Score Beat Locations Respect Tempo Changes In Second Time") {
-        Score<Tick> tick_score(480);
-        auto        track = std::make_shared<Track<Tick>>("Piano", 0, false);
-        track->notes->push_back(Note<Tick>{0, 3840, 60, 80});
-        tick_score.tracks->push_back(track);
-        tick_score.tempos->push_back(Tempo<Tick>{0, 500000});
-        tick_score.tempos->push_back(Tempo<Tick>{1920, 1000000});
+    SECTION("Derived pedals() from CC64 preserves same-time release/press order") {
+        Track<Tick> track("piano", 0, false);
+        // Unsorted controls + same-time release (0) followed by press (127) at tick 100.
+        track.controls.emplace_back(200, 64, 0);
+        track.controls.emplace_back(0, 64, 127);
+        track.controls.emplace_back(50, 7, 100);     // non-CC64 ignored
+        track.controls.emplace_back(100, 64, 0);     // close first pedal [0, 100)
+        track.controls.emplace_back(100, 64, 127);   // open second pedal [100, 200)
+        track.controls.emplace_back(300, 64, 127);   // unclosed pedal ignored
 
-        const auto second_score = convert<Second>(tick_score);
-        const auto beats        = second_score.get_beats();
-        const auto downbeats    = second_score.get_downbeats();
+        auto pedals = track.pedals();
+        REQUIRE(pedals.size() == 2);
+        REQUIRE(pedals[0] == Pedal<Tick>(0, 100));
+        REQUIRE(pedals[1] == Pedal<Tick>(100, 100));
 
-        REQUIRE(beats.size() == 8);
-        REQUIRE(beats[0] == Catch::Approx(0.f));
-        REQUIRE(beats[1] == Catch::Approx(0.5f));
-        REQUIRE(beats[4] == Catch::Approx(2.f));
-        REQUIRE(beats[5] == Catch::Approx(3.f));
-        REQUIRE(downbeats.size() == 2);
-        REQUIRE(downbeats[0] == Catch::Approx(0.f));
-        REQUIRE(downbeats[1] == Catch::Approx(2.f));
+        // Track::sort keeps same-time CC64 order (ControlChange sorts stably by time alone).
+        track.sort();
+        REQUIRE(track.pedals() == pedals);
+        REQUIRE(is_sorted(std::span<const ControlChange<Tick>>(track.controls)));
+
+        // Non-finite CC64 timestamp in float tracks throws instead of UB in stable_sort.
+        Track<Quarter> bad_cc("bad", 0, false);
+        bad_cc.controls.emplace_back(0.0, 64, 127);
+        bad_cc.controls[0].time = std::numeric_limits<f32>::quiet_NaN();
+        REQUIRE_THROWS_AS(bad_cc.pedals(), std::invalid_argument);
     }
 }
 
-#endif   // SYMUSIC_TEST_TRACK_SCORE_HPP
+TEST_CASE("Stable sorting and free sort helpers", "[core][ops]") {
+    using namespace symusic;
+
+    SECTION("ControlChange sorts stably by time alone") {
+        vec<ControlChange<Tick>> ccs = {
+            ControlChange<Tick>(100, 101, 0),
+            ControlChange<Tick>(100, 100, 0),
+            ControlChange<Tick>(100, 6, 12),
+            ControlChange<Tick>(0, 64, 127),
+            ControlChange<Tick>(0, 64, 0),
+        };
+        REQUIRE_FALSE(is_sorted(std::span<const ControlChange<Tick>>(ccs)));
+
+        sort_events(ccs, SortOrder::Ascending);
+        REQUIRE(is_sorted(std::span<const ControlChange<Tick>>(ccs), SortOrder::Ascending));
+        REQUIRE(ccs[0] == ControlChange<Tick>(0, 64, 127));
+        REQUIRE(ccs[1] == ControlChange<Tick>(0, 64, 0));
+        REQUIRE(ccs[2] == ControlChange<Tick>(100, 101, 0));
+        REQUIRE(ccs[3] == ControlChange<Tick>(100, 100, 0));
+        REQUIRE(ccs[4] == ControlChange<Tick>(100, 6, 12));
+
+        // Descending reverses time comparison and preserves original order of equal keys.
+        sort_events(ccs, SortOrder::Descending);
+        REQUIRE(is_sorted(std::span<const ControlChange<Tick>>(ccs), SortOrder::Descending));
+        REQUIRE(ccs[0] == ControlChange<Tick>(100, 101, 0));
+        REQUIRE(ccs[1] == ControlChange<Tick>(100, 100, 0));
+        REQUIRE(ccs[2] == ControlChange<Tick>(100, 6, 12));
+        REQUIRE(ccs[3] == ControlChange<Tick>(0, 64, 127));
+        REQUIRE(ccs[4] == ControlChange<Tick>(0, 64, 0));
+    }
+
+    SECTION("Note sorts by (time, duration, pitch, velocity)") {
+        vec<Note<Tick>> notes = {
+            Note<Tick>(100, 50, 60, 90),
+            Note<Tick>(100, 50, 60, 70),
+            Note<Tick>(100, 40, 64, 80),
+            Note<Tick>(50, 100, 70, 80),
+        };
+        sort_events(notes);
+        REQUIRE(notes[0] == Note<Tick>(50, 100, 70, 80));
+        REQUIRE(notes[1] == Note<Tick>(100, 40, 64, 80));
+        REQUIRE(notes[2] == Note<Tick>(100, 50, 60, 70));
+        REQUIRE(notes[3] == Note<Tick>(100, 50, 60, 90));
+    }
+
+    SECTION("sort_tracks sorts by (is_drum, program, name, note_count)") {
+        vec<Track<Tick>> tracks;
+        tracks.emplace_back("Drums", 0, true);
+        tracks.emplace_back("PianoB", 0, false);
+        tracks.emplace_back("PianoA", 0, false);
+        tracks.emplace_back("Strings", 48, false);
+
+        sort_tracks(tracks);
+        REQUIRE(tracks[0].name == "PianoA");
+        REQUIRE(tracks[1].name == "PianoB");
+        REQUIRE(tracks[2].name == "Strings");
+        REQUIRE(tracks[3].name == "Drums");
+    }
+}
+
+TEST_CASE("ClipOptions half-open window and state preservation", "[core][clip]") {
+    using namespace symusic;
+
+    SECTION("All head/tail ClipMode combinations and boundary touching notes") {
+        Track<Tick> track("piano", 0, false);
+        track.notes.emplace_back(0, 100, 50, 80);     // touches start (ends at 100) -> dropped
+        track.notes.emplace_back(50, 100, 52, 80);    // head only [50, 150)
+        track.notes.emplace_back(120, 30, 54, 80);    // wholly inside [120, 150)
+        track.notes.emplace_back(150, 100, 56, 80);   // tail only [150, 250)
+        track.notes.emplace_back(50, 250, 58, 80);    // both head and tail [50, 300)
+        track.notes.emplace_back(200, 50, 60, 80);    // touches end (starts at 200) -> dropped
+        track.notes.emplace_back(100, 0, 62, 80);     // zero-dur at start -> kept
+        track.notes.emplace_back(200, 0, 64, 80);     // zero-dur at end -> dropped
+
+        // Default: head=Drop, tail=Keep
+        auto def = track.clip(100, 200);
+        REQUIRE(def.notes.size() == 3);
+        REQUIRE(def.notes[0] == Note<Tick>(120, 30, 54, 80));
+        REQUIRE(def.notes[1] == Note<Tick>(150, 100, 56, 80));
+        REQUIRE(def.notes[2] == Note<Tick>(100, 0, 62, 80));
+
+        // head=Drop, tail=Drop -> wholly inside + zero-dur in [start, end)
+        auto dd = track.clip(100, 200, {.head = ClipMode::Drop, .tail = ClipMode::Drop});
+        REQUIRE(dd.notes.size() == 2);
+        REQUIRE(dd.notes[0] == Note<Tick>(120, 30, 54, 80));
+        REQUIRE(dd.notes[1] == Note<Tick>(100, 0, 62, 80));
+
+        // head=Cut, tail=Cut
+        auto cc = track.clip(100, 200, {.head = ClipMode::Cut, .tail = ClipMode::Cut});
+        REQUIRE(cc.notes.size() == 5);
+        REQUIRE(cc.notes[0] == Note<Tick>(100, 50, 52, 80));
+        REQUIRE(cc.notes[1] == Note<Tick>(120, 30, 54, 80));
+        REQUIRE(cc.notes[2] == Note<Tick>(150, 50, 56, 80));
+        REQUIRE(cc.notes[3] == Note<Tick>(100, 100, 58, 80));
+        REQUIRE(cc.notes[4] == Note<Tick>(100, 0, 62, 80));
+
+        // head=Keep, tail=Keep
+        auto kk = track.clip(100, 200, {.head = ClipMode::Keep, .tail = ClipMode::Keep});
+        REQUIRE(kk.notes.size() == 5);
+        REQUIRE(kk.notes[0] == Note<Tick>(50, 100, 52, 80));
+        REQUIRE(kk.notes[3] == Note<Tick>(50, 250, 58, 80));
+
+        // head=Keep, tail=Drop drops the spanning note
+        auto kd = track.clip(100, 200, {.head = ClipMode::Keep, .tail = ClipMode::Drop});
+        REQUIRE(kd.notes.size() == 3);
+        REQUIRE(kd.notes[0] == Note<Tick>(50, 100, 52, 80));
+        REQUIRE(kd.notes[1] == Note<Tick>(120, 30, 54, 80));
+        REQUIRE(kd.notes[2] == Note<Tick>(100, 0, 62, 80));
+    }
+
+    SECTION("Score::clip carries last active state at t0 and keeps state up to t1") {
+        Score<Tick> score(480);
+        score.tracks.emplace_back("lead", 0, false);
+        score.tracks[0].notes.emplace_back(50, 100, 60, 80);    // head before 100
+        score.tracks[0].notes.emplace_back(150, 200, 64, 80);   // tail to 350
+
+        // Two tempos at time 20: second (mspq=300000) is active.
+        score.tempos.push_back(Tempo<Tick>::from_mspq(20, 600000));
+        score.tempos.push_back(Tempo<Tick>::from_mspq(20, 300000));
+        score.tempos.push_back(Tempo<Tick>::from_mspq(80, 400000));    // inside (50, 350)
+        score.tempos.push_back(Tempo<Tick>::from_mspq(250, 450000));   // inside (200, 350)
+        score.tempos.push_back(Tempo<Tick>::from_mspq(350, 500000));   // at t1 -> excluded
+
+        score.markers.emplace_back(50, "before");
+        score.markers.emplace_back(150, "inside");
+        score.markers.emplace_back(250, "after");
+
+        // head=Keep, tail=Keep => t0=50, t1=350
+        auto clipped = score.clip(100, 200, {.head = ClipMode::Keep, .tail = ClipMode::Keep});
+        REQUIRE(clipped.tempos.size() == 3);
+        REQUIRE(clipped.tempos[0] == Tempo<Tick>::from_mspq(50, 300000));
+        REQUIRE(clipped.tempos[1] == Tempo<Tick>::from_mspq(80, 400000));
+        REQUIRE(clipped.tempos[2] == Tempo<Tick>::from_mspq(250, 450000));
+        // Markers strictly use [start, end) = [100, 200).
+        REQUIRE(clipped.markers.size() == 1);
+        REQUIRE(clipped.markers[0] == TextEvent<Tick>(150, "inside"));
+
+        // start == end gives empty window with no state events, preserving track count.
+        auto empty = score.clip(100, 100);
+        REQUIRE(empty.track_count() == 1);
+        REQUIRE(empty.is_empty());
+        REQUIRE(empty.tempos.empty());
+
+        // start > end and NaN raise invalid_argument.
+        REQUIRE_THROWS_AS(score.clip(200, 100), std::invalid_argument);
+        Score<Quarter> qs(480);
+        REQUIRE_THROWS_AS(
+            qs.clip(std::numeric_limits<f64>::quiet_NaN(), 1.0), std::invalid_argument
+        );
+    }
+}
+
+TEST_CASE("adjust_time warping semantics", "[core][adjust_time]") {
+    using namespace symusic;
+
+    SECTION("Validation rejects invalid anchor spans") {
+        Score<Tick>              score(480);
+        const std::array<i32, 1> single{0};
+        const std::array<i32, 2> good{0, 100};
+        const std::array<i32, 2> dup{0, 0};
+        const std::array<i32, 2> desc{100, 0};
+
+        REQUIRE_THROWS_AS(score.adjust_time(single, single), std::invalid_argument);
+        REQUIRE_THROWS_AS(score.adjust_time(single, good), std::invalid_argument);
+        REQUIRE_THROWS_AS(score.adjust_time(dup, good), std::invalid_argument);
+        REQUIRE_THROWS_AS(score.adjust_time(good, dup), std::invalid_argument);
+        REQUIRE_THROWS_AS(score.adjust_time(desc, good), std::invalid_argument);
+        REQUIRE_THROWS_AS(score.adjust_time(good, desc), std::invalid_argument);
+
+        Score<Quarter>           qscore(480);
+        const std::array<f32, 2> bad_nan{0.0f, std::numeric_limits<f32>::quiet_NaN()};
+        const std::array<f32, 2> qgood{0.0f, 1.0f};
+        REQUIRE_THROWS_AS(qscore.adjust_time(bad_nan, qgood), std::invalid_argument);
+        REQUIRE_THROWS_AS(qscore.adjust_time(qgood, bad_nan), std::invalid_argument);
+    }
+
+    SECTION("Rounding half away from zero, boundary filtering, and state at original[0]") {
+        Score<Tick> score(480);
+        score.tracks.emplace_back("p", 0, false);
+        score.tracks[0].notes.emplace_back(
+            1, 2, 60, 80
+        );   // onset 1 -> 1.5 -> 2; end 3 -> 4.5 -> 5
+        score.tracks[0].notes.emplace_back(0, 5, 62, 80);   // end 5 > original[-1]=4 -> dropped
+        score.tempos.push_back(Tempo<Tick>::from_mspq(-10, 600000));
+        score.tempos.push_back(Tempo<Tick>::from_mspq(-10, 400000));   // last wins at original[0]
+        score.tempos.push_back(Tempo<Tick>::from_mspq(2, 300000));
+
+        const std::array<i32, 2> orig{0, 4};
+        const std::array<i32, 2> targ{0, 6};   // scale 1.5
+        auto                     warped = score.adjust_time(orig, targ);
+
+        REQUIRE(warped.tracks[0].notes.size() == 1);
+        REQUIRE(warped.tracks[0].notes[0] == Note<Tick>(2, 3, 60, 80));
+        REQUIRE(warped.tempos.size() == 2);
+        REQUIRE(warped.tempos[0] == Tempo<Tick>::from_mspq(0, 400000));
+        REQUIRE(warped.tempos[1] == Tempo<Tick>::from_mspq(3, 300000));
+    }
+}
+
+TEST_CASE("beats() and downbeats() across meters and units", "[core][beats]") {
+    using namespace symusic;
+
+    SECTION("Tick score with default 4/4, compound 6/8, and meter change snapping") {
+        Score<Tick> score(480);
+        score.tracks.emplace_back("p", 0, false);
+        score.tracks[0].notes.emplace_back(0, 480 * 7, 60, 80);   // ends at 7 quarters (3360)
+        // Duplicate at 0: last (4/4) wins; change to 6/8 at 4 quarters (1920).
+        score.time_signatures.emplace_back(0, 3, 4);
+        score.time_signatures.emplace_back(0, 4, 4);
+        score.time_signatures.emplace_back(
+            1920, 6, 8
+        );   // beat step = 1.5q = 720 ticks, 2 beats/bar
+
+        auto b  = score.beats();
+        auto db = score.downbeats();
+        // Beats: 0, 480, 960, 1440, 1920, 2640 (next is 3360 == end -> excluded)
+        REQUIRE(b == vec<i32>{0, 480, 960, 1440, 1920, 2640});
+        REQUIRE(db == vec<i32>{0, 1920});
+    }
+
+    SECTION("Quarter score tolerance and non-chaining equal-time grouping") {
+        Score<Quarter> score(480);
+        score.tracks.emplace_back("p", 0, false);
+        score.tracks[0].notes.emplace_back(0.0, 4.0, 60, 80);
+        // Three TS events spaced by 8e-5 each: [0, 8e-5] group together, while 1.6e-4 > 1e-4
+        // starts a new group (proving tolerance does not chain!).
+        score.time_signatures.emplace_back(0.0, 4, 4);
+        score.time_signatures.emplace_back(0.00008, 3, 4);
+        score.time_signatures.emplace_back(0.00016, 2, 4);
+
+        auto db = score.downbeats();
+        REQUIRE(db.size() >= 2);
+        // Second downbeat lands at 2.0 (2/4) after snapping to 0.00016? Actually at beat 1 (1.0)
+        // next_beat = 1.0 >= 0.00016 -> snaps to 0.00016 with 2/4!
+        REQUIRE(db[0] == Catch::Approx(0.0f));
+        REQUIRE(db[1] == Catch::Approx(0.00016f).margin(1e-5f));
+    }
+
+    SECTION("Second score beats respect tempo map and empty/invalid bounds") {
+        Score<Second> score(480);
+        score.tempos.push_back(Tempo<Second>::from_qpm(0.0, 120.0));   // 0.5 s / quarter
+        score.tracks.emplace_back("p", 0, false);
+        score.tracks[0].notes.emplace_back(0.0, 2.0, 60, 80);   // 4 quarters
+
+        auto b  = score.beats();
+        auto db = score.downbeats();
+        REQUIRE(b.size() == 4);
+        REQUIRE(b[0] == Catch::Approx(0.0f));
+        REQUIRE(b[1] == Catch::Approx(0.5f));
+        REQUIRE(b[2] == Catch::Approx(1.0f));
+        REQUIRE(b[3] == Catch::Approx(1.5f));
+        REQUIRE(db.size() == 1);
+        REQUIRE(db[0] == Catch::Approx(0.0f));
+
+        REQUIRE(score.beats(2.0).empty());
+        REQUIRE(score.downbeats(5.0).empty());
+        REQUIRE_THROWS_AS(
+            score.beats(std::numeric_limits<f64>::quiet_NaN()), std::invalid_argument
+        );
+
+        // Mutated NaN TimeSignature timestamp on Quarter score throws instead of UB.
+        Score<Quarter> nan_ts(480);
+        nan_ts.tracks.emplace_back("p", 0, false);
+        nan_ts.tracks[0].notes.emplace_back(0.0, 4.0, 60, 80);
+        nan_ts.time_signatures.emplace_back(0.0, 4, 4);
+        nan_ts.time_signatures[0].time = std::numeric_limits<f32>::quiet_NaN();
+        REQUIRE_THROWS_AS(nan_ts.beats(), std::invalid_argument);
+    }
+}
