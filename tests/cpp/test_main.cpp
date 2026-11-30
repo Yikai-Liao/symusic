@@ -5,6 +5,7 @@
 #include <catch2/catch_all.hpp>
 
 // Include all test header files
+#include "test_audio.hpp"
 #include "test_io.hpp"
 #include "test_common_io.hpp"
 #include "test_time_events.hpp"
