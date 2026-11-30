@@ -1,5 +1,7 @@
 #include "binding_registration.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -59,6 +61,64 @@ void write_all_to_stream(nb::handle stream, const std::span<const u8> bytes) {
         if (n <= 0) { throw std::runtime_error("Binary stream write() made no progress"); }
         written += static_cast<std::size_t>(n);
     }
+}
+
+void write_midi_impl(const ScoreValue& self, nb::handle path_or_io) {
+    if (nb::hasattr(path_or_io, "write") && !is_path_like(path_or_io)) {
+        const vec<u8> bytes = self.visit([](const auto& ptr) { return ptr->to_core().to_midi(); });
+        write_all_to_stream(path_or_io, bytes);
+        return;
+    }
+    const auto path = read_path(path_or_io);
+    self.visit([&](const auto& ptr) { ptr->to_core().write_midi(path); });
+}
+
+[[nodiscard]] std::string lowercase_extension(const std::filesystem::path& path) {
+    std::string ext = path.extension().string();
+    std::ranges::transform(ext, ext.begin(), [](const unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return ext;
+}
+
+[[nodiscard]] ScoreValue read_score_by_extension(
+    nb::handle path_obj, nb::handle ttype, const std::string_view caller
+) {
+    // Validate marker class before touching the filesystem or emitting warnings.
+    with_unit(ttype, [](auto) {});
+    const auto        path = read_path(path_obj);
+    const std::string ext  = lowercase_extension(path);
+    if (ext == ".abc") {
+        const std::string msg = std::string(caller)
+                                + " is deprecated and will be removed in 0.8; use Score.read_abc()"
+                                  " instead.";
+        emit_future_warning(msg.c_str());
+        nb::object score_obj
+            = nb::module_::import_("symusic._abc").attr("read_abc")(path_obj, "ttype"_a = ttype);
+        return nb::cast<ScoreValue>(score_obj);
+    }
+    if (ext == ".mid" || ext == ".midi") {
+        const std::string msg = std::string(caller)
+                                + " is deprecated and will be removed in 0.8; use Score.read_midi()"
+                                  " instead.";
+        emit_future_warning(msg.c_str());
+        return with_unit(ttype, [&](auto unit_tag) {
+            using T = decltype(unit_tag);
+            return ScoreValue(
+                std::make_shared<Score<T>>(
+                    Score<T>::from_core(symusic::Score<T>::read_midi(path, MidiReadOptions{}))
+                )
+            );
+        });
+    }
+    const std::string msg = std::string(caller)
+                            + " is deprecated and will be removed in 0.8; use Score.read_midi()"
+                              " or Score.read_abc() instead.";
+    emit_future_warning(msg.c_str());
+    throw std::invalid_argument(
+        "Unsupported file extension '" + ext
+        + "'; call Score.read_midi() or Score.read_abc() explicitly."
+    );
 }
 
 #ifdef SYMUSIC_HAS_C_SCORE
@@ -165,37 +225,94 @@ void bind_score_type(nb::module_& m) {
 
     cls.def(
            "__init__",
-           [](ScoreValue* self,
-              nb::handle  ttype,
-              nb::handle  tpq,
-              nb::handle  tracks,
-              nb::handle  time_signatures,
-              nb::handle  key_signatures,
-              nb::handle  tempos,
-              nb::handle  markers) {
-               const i64 tpq_val = read_integer(tpq, "tpq");
-               new (self) ScoreValue(with_unit(ttype, [&](auto unit_tag) {
-                   using T = decltype(unit_tag);
-                   return ScoreValue(
-                       std::make_shared<Score<T>>(
-                           tpq_val,
-                           read_track_list_input<T>(tracks),
-                           read_event_list_input<TimeSignature<T>>(time_signatures),
-                           read_event_list_input<KeySignature<T>>(key_signatures),
-                           read_event_list_input<Tempo<T>>(tempos),
-                           read_event_list_input<TextEvent<T>>(markers)
-                       )
+           [](ScoreValue* self, const nb::args& args, const nb::kwargs& kwargs) {
+               if (args.size() == 0) {
+                   nb::object ttype           = nb::borrow<nb::object>(nb::type<Tick>());
+                   nb::object tpq             = nb::int_(960);
+                   nb::object tracks          = nb::none();
+                   nb::object time_signatures = nb::none();
+                   nb::object key_signatures  = nb::none();
+                   nb::object tempos          = nb::none();
+                   nb::object markers         = nb::none();
+                   for (auto [k, v] : kwargs) {
+                       const auto key = nb::cast<std::string_view>(k);
+                       if (key == "ttype") {
+                           ttype = nb::borrow(v);
+                       } else if (key == "tpq") {
+                           tpq = nb::borrow(v);
+                       } else if (key == "tracks") {
+                           tracks = nb::borrow(v);
+                       } else if (key == "time_signatures") {
+                           time_signatures = nb::borrow(v);
+                       } else if (key == "key_signatures") {
+                           key_signatures = nb::borrow(v);
+                       } else if (key == "tempos") {
+                           tempos = nb::borrow(v);
+                       } else if (key == "markers") {
+                           markers = nb::borrow(v);
+                       } else {
+                           throw nb::type_error(("Score() got an unexpected keyword argument '"
+                                                 + std::string(key) + "'")
+                                                    .c_str());
+                       }
+                   }
+                   const i64 tpq_val = read_integer(tpq, "tpq");
+                   new (self) ScoreValue(with_unit(ttype, [&](auto unit_tag) {
+                       using T = decltype(unit_tag);
+                       return ScoreValue(
+                           std::make_shared<Score<T>>(
+                               tpq_val,
+                               read_track_list_input<T>(tracks),
+                               read_event_list_input<TimeSignature<T>>(time_signatures),
+                               read_event_list_input<KeySignature<T>>(key_signatures),
+                               read_event_list_input<Tempo<T>>(tempos),
+                               read_event_list_input<TextEvent<T>>(markers)
+                           )
+                       );
+                   }));
+                   return;
+               }
+               nb::handle first = args[0];
+               if (!is_path_like(first)) {
+                   if (!PyBool_Check(first.ptr())
+                       && (PyLong_Check(first.ptr()) || nb::hasattr(first, "__index__"))) {
+                       throw nb::type_error(
+                           "Score() takes keyword-only arguments; pass tpq=... "
+                           "(for example, Score(tpq=960)) instead."
+                       );
+                   }
+                   throw nb::type_error(
+                       "Score() takes keyword-only arguments; use Score.read_midi()/read_abc() "
+                       "to read files, or score.copy()/score.to(ttype) to copy or convert."
                    );
-               }));
+               }
+               if (args.size() > 2) {
+                   throw nb::type_error(
+                       "Deprecated Score(path, ttype=Tick) takes at most 2 positional arguments"
+                   );
+               }
+               nb::object ttype = nb::borrow<nb::object>(nb::type<Tick>());
+               if (args.size() == 2) {
+                   if (kwargs.contains("ttype")) {
+                       throw nb::type_error("Score() got multiple values for argument 'ttype'");
+                   }
+                   ttype = nb::borrow(args[1]);
+               } else if (kwargs.contains("ttype")) {
+                   ttype = nb::borrow(kwargs["ttype"]);
+               }
+               for (auto [k, _] : kwargs) {
+                   const auto key = nb::cast<std::string_view>(k);
+                   if (key != "ttype") {
+                       throw nb::type_error(
+                           ("Deprecated Score(path, ttype=Tick) got an unexpected keyword "
+                            "argument '"
+                            + std::string(key) + "'")
+                               .c_str()
+                       );
+                   }
+               }
+               new (self) ScoreValue(read_score_by_extension(first, ttype, "Score(path)"));
            },
-           nb::kw_only(),
-           "ttype"_a           = nb::type<Tick>(),
-           "tpq"_a             = 960,
-           "tracks"_a          = nb::none(),
-           "time_signatures"_a = nb::none(),
-           "key_signatures"_a  = nb::none(),
-           "tempos"_a          = nb::none(),
-           "markers"_a         = nb::none(),
            nb::sig(
                "def __init__(self, *, ttype: type[Tick] | type[Quarter] | type[Second] = Tick, "
                "tpq: int = 960, tracks: collections.abc.Iterable[Track] | None = None, "
@@ -206,6 +323,19 @@ void bind_score_type(nb::module_& m) {
            ),
            "Create an in-memory Score. All arguments are keyword-only."
     )
+        .def_static(
+            "from_file",
+            [](nb::handle path_obj, nb::handle ttype) {
+                return read_score_by_extension(path_obj, ttype, "Score.from_file()");
+            },
+            "path"_a,
+            "ttype"_a = nb::type<Tick>(),
+            nb::sig(
+                "def from_file(path: str | bytes | os.PathLike[str] | os.PathLike[bytes], "
+                "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> Score"
+            ),
+            "Deprecated in 0.7 (removed in 0.8): use Score.read_midi() or Score.read_abc()."
+        )
         .def_static(
             "from_midi",
             [](nb::handle data, nb::handle ttype, std::string_view overflow) {
@@ -235,9 +365,7 @@ void bind_score_type(nb::module_& m) {
             "read_midi",
             [](nb::handle path_or_io, nb::handle ttype, std::string_view overflow) {
                 const MidiReadOptions opts{.overflow = read_byte_overflow(overflow)};
-                if (nb::hasattr(path_or_io, "read") && !nb::isinstance<nb::str>(path_or_io)
-                    && !nb::isinstance<nb::bytes>(path_or_io)
-                    && !nb::hasattr(path_or_io, "__fspath__")) {
+                if (nb::hasattr(path_or_io, "read") && !is_path_like(path_or_io)) {
                     nb::object    raw   = path_or_io.attr("read")();
                     const vec<u8> bytes = copy_buffer_bytes(raw);
                     return with_unit(ttype, [&](auto unit_tag) {
@@ -282,16 +410,7 @@ void bind_score_type(nb::module_& m) {
         .def(
             "write_midi",
             [](const ScoreValue& self, nb::handle path_or_io) {
-                if (nb::hasattr(path_or_io, "write") && !nb::isinstance<nb::str>(path_or_io)
-                    && !nb::isinstance<nb::bytes>(path_or_io)
-                    && !nb::hasattr(path_or_io, "__fspath__")) {
-                    const vec<u8> bytes
-                        = self.visit([](const auto& ptr) { return ptr->to_core().to_midi(); });
-                    write_all_to_stream(path_or_io, bytes);
-                    return;
-                }
-                const auto path = read_path(path_or_io);
-                self.visit([&](const auto& ptr) { ptr->to_core().write_midi(path); });
+                write_midi_impl(self, path_or_io);
             },
             "path"_a,
             nb::sig(
@@ -300,12 +419,109 @@ void bind_score_type(nb::module_& m) {
             ),
             "Write this score as a Standard MIDI File to a path or binary stream."
         )
+        .def(
+            "dump_midi",
+            [](const ScoreValue& self, nb::handle path_or_io) {
+                emit_future_warning(
+                    "Score.dump_midi() is deprecated and will be removed in 0.8; "
+                    "use Score.write_midi() instead."
+                );
+                write_midi_impl(self, path_or_io);
+            },
+            "path"_a,
+            nb::sig(
+                "def dump_midi(self, path: str | bytes | os.PathLike[str] | os.PathLike[bytes] | "
+                "object) -> None"
+            ),
+            "Deprecated in 0.7 (removed in 0.8): use Score.write_midi() instead."
+        )
+        .def_static(
+            "from_abc",
+            [](nb::handle text, nb::handle ttype, nb::handle tune) {
+                return nb::module_::import_("symusic._abc")
+                    .attr("from_abc")(text, "ttype"_a = ttype, "tune"_a = tune);
+            },
+            "text"_a,
+            nb::kw_only(),
+            "ttype"_a = nb::type<Tick>(),
+            "tune"_a  = nb::none(),
+            nb::sig(
+                "def from_abc(text: str, *, ttype: type[Tick] | type[Quarter] | type[Second] = "
+                "Tick, tune: int | None = None) -> Score"
+            ),
+            "Parse ABC notation text into a Score (requires symusic[abc])."
+        )
+        .def_static(
+            "read_abc",
+            [](nb::handle path_or_io, nb::handle ttype, nb::handle tune) {
+                return nb::module_::import_("symusic._abc")
+                    .attr("read_abc")(path_or_io, "ttype"_a = ttype, "tune"_a = tune);
+            },
+            "path"_a,
+            nb::kw_only(),
+            "ttype"_a = nb::type<Tick>(),
+            "tune"_a  = nb::none(),
+            nb::sig(
+                "def read_abc(path: str | bytes | os.PathLike[str] | os.PathLike[bytes] | object, "
+                "*, ttype: type[Tick] | type[Quarter] | type[Second] = Tick, "
+                "tune: int | None = None) -> Score"
+            ),
+            "Read ABC notation from a path or UTF-8 text stream (requires symusic[abc])."
+        )
+        .def(
+            "to_abc",
+            [](nb::handle py_self) {
+                return nb::module_::import_("symusic._abc").attr("to_abc")(py_self);
+            },
+            nb::sig("def to_abc(self) -> str"),
+            "Encode this score as ABC notation text (requires symusic[abc])."
+        )
+        .def(
+            "write_abc",
+            [](nb::handle py_self, nb::handle path_or_io) {
+                nb::module_::import_("symusic._abc").attr("write_abc")(py_self, path_or_io);
+            },
+            "path"_a,
+            nb::sig(
+                "def write_abc(self, path: str | bytes | os.PathLike[str] | os.PathLike[bytes] | "
+                "object) -> None"
+            ),
+            "Write this score as ABC notation to a path or UTF-8 text stream (requires "
+            "symusic[abc])."
+        )
+        .def(
+            "dump_abc",
+            [](nb::handle py_self, nb::handle path_or_io) {
+                emit_future_warning(
+                    "Score.dump_abc() is deprecated and will be removed in 0.8; "
+                    "use Score.write_abc() instead."
+                );
+                nb::module_::import_("symusic._abc").attr("write_abc")(py_self, path_or_io);
+            },
+            "path"_a,
+            nb::sig(
+                "def dump_abc(self, path: str | bytes | os.PathLike[str] | os.PathLike[bytes] | "
+                "object) -> None"
+            ),
+            "Deprecated in 0.7 (removed in 0.8): use Score.write_abc() instead."
+        )
         .def_prop_ro(
             "tpq",
             [](const ScoreValue& self) {
                 return self.visit([](const auto& ptr) -> i64 { return ptr->tpq; });
             },
             "Read-only ticks per quarter note (>= 1)."
+        )
+        .def_prop_ro(
+            "ticks_per_quarter",
+            [](const ScoreValue& self) {
+                emit_future_warning(
+                    "Score.ticks_per_quarter is deprecated and will be removed in 0.8; "
+                    "use Score.tpq instead."
+                );
+                return self.visit([](const auto& ptr) -> i64 { return ptr->tpq; });
+            },
+            "Deprecated alias of ``tpq``. Removed in 0.8."
         )
         .def_prop_rw(
             "tracks",

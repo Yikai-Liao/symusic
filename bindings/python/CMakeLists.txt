@@ -14,8 +14,24 @@ find_package(Python REQUIRED COMPONENTS Interpreter Development.Module
 set(PYVEC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(PYVEC_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
 set(PYVEC_INSTALL OFF CACHE BOOL "" FORCE)
-symusic_add_dependency(pyvec)
-symusic_add_dependency(nanobind)
+if(NOT TARGET pyvec::pyvec)
+    if(SYMUSIC_USE_SYSTEM_DEPS)
+        find_package(pyvec CONFIG REQUIRED)
+    elseif(EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/pyvec/CMakeLists.txt")
+        add_subdirectory("${PROJECT_SOURCE_DIR}/3rdparty/pyvec" "${CMAKE_CURRENT_BINARY_DIR}/pyvec" EXCLUDE_FROM_ALL)
+    else()
+        find_package(pyvec CONFIG REQUIRED)
+    endif()
+endif()
+if(NOT COMMAND nanobind_add_module)
+    if(SYMUSIC_USE_SYSTEM_DEPS)
+        find_package(nanobind CONFIG REQUIRED)
+    elseif(EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/nanobind/CMakeLists.txt")
+        add_subdirectory("${PROJECT_SOURCE_DIR}/3rdparty/nanobind" "${CMAKE_CURRENT_BINARY_DIR}/nanobind" EXCLUDE_FROM_ALL)
+    else()
+        find_package(nanobind CONFIG REQUIRED)
+    endif()
+endif()
 
 # Only the C++ core carries LTO objects. The binding and nanobind compile
 # to native objects so wheel builds stay fast.
@@ -52,6 +68,12 @@ set_target_properties(_core PROPERTIES
 )
 
 install(TARGETS _core LIBRARY DESTINATION symusic)
+install(FILES "${PROJECT_SOURCE_DIR}/include/symusic/c_score_abi.h"
+    DESTINATION symusic/include/symusic)
+install(FILES "${PROJECT_SOURCE_DIR}/assets/soundfonts.json"
+    DESTINATION symusic/assets)
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/skills/symusic"
+    DESTINATION symusic/skills)
 
 if(SYMUSIC_PYTHON_STUB)
     install(FILES "${SYMUSIC_PYTHON_STUB}" DESTINATION symusic RENAME _core.pyi)

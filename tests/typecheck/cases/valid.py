@@ -1,12 +1,14 @@
 # pyright: strict
 from collections.abc import Iterator, MutableSequence, Sequence
-from io import BytesIO
+from io import BytesIO, StringIO
 from os import PathLike
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 from symusic import (
+    ABCConversionWarning,
     ControlChange,
     EventList,
     KeySignature,
@@ -16,12 +18,21 @@ from symusic import (
     Quarter,
     Score,
     Second,
+    Synthesizer,
     Tempo,
     TextEvent,
     Tick,
     TimeSignature,
     Track,
     TrackList,
+    download_soundfont,
+    get_include,
+    list_soundfonts,
+    skill,
+    soundfont_path,
+    to_wav,
+    verify_soundfont,
+    write_wav,
 )
 from typing_extensions import assert_type, reveal_type
 
@@ -169,3 +180,30 @@ def midi_paths(text: PathLike[str], binary: PathLike[bytes]) -> None:
     assert_type(Score.read_midi(binary), Score[Tick])
     ticks.write_midi(text)
     ticks.write_midi(binary)
+    assert_type(Score.from_abc("X:1\nK:C\nC\n"), Score[Tick])
+    assert_type(Score.from_abc("X:1\nK:C\nC\n", ttype=Second, tune=1), Score[Second])
+    assert_type(Score.read_abc(text), Score[Tick])
+    assert_type(
+        Score.read_abc(StringIO("X:1\nK:C\nC\n"), ttype=Quarter), Score[Quarter]
+    )
+    assert_type(ticks.to_abc(), str)
+    ticks.write_abc(text)
+    ticks.write_abc(StringIO())
+
+
+def public_helpers(synth: Synthesizer, audio: NDArray[np.float32]) -> None:
+    assert_type(synth.sample_rate, int)
+    assert_type(synth.render(ticks, channels=2, tail_seconds=0.5), NDArray[np.float32])
+    assert_type(to_wav(audio, 44100), bytes)
+    assert_type(to_wav(audio, 44100, encoding="float32"), bytes)
+    write_wav("out.wav", audio, 44100)
+    assert_type(get_include(), str)
+    assert_type(list_soundfonts(), tuple[str, ...])
+    assert_type(soundfont_path("musescore_general_sf3"), Path)
+    assert_type(download_soundfont(), Path)
+    assert_type(verify_soundfont("a.sf3", "0" * 96), bool)
+    assert_type(skill.path(), Path)
+    assert_type(ticks.__symusic_c_score__(), object)
+    assert_type(Score.from_c_score(ticks), Score[Any])
+    warn_cls: type[UserWarning] = ABCConversionWarning
+    _ = warn_cls

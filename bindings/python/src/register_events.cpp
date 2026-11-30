@@ -343,6 +343,25 @@ void bind_note(nb::module_& m) {
             "offset"_a,
             nb::sig("def shift_velocity(self, offset: int) -> None"),
             "Add *offset* to ``velocity`` in place. Raises ``ValueError`` outside 0..127."
+        )
+        .def_prop_rw(
+            "start",
+            [](const NoteValue& self) {
+                emit_future_warning(
+                    "Note.start is deprecated and will be removed in 0.8; use Note.time instead."
+                );
+                return self.visit([](const auto& ptr) { return TimeNumber(ptr->time); });
+            },
+            [](const NoteValue& self, nb::handle value) {
+                emit_future_warning(
+                    "Note.start is deprecated and will be removed in 0.8; use Note.time instead."
+                );
+                self.visit([&](const auto& ptr) {
+                    using T   = UnitOf<decltype(ptr)>;
+                    ptr->time = read_time<T>(value, "time");
+                });
+            },
+            "Deprecated alias of ``time``. Removed in 0.8."
         );
     bind_duration_and_end(cls, false);
     bind_common_event_ops(cls);
@@ -354,29 +373,48 @@ void bind_pedal(nb::module_& m) {
         m, "Pedal", "Sustain pedal span derived from CC64 controls or constructed directly."
     );
     cls.def(
-        "__init__",
-        [](PedalValue* self, nb::handle time, nb::handle duration, nb::handle ttype) {
-            new (self) PedalValue(with_unit(ttype, [&](auto unit_tag) {
-                using T      = decltype(unit_tag);
-                const auto t = read_time<T>(time, "time");
-                const auto d = read_duration<T>(duration);
-                return PedalValue(
-                    pyvec::make_handle<Pedal<T>>(
-                        static_cast<time_input_t<T>>(t), static_cast<time_input_t<T>>(d)
-                    )
+           "__init__",
+           [](PedalValue* self, nb::handle time, nb::handle duration, nb::handle ttype) {
+               new (self) PedalValue(with_unit(ttype, [&](auto unit_tag) {
+                   using T      = decltype(unit_tag);
+                   const auto t = read_time<T>(time, "time");
+                   const auto d = read_duration<T>(duration);
+                   return PedalValue(
+                       pyvec::make_handle<Pedal<T>>(
+                           static_cast<time_input_t<T>>(t), static_cast<time_input_t<T>>(d)
+                       )
+                   );
+               }));
+           },
+           "time"_a,
+           "duration"_a,
+           nb::kw_only(),
+           "ttype"_a = nb::type<Tick>(),
+           nb::sig(
+               "def __init__(self, time: int | float, duration: int | float, *, "
+               "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
+           ),
+           "Create a sustain pedal event."
+    )
+        .def_prop_rw(
+            "start",
+            [](const PedalValue& self) {
+                emit_future_warning(
+                    "Pedal.start is deprecated and will be removed in 0.8; use Pedal.time instead."
                 );
-            }));
-        },
-        "time"_a,
-        "duration"_a,
-        nb::kw_only(),
-        "ttype"_a = nb::type<Tick>(),
-        nb::sig(
-            "def __init__(self, time: int | float, duration: int | float, *, "
-            "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
-        ),
-        "Create a sustain pedal event."
-    );
+                return self.visit([](const auto& ptr) { return TimeNumber(ptr->time); });
+            },
+            [](const PedalValue& self, nb::handle value) {
+                emit_future_warning(
+                    "Pedal.start is deprecated and will be removed in 0.8; use Pedal.time instead."
+                );
+                self.visit([&](const auto& ptr) {
+                    using T   = UnitOf<decltype(ptr)>;
+                    ptr->time = read_time<T>(value, "time");
+                });
+            },
+            "Deprecated alias of ``time``. Removed in 0.8."
+        );
     bind_time_property(cls);
     bind_duration_and_end(cls, true);
     bind_common_event_ops(cls);
