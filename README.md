@@ -6,52 +6,64 @@
 [![Docs](https://readthedocs.org/projects/symusic/badge/?version=stable)](https://symusic.readthedocs.io/en/stable/)
 [![codecov](https://codecov.io/gh/Yikai-Liao/symusic/branch/main/graph/badge.svg)](https://codecov.io/gh/Yikai-Liao/symusic)
 
-**Sy**music (**Sy**mbolic **Music**) is a fast toolkit for note-level symbolic music. It reads and writes MIDI and ABC, converts between ticks, quarter notes and seconds, transforms scores, exports NumPy arrays and piano rolls, and renders audio from SoundFonts. The core is C++20 with a Python binding built on nanobind, and parses MIDI hundreds of times faster than pure-Python libraries.
+**Sy**music (**Sy**mbolic **Music**) is a fast, pure-MIT toolkit for note-level symbolic music. It reads and writes Standard MIDI Files, converts between ticks, quarter notes and seconds, transforms scores, exports NumPy arrays, piano rolls and WAV audio, and integrates optional FluidSynth rendering and ABC notation companions. The core is stdlib-only C++20 with a nanobind Python binding, parsing MIDI hundreds of times faster than pure-Python libraries.
 
 ## Install
 
 ```sh
-pip install symusic
+pip install symusic                 # pure MIT core (MIDI, NumPy, piano rolls, WAV, CLI)
+pip install "symusic[fluidsynth]"   # optional FluidSynth 2.6+ synthesis (LGPL-2.1-or-later)
+pip install "symusic[abc]"          # optional ABC notation via abcmidi (GPL-2.0-or-later)
 ```
 
-Wheels cover CPython 3.10 and newer on Linux, macOS and Windows, and PyPy 3.11 on Linux x86_64 and macOS; from CPython 3.12 on, one stable-ABI (`abi3`) wheel serves every later version. Free-threaded builds are not supported. Building from source needs a C++20 compiler; see [CONTRIBUTING.md](https://github.com/Yikai-Liao/symusic/blob/main/CONTRIBUTING.md#set-up).
+Wheels cover CPython 3.10 and newer on Linux, macOS 13+ and Windows, and PyPy 3.11 on Linux x86_64 and macOS; from CPython 3.12 on, one stable-ABI (`abi3`) wheel serves every later version. Free-threaded builds are not supported. Building from source needs a C++20 compiler and CMake 3.21+; see [CONTRIBUTING.md](https://github.com/Yikai-Liao/symusic/blob/main/CONTRIBUTING.md#set-up).
 
 ## Example
 
 ```python
 import pickle
-from symusic import Score
+from symusic import Score, Second
 
-score = Score("song.mid")  # format from the extension, time in ticks
+score = Score.read_midi("song.mid")  # time in Tick by default
 print(score)  # tracks and event counts
 
-shifted = score.shift_pitch(2)  # returns a new score
-score.shift_time(480, inplace=True)  # or mutates in place
+shifted = score.copy()
+shifted.shift_pitch(2)  # mutates in place and returns None
+score.shift_time(480)
 
-seconds = score.to("second")  # "tick", "quarter" or "second"
-notes = seconds.tracks[0].notes.numpy()  # dict of NumPy arrays
-roll = score.tracks[0].pianoroll(modes=["onset", "frame"], pitch_range=(0, 128))
+seconds = score.to(Second)  # Tick, Quarter or Second marker classes
+track = next(t for t in seconds.tracks if t.notes)
+notes = track.notes.to_numpy()  # dict of NumPy arrays
+roll = score.resample(6, min_duration=1).pianoroll(modes=["onset", "frame"])
 
-score.dump_midi("out.mid")
-restored = pickle.loads(pickle.dumps(score))  # exact binary round trip
+score.write_midi("out.mid")
+restored = pickle.loads(pickle.dumps(score))  # fast same-version binary snapshot
 ```
 
 ## Features
 
-- **I/O:** MIDI read and write; ABC through the bundled `abc2midi` and `midi2abc`; pickle support.
-- **Time units:** every score, track and event exists in `tick`, `quarter` and `second`, converted through the tempo map.
-- **Transformations:** shift time, pitch and velocity; clip, trim, sort, filter, resample and adjust time, each as a copy or in place.
-- **Analysis:** beat and downbeat grids, structure-of-arrays NumPy export and import, and piano rolls.
-- **Synthesis:** SoundFont 2/3 rendering with `Synthesizer`, built-in SoundFonts and `dump_wav`.
-- **Typing:** generated stubs with generic types, so type checkers distinguish `Score[Tick]` from `Score[Second]`.
+- **I/O:** streaming MIDI read/write (paths, bytes and binary streams), same-version `SYMZ v2` pickle, frozen `v1` C99 score ABI (`PyCapsule("symusic_c_score")`), and optional ABC notation (`symusic[abc]`).
+- **Time units:** every score, track and event uses `Tick`, `Quarter` or `Second`, converted in `float64` through the tempo map.
+- **Transformations:** in-place mutators (`sort`, `shift_time`, `shift_pitch`, `shift_velocity`) with atomic rollback, and returning transforms (`filtered`, `clip` with `head`/`tail` modes, `adjust_time`, `to`, `resample`).
+- **Analysis:** beat and downbeat grids (`beats`, `downbeats`), structure-of-arrays NumPy export/import (`to_numpy`, `EventList.from_numpy`), and `Tick` piano rolls.
+- **Audio & synthesis:** zero-dependency `write_wav`/`to_wav` and `download_soundfont()` in core `symusic`, plus full SoundFont 2/3 rendering with `FluidSynth` (`symusic[fluidsynth]`).
+- **Typing:** single generic classes (`Score[Second]`, `EventList[Note[Tick]]`) with generated PEP 561 stubs verified by `mypy --strict` and `pyright --strict`.
 
 ## Documentation
 
-The [guide](https://symusic.readthedocs.io/en/stable/) covers time units, the data model, file formats, NumPy arrays and piano rolls, dataset pipelines, building scores and synthesis; the same pages are in [`skills/symusic`](https://github.com/Yikai-Liao/symusic/tree/main/skills/symusic). Method signatures and docstrings are in the installed package's type stubs, `symusic/core.pyi`. The [architecture](https://github.com/Yikai-Liao/symusic/blob/main/docs/design/architecture.md) explains how the code is organized and which behavior it guarantees.
+The [guide](https://symusic.readthedocs.io/en/stable/) covers time units, the data model, file formats, NumPy arrays and piano rolls, dataset pipelines, building scores and synthesis; the same plain-Markdown pages live in [`skills/symusic`](https://github.com/Yikai-Liao/symusic/tree/main/skills/symusic). Shared behavioral rules across bindings are specified in [`conformance/semantics.md`](https://github.com/Yikai-Liao/symusic/blob/main/conformance/semantics.md). The [architecture](https://github.com/Yikai-Liao/symusic/blob/main/docs/design/architecture.md) explains how the code is organized.
 
-## Agent skill
+## Agent skill & CLI
 
-The guide pages are also an [agent skill](https://github.com/Yikai-Liao/symusic/tree/main/skills/symusic) for coding agents. Install it from GitHub with `npx skills add Yikai-Liao/symusic`, adding `@<tag>` to pin the release that matches your installed symusic, or copy the version bundled in the installed package with `python -m symusic.skill install DIR`, where `DIR` is the agent's skills directory, such as `~/.claude/skills`. `python -m symusic.skill path` prints the bundled copy's location.
+The guide pages are bundled as an [agent skill](https://github.com/Yikai-Liao/symusic/tree/main/skills/symusic) for coding agents and exposed through the `symusic` CLI:
+
+```sh
+symusic version --json                 # version, active optional backends, C ABI include path
+symusic skill show                     # print bundled SKILL.md
+symusic skill install --target agents  # copy skill into ./.agents/skills/symusic
+```
+
+You can also install directly from GitHub with `npx skills add Yikai-Liao/symusic`, or via `python -m symusic.skill install DIR`.
 
 ## Performance
 
@@ -79,14 +91,12 @@ symusic was presented as an [ISMIR 2024 late-breaking demo](https://ismir2024pro
 
 ## Acknowledgements
 
-- [minimidi](https://github.com/lzqlzzq/minimidi): fast, lightweight MIDI parsing, the foundation of this project.
-- [prestosynth](https://github.com/lzqlzzq/prestosynth): SoundFont synthesis.
-- [nanobind](https://github.com/wjakob/nanobind): C++/Python binding.
-- [zpp_bits](https://github.com/eyalz800/zpp_bits): serialization for pickling.
-- [abcmidi](https://github.com/sshlien/abcmidi): ABC conversion.
-- [geek_time_cpp](https://github.com/adah1972/geek_time_cpp): `metamacro.h` for repetitive code.
-- [utfcpp](https://github.com/nemtrif/utfcpp): UTF-8 handling.
+- [minimidi](https://github.com/lzqlzzq/minimidi): fast, lightweight streaming MIDI parsing and writing.
+- [nanobind](https://github.com/wjakob/nanobind): C++/Python binding and stub generation.
+- [FluidSynth](https://www.fluidsynth.org/): SoundFont 2/3 synthesis in the optional `symusic-fluidsynth` companion.
+- [zpp_bits](https://github.com/eyalz800/zpp_bits): fast binary serialization for Python pickling.
+- [abcmidi](https://github.com/sshlien/abcmidi): ABC conversion in the optional `symusic-abc` companion.
 
 ## License
 
-[MIT](https://github.com/Yikai-Liao/symusic/blob/main/LICENSE)
+Core `symusic` is licensed under [MIT](https://github.com/Yikai-Liao/symusic/blob/main/LICENSE). Optional companion packages (`packages/symusic-fluidsynth/`, `packages/symusic-abc/`) carry their own licenses (`LGPL-2.1-or-later` and `GPL-2.0-or-later`).

@@ -1,93 +1,75 @@
 # Architecture
 
-symusic is a C++20 library for note-level symbolic music with a nanobind Python binding. This page describes how the code is layered, how data is owned and which behavior must survive refactors. User-facing explanations live in the [guide](../guide/quickstart.md).
+symusic is a pure-MIT C++20 library for note-level symbolic music with a nanobind Python binding and independently packaged optional companions. This page describes how the code is layered, how data is owned and which behavior must survive refactors. Shared behavioral rules across bindings live in [conformance/semantics.md](../../conformance/semantics.md), and user-facing explanations live in the [guide](../guide/quickstart.md).
 
 ## Layers
 
 | Layer | Location | Owns |
 |---|---|---|
-| Core library | `include/symusic/`, `src/` | Data model, transformations, time conversion, MIDI and pickle I/O, piano rolls, synthesis glue |
-| Binding | `py_src/` | The `symusic.core` extension: one class per C++ type and time unit, docstrings, NumPy and pickle bridges, external-process calls for ABC |
-| Python package | `python/symusic/` | Public constructors (`symusic.factory`), typing aliases (`symusic.types`), SoundFont downloads (`symusic.soundfont`), bundled `abc2midi`/`midi2abc` paths |
-| Type stubs | `scripts/lift_generic_stubs.py`, `py_src/CMakeLists.txt`, `cmake/LiftStubs.cmake.in` | `symusic/core.pyi`, generated at install time |
+| Core C++20 library | `include/symusic/`, `src/` | Pure-MIT, stdlib-only public headers over `std::vector`; single-authority `event_fields`; shared range algorithms (`src/*_impl.h`); streaming MIDI I/O (`minimidi v0.10`, `PRIVATE`); private `{fmt}` repr; WAV encoder (`audio.h`); frozen `v1` C99 score ABI (`c_score_abi.h`, `c_score.h`) |
+| Python binding | `bindings/python/src/`, `bindings/python/CMakeLists.txt` | The private `symusic._core` extension over `pyvec v0.2`: single bound class per concept (`std::variant`), docstrings, NumPy SoA bridges, `SYMZ v2` pickle (`zpp_bits`, private), `PyCapsule("symusic_c_score")` |
+| Python package | `bindings/python/python/symusic/`, `assets/soundfonts.json` | Top-level `symusic` surface, PEP 562 lazy `FluidSynth` re-export, lazy `symusic-abc` dispatch, 5 deprecated 0.6 shims, stdlib `download_soundfont()`, `symusic.skill`, and `click`-based `symusic` CLI (`_cli.py`) |
+| Type stubs | `bindings/python/core_stubgen.pattern`, `bindings/python/python/symusic/__init__.pyi` | Generated `symusic/_core.pyi` (via `nanobind_add_stub(... PATTERN_FILE ...)`) and hand-authored top-level `__init__.pyi` with PEP 561 `py.typed` |
+| Optional companions | `packages/symusic-fluidsynth/`, `packages/symusic-abc/` | Independently packaged non-MIT companions (`LGPL-2.1-or-later` FluidSynth 2.6+ over `c_score_abi.h`; `GPL-2.0-or-later` zero-`/tmp` `abcmidi` subprocesses), excluded from base wheel and sdist |
 
-Dependencies point downward only: the Python package calls the binding, the binding calls the core, and the core knows nothing about Python except the `pyvec` container. Algorithms belong in the core so that C++ users and every time unit share them; the binding adapts types and arguments, and the Python layer only dispatches.
+Dependencies point downward only: the Python package calls `symusic._core`, `bindings/python/` links `symusic::symusic` privately and instantiates shared `src/*_impl.h` algorithms over `pyvec::PyVec`, and the C++ core has zero knowledge of Python or `pyvec`.
 
 ## Data model
 
-Every musical type is a template over a time unit `T` (the `TType` concept in `include/symusic/time_unit.h`):
+Every musical type is a template over the closed `TType` concept (`Tick`, `Quarter`, `Second` in `include/symusic/time_unit.h`):
 
 | Unit | `T::unit` | Meaning |
 |---|---|---|
-| `Tick` | `i32` | Raw MIDI ticks; resolution is `Score::ticks_per_quarter` |
+| `Tick` | `i32` | Raw MIDI ticks; resolution is `Score::tpq()` (default `960`) |
 | `Quarter` | `f32` | Quarter notes |
 | `Second` | `f32` | Wall-clock seconds, derived from the tempo map |
 
-Events derive from `TimeStamp<T>` (`include/symusic/event.h`): `Note`, `Pedal` (with duration), `ControlChange`, `PitchBend`, `TimeSignature`, `KeySignature`, `Tempo` and `TextMeta`. A `Track<T>` holds notes, controls, pitch bends, pedals and lyrics; a `Score<T>` holds `ticks_per_quarter`, tracks, time signatures, key signatures, tempos and markers.
+The closed `TimeEvent` concept covers eight concrete event structs (`include/symusic/event.h`): `Note` (default `velocity = 64`), `Pedal` (derived on demand via `track.pedals()`), `ControlChange`, `PitchBend`, `TimeSignature`, `KeySignature` (`fifths`, `bool minor`, `tonic()`), `Tempo` (`from_qpm`/`from_mspq`, `mspq`), and `TextEvent`. `Track<T>` holds plain `std::vector` lists for notes, controls, pitch bends and lyrics; `Score<T>` holds private `tpq_`, tracks, tempos, time signatures, key signatures and markers.
 
-Each container exists in two representations:
-
-- **Shared** (`Score`, `Track`): fields are `shared<pyvec<Event>>` and tracks are `shared<Track>`. This is what Python sees. Copying the outer object shares the event lists; `deepcopy` copies them.
-- **Native** (`ScoreNative`, `TrackNative`): plain `vec` fields with no shared ownership. Parsers build native values for speed and convert them once with `to_shared`; pickle serializes `to_native(...)`.
-
-`pyvec` (submodule `3rdparty/pyvec`) stores elements in chunks that are never reallocated and keeps order in a separate pointer array. Indexing from Python returns an aliasing `shared_ptr` that keeps the chunks alive, so a Python reference to an event stays valid after the list is appended to, sorted or has the element removed.
+In Python (`bindings/python/src/py_model.h`), `symusic::py::Track<T>` and `symusic::py::Score<T>` store event lists in `pyvec::PyVec` (submodule `3rdparty/pyvec`). `PyVec` keeps a flat contiguous buffer until an element handle escapes to Python, promotes on demand so Python references remain valid through appends, sorts and removals, and flattens back on bulk operations (`try_flatten()`) once external handles are released.
 
 ## Score and file formats
 
-`Score` is a performance model. It records what sounds and when: notes with onset, duration, pitch and velocity, controls, pitch bends, tempos, and the time and key signatures and text that MIDI carries. It does not record how the music is written: measures, voices, ties, enharmonic spelling and note types. MIDI stores the same kind of information, so MIDI is the format the model is shaped after and the only file format with a lossless round trip.
+`Score` is a performance model. It records what sounds and when: notes with onset, duration, pitch and velocity, controls (including CC64 sustain), pitch bends, tempos, and the time and key signatures and text that MIDI carries. It does not record notation-only concepts such as measures, voices, ties, enharmonic spelling or note types. MIDI is the format the model is shaped after and the file format with a lossless performance round trip.
 
-A notation format relates to `Score` in two directions of different difficulty:
-
-- **Import renders** the notation into a performance: tied notes merge, repeats unroll, dynamics become velocities. The notation itself is discarded.
-- **Export transcribes** a performance into notation, which needs quantization and inference of voices, ties and note types, so its result is an approximation.
-
-ABC already works this way: `abc2midi` renders ABC to MIDI, which enters through the MIDI reader, and `midi2abc` transcribes. A new format is connected in three layers:
-
-1. Parsing the file into the format's own model belongs to the format library.
-2. Rendering that model into performance events needs the musical knowledge of the notation. It belongs to the format library, or to a symusic module for that format when the library only parses, as for MusicXML, whose candidate parsers (mx, or pugixml under a symusic reader) stop at the notation.
-3. Writing the events into a `Score` is symusic's adapter. It maps fields and contains no musical interpretation.
-
-`Score` does not gain fields that only a notation format needs. If symusic ever needs notation, that is a separate model that renders to `Score`.
+Notation formats such as ABC (and future MusicXML) connect in three layers: parsing into the format's model, rendering notation into performance events, and writing events into a `Score` without adding notation-only fields to `Score`.
 
 ## Data flow
 
 | Path | Implementation |
 |---|---|
-| MIDI read | `minimidi` parses bytes; `src/io/midi.cpp` builds `ScoreNative<Tick>` and converts to shared. Other units convert after parsing |
-| MIDI write | Converts to ticks, then `minimidi` encodes (`src/io/midi.cpp`) |
-| ABC read/write | The binding writes a temporary MIDI or ABC file and runs the bundled `abc2midi`/`midi2abc` (`py_src/utils/process_runner.cpp`). `symusic.factory` exports their paths as `SYMUSIC_ABC2MIDI`/`SYMUSIC_MIDI2ABC`. A non-zero exit raises `RuntimeError`; `abc2midi` exits non-zero on any parse error, even one it recovers from. The core has no ABC parser |
-| Pickle | `zpp_bits` over the native representation (`src/io/zpp.cpp`) |
-| Time units | `convert<To>(score, min_dur)` and `resample(score, tpq, min_dur)` in `include/symusic/conversion.h`; the tempo map drives seconds |
-| NumPy | Structure-of-arrays types in `include/symusic/soa.h`; `to_numpy`/`from_numpy` in the event bindings |
-| Piano roll | `src/pianoroll.cpp`, exposed as `Track.pianoroll` and `Score.pianoroll` |
-| Synthesis | `prestosynth` renders a `Score<Second>` (`src/synth.cpp`); `symusic.soundfont` downloads SoundFonts |
+| MIDI read | Streaming `minimidi::MidiFileReader`/`MidiTrackReader` (`3rdparty/minimidi`, `PRIVATE`); `src/io/midi_notes.h` + `src/io/score_builder.h` build `Score<Tick>`, converting to `Quarter`/`Second` after parsing |
+| MIDI write | Converts to `Tick` if needed, then scoped `minimidi::MidiFileWriter`/`MidiTrackWriter` (`src/io/midi.cpp`, `src/io/midi_notes.h`) |
+| ABC read/write | Lazy dispatch from `bindings/python/python/symusic/` to optional `symusic-abc` (`packages/symusic-abc/`, `pip install "symusic[abc]"`, zero-`/tmp` pipes over `abcmidi`) |
+| Pickle (`SYMZ v2`) | Private `zpp_bits` codec inside `bindings/python/src/` with schema version `2` header and full `__setstate__` validation (same-version compatibility only) |
+| Time units | Shared `src/conversion_impl.h` (`f64` tempo-map integration, independent endpoint mapping, half-away-from-zero `Tick` rounding, single-step `resample`) |
+| NumPy / SoA | Descriptor-driven `EventColumns<E>` (`include/symusic/soa.h`) and checked `to_numpy()`/`EventList.from_numpy()` in `bindings/python/src/` |
+| Piano roll | Shared `src/pianoroll_impl.h` (`vec<u8>` owned via `take()`, `last_note_end + 1` horizon, all-notes validation) |
+| Audio & WAV | Zero-dependency `AudioBuffer`, `RenderOptions`, `to_wav()`/`write_wav()` in `include/symusic/audio.h` & `src/audio.cpp` |
+| C99 ABI & Synthesis | Frozen `v1` `include/symusic/c_score_abi.h` + RAII `OwnedCScore` (`include/symusic/c_score.h`, `src/c_score.cpp`) + `PyCapsule("symusic_c_score")`; optional `FluidSynth` in `packages/symusic-fluidsynth/` consumes the C ABI directly |
 
 ## Python typing
 
-The extension registers concrete classes per unit (`ScoreTick`, `NoteQuarterList`, ...) and generic placeholders (`Score`, `Note`, `PyVec`, ...) that only exist for type checkers and raise `TypeError` when instantiated (`py_src/bindings/core/module.cpp`). At install time nanobind writes `core.raw.pyi`; `scripts/lift_generic_stubs.py` rewrites it into `core.pyi` so that concrete classes appear as specializations of the generics. Cross builds consume that generated file from a native build of the same revision through `SYMUSIC_PYTHON_STUB`, because the host cannot import the target extension. The experimental wheel workflow regenerates it on the target and compares declaration syntax trees, ignoring demangler whitespace around C++ template delimiters. `tests/typecheck/` checks the result with mypy. `symusic.factory` gives users unit-agnostic constructors such as `Score(path, ttype="tick")` and makes `isinstance(x, Score)` match every unit.
+`bindings/python/` binds a single final class per concept (`Score`, `Track`, `EventList`, `TrackList`, and the 8 events) backed by `std::variant` over the three units, parameterized statically by non-instantiable marker classes `Tick`, `Quarter` and `Second`. At install time `nanobind_add_stub` applies `bindings/python/core_stubgen.pattern` to produce `symusic/_core.pyi`, paired with `symusic/__init__.pyi` and `py.typed`. Cross builds consume a pre-generated `_core.pyi` through `SYMUSIC_PYTHON_STUB`. `tests/typecheck/` validates the installed stubs under both `mypy --strict` and `pyright --strict`.
 
 ## Contracts
 
-Refactors keep these behaviors unless a change is explicitly about them:
+Refactors preserve every rule in [conformance/semantics.md](../../conformance/semantics.md), plus:
 
-- **Unit symmetry.** Every type and operation exists for `Tick`, `Quarter` and `Second` with the same semantics.
-- **Copy and in-place pairs.** C++ transformations come as `foo()` returning a new value and `foo_inplace()` mutating. Python methods take `inplace=False`; with `inplace=True` they mutate and return `self`. 0.7 replaces the pairs with [one form per operation](../development/conventions.md#design-rules) ([roadmap](../ROADMAP.md#07-api)).
-- **Reference stability.** Python references to events, tracks and lists stay valid as described under [data model](#data-model).
-- **Round trips.** MIDI read/write and pickle preserve the shared data model. The round trip starts from a `Score`: reading a MIDI file and writing it again does not reproduce the file, because `Score` drops SysEx, unknown meta events, the file's track layout and the channel of each message ([MIDI message layer](../ROADMAP.md#features)). Pickle serves transfer between processes, such as `multiprocessing`, and is not a storage format: a pickle loads only in the symusic version that wrote it. Pickle bytes depend only on event values: struct padding is written as zeros.
-- **Explicit errors.** Invalid input raises (`TypeError` for the wrong kind of object, `ValueError` for invalid values such as NaN, `OverflowError` for a tick result outside `int32`) rather than coercing silently. Tick arithmetic and float-to-tick conversion go through the checked helpers in `include/symusic/utils.h`; the [code conventions](../development/conventions.md#errors) map C++ exceptions to Python ones. Malformed MIDI raises instead of crashing; `tests/testcases/MIDIs_corrupted/` holds regressions.
-- **Stable ABI.** On GIL-enabled CPython 3.12 and later the extension uses only the limited C API (nanobind `STABLE_ABI`), so one `abi3` wheel per platform serves later GIL-enabled CPython 3 versions. Free-threaded builds require a different ABI and are not supported yet. Do not call CPython APIs outside the limited API in the binding; `abi3audit` in the wheel build rejects them.
-- **Thin Python layer.** Hot paths stay in C++; the Python package does not reimplement core logic.
-
-Known violations of memory safety at extreme values are tracked in the [roadmap](../ROADMAP.md#memory-safety).
+- **Stdlib-only public C++20 headers.** Every header under `include/symusic/` compiles with `-std=c++20 -pedantic-errors -Wall -Wextra -Werror` and zero `-I3rdparty` include paths; `c_score_abi.h` compiles as strict ISO C99.
+- **Unit symmetry & strict CQS.** `Tick`, `Quarter` and `Second` share identical semantics; domain mutators (`sort`, `shift_*`) mutate in place and return `None`/`void`, while transforms (`filtered`, `clip`, `adjust_time`, `to`, `resample`) return a new object.
+- **Reference stability & aliasing.** Python references to events, tracks and lists stay valid across container edits and follow the closed aliasing contract in [conformance/semantics.md](../../conformance/semantics.md#copies-and-references).
+- **Explicit errors.** Invalid input raises explicit typed errors (`TypeError`, `ValueError`, `ParseError`, `OverflowError`, `OSError` by `errno`, `ImportError` for missing optional companions) rather than clamping or wrapping silently.
+- **Stable ABI.** On GIL-enabled CPython 3.12+ the extension uses the limited C API (`STABLE_ABI`), verified by `abi3audit`.
+- **Thin Python layer.** Hot paths stay in C++; the Python package owns dispatch, SoundFont catalog caching, skill helpers and the CLI shell.
 
 ## Adding a feature
 
-1. Implement it in the core for all time units, in the form the [code conventions](../development/conventions.md#design-rules) give for a modifying or producing operation.
-2. Bind it in the matching `py_src/bindings/<area>/` file, with a docstring at the binding site.
-3. Extend `symusic.factory` only if construction or dispatch changes.
-4. Reinstall (`pip install .`) to regenerate the stubs, and add C++ and Python tests at the new boundary.
-5. Update the guide page in `skills/symusic/references/` that owns the area, with a runnable example when the feature is public.
+1. Implement the algorithm in the C++ core (`include/symusic/` + shared `src/*_impl.h`) for all three time units, following [conformance/semantics.md](../../conformance/semantics.md).
+2. Bind it in `bindings/python/src/` with a docstring at the binding site and update `bindings/python/core_stubgen.pattern` / `bindings/python/python/symusic/__init__.pyi` if unit-dependent typing changes.
+3. Reinstall (`pip install .`) to regenerate `symusic/_core.pyi`, and add C++ Catch2 and Python pytest/typecheck tests.
+4. Update the owning guide page in `skills/symusic/references/` with a runnable plain-Markdown example.
 
 ## Build ownership
 
-The root `CMakeLists.txt` declares the core target and its public include/link requirements. `cmake/BuildOptions.cmake` owns project switches and compiler settings; `cmake/Dependencies.cmake` adds pinned submodules without their status chatter. `py_src/`, `tests/cpp/` and `examples/cpp/` each own their targets and installation or execution rules. Release LTO applies to the C++ core; bindings and nanobind remain native objects. Compiler-cache setup belongs to the wheel workflow, not the library's build contract.
+The root `CMakeLists.txt` (CMake 3.21+, `VERSION 0.7.0`) defines static `symusic::symusic` with `PRIVATE` `fmt::fmt-header-only` and `minimidi::minimidi`. `cmake/BuildOptions.cmake` owns the 6 `SYMUSIC_*` switches; `cmake/Dependencies.cmake` implements 4-tier dependency resolution honoring `FETCHCONTENT_FULLY_DISCONNECTED`; `cmake/InstallCore.cmake` installs public headers and `symusicConfig.cmake`. `bindings/python/`, `tests/cpp/` and `examples/cpp/` each own their own targets.

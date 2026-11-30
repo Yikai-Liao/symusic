@@ -1,68 +1,70 @@
 # Time units
 
-Every score, track, event and event list in symusic has one time unit, reported by its `ttype` attribute. All time values in it, such as `time`, `duration`, `start()` and the arguments of `shift_time` or `clip`, are in that unit.
+Every score, track, event and event list in symusic has one time unit, exposed by its read-only `ttype` attribute as one of three non-instantiable marker classes: `Tick`, `Quarter` or `Second`. All time values in an object (`time`, `duration`, `start()`, `end()`, and arguments to `shift_time`, `clip`, `adjust_time` and `beats`) use that unit.
 
-| Unit | Python type | One unit is | Conversion uses |
-|---|---|---|---|
-| `tick` | `int` (32-bit) | one MIDI tick; `ticks_per_quarter` ticks make a quarter note | |
-| `quarter` | `float` (32-bit) | one quarter note | `ticks_per_quarter` |
-| `second` | `float` (32-bit) | one second | the tempo map |
+| Unit class | Python type | Storage | One unit is | Conversion uses |
+|---|---|---|---|---|
+| `Tick` | `int` | `int32` | one MIDI tick; `tpq` ticks per quarter note | |
+| `Quarter` | `float` | `float32` | one quarter note | `tpq` |
+| `Second` | `float` | `float32` | one second | the tempo map |
 
-Use ticks to edit MIDI without rounding, quarters for rhythm and beat positions, and seconds to align with audio.
+Use `Tick` to edit MIDI without float rounding or across multi-hour timelines, `Quarter` for rhythm and beat positions, and `Second` to align with audio or video.
 
 ## Choosing and converting
 
 ```python
-from symusic import Score
+from symusic import Quarter, Score, Second, Tick
 
-score = Score("song.mid", ttype="quarter")  # load in quarters
-seconds = score.to("second")  # a new score
-ticks = seconds.to("tick", min_dur=1)  # keep every note at least 1 tick long
-print(score.ttype, seconds.ttype, ticks.ttype)
+score = Score.read_midi("song.mid", ttype=Quarter)  # load in quarters
+seconds = score.to(Second)  # a new score
+ticks = seconds.to(Tick, min_duration=1)  # keep every note at least 1 tick long
+assert score.ttype is Quarter
+assert seconds.ttype is Second
+assert ticks.ttype is Tick
 ```
 
-- `ttype` and `to` accept `"tick"`, `"quarter"` or `"second"` in any letter case, or `symusic.TimeUnit.tick`, `.quarter` or `.second`. Anything else raises `ValueError`.
-- `to` always returns a new score, even for the current unit. Only `Score` has `to`: to convert a track, convert the score that holds it.
-- An event list accepts only events of its own unit. Appending a quarter `Note` to a tick track raises `TypeError`, so create events with the matching `ttype`, for example `Note(0.5, 1.0, 60, 100, ttype="quarter")`.
-- `ticks_per_quarter` is kept in every unit, because converting back to ticks and writing MIDI need it.
+- `ttype` is keyword-only and accepts `Tick`, `Quarter` or `Second` (never unit strings like `"tick"`). Map external config strings explicitly with `{"tick": Tick, "quarter": Quarter, "second": Second}[name]`.
+- Test a unit with `x.ttype is Tick` (or `== Tick`). Never write `isinstance(x.ttype, Tick)`: because `x.ttype` is the class `Tick` itself rather than an instance, `isinstance(Tick, Tick)` silently returns `False`.
+- `to(unit, *, min_duration=0)` always returns a fresh, independent `Score`, even when converting to the current unit. Only `Score` has `to`: to convert a track, convert a `Score` that holds it.
+- An event list accepts only events of its own unit. Appending a `Quarter` note to a `Tick` track raises `TypeError`, so pass the matching `ttype` when constructing events, for example `Note(0.5, 1.0, 60, 100, ttype=Quarter)`.
+- `tpq` is preserved in every unit because converting back to `Tick` and writing MIDI need it.
 
 ## Conversion rules
 
-- **Tick and quarter.** A quarter value is `tick / ticks_per_quarter`. Converting to ticks multiplies and rounds to the nearest tick, halves away from zero.
-- **Seconds.** Conversion to and from seconds follows the tempo map. Before the first tempo event, and in a score without tempos, the tempo is 120 quarter notes per minute (500000 microseconds per quarter). Quarters and seconds convert directly into each other, not through ticks.
-- **Durations.** In tick and quarter conversions the start and the duration of a note or pedal convert separately, so a converted end can differ by one tick from the converted original end. In conversions to seconds the duration is the converted end minus the converted start, so a tempo change inside a note changes its length in seconds.
-- **`min_dur`.** After conversion, notes and pedals shorter than `min_dur` (in the target unit) are extended to it. The default `None` and negative values set no bound. Pass it when converting to ticks, where rounding can shorten a note to 0.
-- **Overflow.** Tick arithmetic is checked. Shifting, computing an event's `end`, trimming and rescaling raise `OverflowError` when the result does not fit in `int32`, instead of wrapping around. Float units do not have this limit. Converting a quarter or second score to ticks, resampling, and creating a `Tempo` from a `qpm` are checked the same way: a value outside the `int32` range raises `OverflowError`, and NaN or a non-positive or non-finite `qpm` raises `ValueError`.
-- **Precision.** Quarter and second values are 32-bit floats with about seven significant digits; at 1000 seconds the step between values is about 0.06 ms.
+- **Both endpoints map on their own.** A note's onset and end are converted separately in `float64` and its new duration is the converted end minus the converted onset. Notes crossing a tempo change get the right length, and touching notes stay touching.
+- **Time zero is fixed.** Time `0` maps to `0` in every unit, and other times integrate the tempo map outward from `0`, so negative times mid-edit convert by the same rule.
+- **Tick and quarter.** A quarter value is `tick / tpq`. Converting to `Tick` multiplies in `float64` and rounds half away from zero.
+- **Seconds.** Conversion to and from `Second` integrates the tempo map in `float64`. Before the first tempo event, and in a score without tempos, the tempo is 120 qpm (`mspq = 500000`); among equal-time tempos, the last in list order is active. `Quarter` and `Second` convert directly without passing through `Tick`. A `Second` score keeps its timestamps in seconds when tempos are edited (changing what they mean in quarters), while editing tempos on a `Tick` or `Quarter` score moves its derived seconds.
+- **`min_duration`.** Applied last, in the target unit: any converted duration below `min_duration` is raised to it. The default `0` sets no floor; a negative value raises `ValueError`. Pass `min_duration=1` when converting to `Tick` if short notes must not round to zero length.
+- **Overflow and precision.** `Tick` values reject floats (even `1.0`) and `bool` with `TypeError`, and values outside signed `int32` raise `OverflowError`. `Quarter` and `Second` reject `bool` (`TypeError`), NaN/Inf (`ValueError`), and finite values outside `float32` (`OverflowError`). Because `Quarter` and `Second` store 32-bit floats, at 60 s the spacing is 3.8 µs, at 600 s it is 61 µs, and at 3600 s it is 244 µs.
 
 ## Resampling
 
-`score.resample(tpq, min_dur=None)` returns a tick score with `ticks_per_quarter == tpq`. It first converts the score to ticks at its current resolution, then scales every time and duration to the new resolution and rounds. `min_dur` is an integer number of ticks at the new resolution. A low resolution (for example `tpq=6`, a sixteenth-note triplet grid) is the usual step before building piano rolls; see [arrays.md](arrays.md).
+`score.resample(tpq, *, min_duration=0)` converts a score in any unit directly to `Score[Tick]` at the new resolution `tpq` in a single `float64` step (rounding once rather than twice for `Quarter` or `Second` inputs). It always returns a fresh `Score[Tick]`, even when `tpq` is unchanged, and applies `min_duration` in target ticks. A coarse grid such as `score.resample(6, min_duration=1)` (six ticks per quarter note, capturing sixteenth notes and eighth-note triplets) is the usual step before building piano rolls; see [arrays.md](arrays.md).
 
 ## What differs between units
 
 The three units share one API; only these points differ:
 
-- Time values and time arguments are `int` in tick and `float` in quarter and second.
-- `Score.pianoroll` and `Track.pianoroll` exist only in tick. Call `resample` first.
-- `resample` returns a tick score from any unit.
-- `get_beats()` and `get_downbeats()` return NumPy arrays in the score's unit.
+- Time values and time arguments are `int` (`__index__`) in `Tick` and `int | float` in `Quarter` and `Second` (all rejecting `bool`).
+- `Score.pianoroll` and `Track.pianoroll` exist only on `Tick` objects. Call `to(Tick)` or `resample(...)` first.
+- `resample` returns `Score[Tick]` from any unit.
+- `beats()` and `downbeats()` return a 1-D NumPy array in the score's unit (`int32` for `Tick`, `float32` for `Quarter` and `Second`).
 
 ## Type annotations
 
-The runtime classes are `ScoreTick`, `ScoreQuarter`, `ScoreSecond`, `NoteTick` and so on, in `symusic.core`. For type checkers, `symusic.core` also declares generic classes, so annotations name the unit:
+`Score`, `Track`, `EventList`, `TrackList` and every event class are generic over the unit marker classes from top-level `symusic`:
 
 ```python
-from symusic import Score
-from symusic.core import Second
-import symusic.types as smt
+from symusic import Score, Second
 
 
-def first_onset(score: smt.Score[Second]) -> float:
-    return score.tracks[0].notes[0].time
+def first_onset(score: Score[Second]) -> float:
+    track = next(t for t in score.tracks if t.notes)
+    return track.notes[0].time
 
 
-print(first_onset(Score("song.mid", ttype="second")))
+print(first_onset(Score.read_midi("song.mid", ttype=Second)))
 ```
 
-`isinstance(x, symusic.Score)` is true for a score in any unit; the generic classes in `symusic.core` cannot be instantiated.
+Parameterized forms such as `Score[Second]` exist for static typing only: calling `Score[Second]()` or `isinstance(x, Score[Second])` raises `TypeError`. At run time, check `isinstance(x, Score) and x.ttype is Second`.

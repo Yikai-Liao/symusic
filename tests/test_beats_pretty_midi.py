@@ -5,7 +5,7 @@ from operator import attrgetter
 
 import numpy as np
 import pytest
-from symusic import Note, Score, Tempo, TimeSignature, Track
+from symusic import Note, Quarter, Score, Second, Tempo, Tick, TimeSignature, Track
 
 from tests.utils import MIDI_PATHS_ALL
 
@@ -30,8 +30,6 @@ def _assert_times_match_pretty_midi(
         )
         return
 
-    # pretty_midi occasionally keeps a final event exactly at the piece end when working in
-    # floating-point seconds. Treat that as equivalent to the canonical unit-consistent grid.
     if pretty_midi_times.size == symusic_times.size + 1:
         np.testing.assert_allclose(
             pretty_midi_times[:-1],
@@ -70,17 +68,24 @@ def _load_pretty_midi(path) -> pretty_midi.PrettyMIDI:
 @pytest.mark.parametrize("midi_path", MIDI_PATHS_ALL, ids=attrgetter("name"))
 def test_beats_and_downbeats_match_pretty_midi_on_real_midis(midi_path):
     pm = _load_pretty_midi(midi_path)
-    score = Score(midi_path, ttype="second")
+    score = Score.read_midi(midi_path, ttype=Second)
+
+    # pretty_midi drops control-only tracks when computing get_end_time(), whereas
+    # symusic 0.7 keeps non-note tracks and includes their events in score.end().
+    if score.note_count() == 0:
+        assert pm.get_beats().size == 0
+        assert score.beats().size == (1 if score.end() > 0 else 0)
+        return
 
     _assert_times_match_pretty_midi(
         pm.get_beats(),
-        score.get_beats(),
+        score.beats(),
         end_time=float(score.end()),
         label=f"{midi_path.name} beats",
     )
     _assert_times_match_pretty_midi(
         pm.get_downbeats(),
-        score.get_downbeats(),
+        score.downbeats(),
         end_time=float(score.end()),
         label=f"{midi_path.name} downbeats",
     )
@@ -88,38 +93,38 @@ def test_beats_and_downbeats_match_pretty_midi_on_real_midis(midi_path):
 
 @pytest.mark.parametrize("midi_path", MIDI_PATHS_ALL, ids=attrgetter("name"))
 def test_beats_and_downbeats_are_consistent_across_ttypes_on_real_midis(midi_path):
-    score_tick = Score(midi_path, ttype="tick")
-    score_quarter = Score(midi_path, ttype="quarter")
-    score_second = Score(midi_path, ttype="second")
+    score_tick = Score.read_midi(midi_path, ttype=Tick)
+    score_quarter = Score.read_midi(midi_path, ttype=Quarter)
+    score_second = Score.read_midi(midi_path, ttype=Second)
 
     np.testing.assert_allclose(
-        score_quarter.get_beats(),
-        score_tick.to("quarter").get_beats(),
+        score_quarter.beats(),
+        score_tick.to(Quarter).beats(),
         atol=1e-5,
         err_msg=f"{midi_path.name} quarter vs tick->quarter beats",
     )
     np.testing.assert_allclose(
-        score_quarter.get_beats(),
-        score_second.to("quarter").get_beats(),
+        score_quarter.beats(),
+        score_second.to(Quarter).beats(),
         atol=1e-5,
         err_msg=f"{midi_path.name} quarter vs second->quarter beats",
     )
     np.testing.assert_allclose(
-        score_quarter.get_downbeats(),
-        score_tick.to("quarter").get_downbeats(),
+        score_quarter.downbeats(),
+        score_tick.to(Quarter).downbeats(),
         atol=1e-5,
         err_msg=f"{midi_path.name} quarter vs tick->quarter downbeats",
     )
     np.testing.assert_allclose(
-        score_quarter.get_downbeats(),
-        score_second.to("quarter").get_downbeats(),
+        score_quarter.downbeats(),
+        score_second.to(Quarter).downbeats(),
         atol=1e-5,
         err_msg=f"{midi_path.name} quarter vs second->quarter downbeats",
     )
 
 
 def test_mid_beat_tempo_change_preserves_remaining_beat_ratio_in_second_time():
-    score = Score(480)
+    score = Score(tpq=480)
 
     lead = Track("Lead", 0, False)
     lead.notes.append(Note(0, 24 * 480, 60, 100))
@@ -135,9 +140,9 @@ def test_mid_beat_tempo_change_preserves_remaining_beat_ratio_in_second_time():
     score.tempos.append(Tempo(int(8.8 * 480), 93))
     score.time_signatures.append(TimeSignature(0, 4, 4))
 
-    second_score = score.to("second")
-    beats = second_score.get_beats()
-    downbeats = second_score.get_downbeats()
+    second_score = score.to(Second)
+    beats = second_score.beats()
+    downbeats = second_score.downbeats()
 
     np.testing.assert_allclose(beats[:9], np.arange(0, 4.5, 0.5, dtype=np.float32))
 
@@ -162,12 +167,12 @@ def test_mid_beat_tempo_change_preserves_remaining_beat_ratio_in_second_time():
     np.testing.assert_allclose(downbeats[:5], expected_downbeats, atol=3e-6)
 
     np.testing.assert_allclose(
-        score.to("quarter").get_beats(),
-        second_score.to("quarter").get_beats(),
+        score.to(Quarter).beats(),
+        second_score.to(Quarter).beats(),
         atol=1e-5,
     )
     np.testing.assert_allclose(
-        score.to("quarter").get_downbeats(),
-        second_score.to("quarter").get_downbeats(),
+        score.to(Quarter).downbeats(),
+        second_score.to(Quarter).downbeats(),
         atol=1e-5,
     )
