@@ -26,28 +26,26 @@ Use a regular CPython build. Free-threaded builds (`3.13t`, `3.14t`) are not sup
 Build and install the extension with pip, not by driving CMake targets by hand:
 
 ```sh
-pip install . -C cmake.define.SYMUSIC_FAST_BUILD=ON   # -O1, no LTO: for local iteration
-pip install .                                         # release flags
+pip install . -C cmake.define.CMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF   # no LTO: for local iteration
+pip install .                                                          # release flags
 ```
 
-Reinstall after every change to `src/`, `include/`, `py_src/`, `python/` or the stub script. The installed package, not the source tree, is what tests import, so a stale install tests old code. Installing also regenerates `symusic/core.pyi`. `-C cmake.define.SYMUSIC_WARN_ON_LEAKS=ON` enables nanobind leak reports.
+Reinstall after every change to `src/`, `include/` or `bindings/python/`. The installed package, not the source tree, is what tests import, so a stale install tests old code. Installing also regenerates `symusic/_core.pyi`.
 
-Release builds keep LTO in the C++ core. Python bindings and nanobind compile without LTO; their final link still consumes the core's LTO objects. `SYMUSIC_FAST_BUILD` uses O1 throughout the build and disables core LTO for iteration. For profiling with debug symbols, use the standard `-C cmake.build-type=RelWithDebInfo` instead of a tool-specific option.
+Release builds keep LTO in the C++ core. Python bindings and nanobind compile without LTO; their final link still consumes the core's LTO objects. For profiling with debug symbols, use the standard `-C cmake.build-type=RelWithDebInfo` instead of a tool-specific option.
 
 Project CMake settings use the `SYMUSIC_` prefix:
 
 | Option | Default | Purpose |
 |---|---|---|
-| `SYMUSIC_BUILD_PYTHON` | OFF (ON through pip) | Extension, stubs and ABC tools |
-| `SYMUSIC_BUILD_TESTS` | OFF | C++ test executable |
+| `SYMUSIC_BUILD_PYTHON` | OFF (ON through pip) | The `_core` extension and its stubs |
+| `SYMUSIC_BUILD_TESTS` | OFF | C++ tests, the C ABI test and the header audit |
+| `SYMUSIC_BUILD_BENCHMARKS` | OFF | C++ microbenchmarks in `bench/` |
 | `SYMUSIC_BUILD_EXAMPLES` | OFF | C++ examples |
-| `SYMUSIC_ENABLE_LTO` | ON | LTO in the C++ core |
-| `SYMUSIC_ENABLE_COVERAGE` | OFF | C++ coverage instrumentation |
-| `SYMUSIC_FAST_BUILD` | OFF | O1 and no LTO for iteration |
-| `SYMUSIC_WARN_ON_LEAKS` | OFF | nanobind shutdown leak reports |
-| `SYMUSIC_SANITIZE` | empty | Sanitizers for GCC or Clang, such as `address;undefined`; UBSan errors abort; disables LTO |
-| `SYMUSIC_TIME_BUILD_RULES` | OFF | Per-rule compile and link timings |
-| `SYMUSIC_PYTHON_STUB` | empty | Generated `core.pyi` from the same revision, required for cross builds |
+| `SYMUSIC_INSTALL` | ON when top level (OFF through pip) | Install rules and `symusicConfig.cmake` |
+| `SYMUSIC_PYTHON_STUB` | empty | Generated `_core.pyi` from the same revision, required for cross builds |
+
+Sanitizers, coverage and release LTO are standard CMake settings, collected as presets in `CMakePresets.json`: `dev`, `debug`, `asan-ubsan`, `coverage`, `release` and `wasm`. Each builds in `build/<preset>`.
 
 Configuration prints a target summary; dependency status messages are available with `cmake --log-level=VERBOSE`. Warnings and errors remain visible. Makefile builds report completed targets; pass `-DCMAKE_RULE_MESSAGES=ON` at configure time for individual compile/link progress, or use `cmake --build <dir> --verbose` for full commands.
 
@@ -58,18 +56,18 @@ Run the checks for every area you touched:
 | Change | Checks |
 |---|---|
 | Core (`include/`, `src/`) | C++ tests below, then reinstall and run pytest |
-| Binding (`py_src/`) or package (`python/`) | Reinstall, then `pytest -n auto tests` |
+| Binding or package (`bindings/python/`) | Reinstall, then `pytest -n auto tests` |
 | Typing or stubs | Reinstall, then `pytest tests/typecheck` |
 | Documentation | `python -m sphinx -W --keep-going -b html docs docs/_build/html`, then `python -m sphinx -W --keep-going -b linkcheck docs docs/_build/linkcheck` with the package installed |
 | Formatting and lint | `prek run --all-files` |
 | CI workflows or scripts | `pytest .github/scripts`; see [CI](docs/development/ci.md) |
 
-C++ tests use Catch2 and run from any build directory outside the source tree:
+C++ tests use Catch2. The `dev`, `debug`, `asan-ubsan` and `coverage` presets build and run them:
 
 ```sh
-cmake -S . -B ../symusic-build -DSYMUSIC_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
-cmake --build ../symusic-build -j
-ctest --test-dir ../symusic-build --output-on-failure
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev
 ```
 
 `clice lint` runs clang-tidy (checks in `.clang-tidy`) and needs a compilation database in `build/`, the one in-tree build directory, which Git ignores:
@@ -107,7 +105,7 @@ Formatters own style: clice with `.clang-format` for C++, Ruff (configured in `p
 
 ### Dependencies
 
-C++ dependencies are submodules under `3rdparty/`, pinned to release tags. A dependency without releases (`pdqsort`, `prestosynth`, `pyvec`, and `minimidi`, whose pin is newer than its only release) stays at a reviewed commit; never track a branch head. To update, check out the new tag in the submodule, run the full checks and commit the new pin with its version in the title.
+C++ dependencies are submodules under `3rdparty/`, pinned to release tags. A dependency without releases (`pyvec`, and `minimidi`, whose pin is newer than its only release) stays at a reviewed commit; never track a branch head. To update, check out the new tag in the submodule, run the full checks and commit the new pin with its version in the title.
 
 Python runtime dependencies are listed in `pyproject.toml` and kept few. Add one only when it solves a recurring, non-trivial problem better than a small in-repo helper, builds on every wheel platform and has a clear license and maintained upstream. Optional workflows go in extras, not runtime dependencies. Explain the choice and the rejected alternative in the pull request.
 
@@ -121,7 +119,7 @@ Python runtime dependencies are listed in `pyproject.toml` and kept few. Add one
 | Code conventions | [`docs/development/conventions.md`](docs/development/conventions.md) |
 | User guide and agent skill | [`skills/symusic/`](https://github.com/Yikai-Liao/symusic/tree/main/skills/symusic); the website reads the pages through the `docs/guide` symlink |
 | Website | `docs/` (Sphinx + MyST, published on [Read the Docs](https://symusic.readthedocs.io/)) |
-| Python API reference | Docstrings at the binding site, written with `nb::doc` or `R"pbdoc(...)pbdoc"` in `py_src/bindings/`; they reach users through the generated `core.pyi` |
+| Python API reference | Docstrings at the binding site in `bindings/python/src/`, as `kNameDoc` constants or string literals passed to `.def`; they reach users through the generated `_core.pyi` |
 | Planned work and accepted debt | [`ROADMAP.md`](ROADMAP.md) |
 
 The guide pages are read three ways: as the agent skill, on GitHub and on the website. Write them in CommonMark with GitHub tables, and link only to other pages in `skills/symusic/` or to absolute URLs; a relative link that leaves the directory resolves differently through the `docs/guide` symlink. Sphinx and MyST syntax (directives, roles, `(label)=` targets, `toctree`, `include`) belongs only in the website's own pages under `docs/`, because agents and GitHub show it as raw text.
@@ -157,6 +155,6 @@ AI assistance is welcome, and a person stays accountable for the whole change. R
 
 ## Releasing
 
-1. Set `__version__` in `python/symusic/__init__.py`; the build reads the version from there.
+1. Set `__version__` in `bindings/python/python/symusic/__init__.py`; the Python build and CMake both read the version from there.
 2. Run **CI** manually with `compatibility` enabled and run **Wheels** on that commit; wait for both to pass. Daily PR checks use Linux, and only packaging changes build a smoke wheel.
 3. Publish a GitHub release with a `vX.Y.Z` tag and notes generated from merged pull requests. Publishing runs `.github/workflows/release.yml`, which builds the wheels and the sdist again and uploads them to PyPI.
