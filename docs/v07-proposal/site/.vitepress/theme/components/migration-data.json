@@ -77,8 +77,8 @@
     "cat": "Constructors & I/O",
     "old": "score.dump_midi(path)\nscore.dump_abc(path)",
     "new": "score.write_midi(path)\nscore.write_abc(path)",
-    "note": "0.7 兼容告警并于 0.8 移除；write_midi 接收路径或二进制流，write_abc 接收路径或 UTF-8 文本流，均由调用方关闭并处理 short write。",
-    "noteEn": "Deprecated, removed in 0.8 with FutureWarning; write_midi accepts paths or binary streams, write_abc accepts paths or UTF-8 text streams, both caller-closed and handling short writes."
+    "note": "0.7 兼容告警并于 0.8 移除；write_midi 接收路径或二进制流，write_abc 接收路径（以严格 UTF-8 编码）或 UTF-8 文本流，均由调用方关闭并处理 short write。",
+    "noteEn": "Deprecated, removed in 0.8 with FutureWarning; write_midi accepts paths or binary streams, write_abc accepts paths (encoded as strict UTF-8) or UTF-8 text streams, both caller-closed and handling short writes."
   },
   {
     "lang": "Python",
@@ -320,8 +320,8 @@
     "cat": "Synthesis & SoundFont",
     "old": "symusic.dump_wav(path, audio, rate)",
     "new": "soundfile.write(path, audio, rate)\nsymusic.write_wav(path, audio, rate)",
-    "note": "dump_wav 移除：零依赖调试用 write_wav(path, audio, rate)，多格式输出交由 soundfile.write。",
-    "noteEn": "dump_wav is removed. Use soundfile.write for multi-format output (WAV/FLAC/OGG/Opus/MP3 — natively accepts float32 (frames, channels)), or built-in zero-dependency symusic.write_wav(path, audio, rate, *, encoding=\"pcm16\") for quick WAV debugging without extra packages (use_int16 becomes encoding=\"pcm16\" | \"float32\"). Both take (frames, channels), so an array kept from 0.6 needs audio.T. soundfile writes WAV as 16-bit Pulse-Code Modulation (PCM) unless given subtype=\"FLOAT\"."
+    "note": "dump_wav 移除：零依赖调试用 write_wav(path, audio, sample_rate, *, encoding=\"pcm16\")，path 为 os.PathLike[str] | str。audio 按 numpy.ascontiguousarray(audio, dtype=numpy.float32) 的方式转换，转换后须为二维 (frames, channels)，否则抛 ValueError。多格式输出交由 soundfile.write。",
+    "noteEn": "dump_wav is removed. Use soundfile.write for multi-format output (WAV/FLAC/OGG/Opus/MP3 — natively accepts float32 (frames, channels)), or built-in zero-dependency symusic.write_wav(path, audio, sample_rate, *, encoding=\"pcm16\") for quick WAV debugging without extra packages (use_int16 becomes encoding=\"pcm16\" | \"float32\"). For write_wav, path is os.PathLike[str] | str. audio is converted as by numpy.ascontiguousarray(audio, dtype=numpy.float32) and must then be 2-D (frames, channels), else ValueError. Both take (frames, channels), so an array kept from 0.6 needs audio.T. soundfile writes WAV as 16-bit Pulse-Code Modulation (PCM) unless given subtype=\"FLOAT\"."
   },
   {
     "lang": "Python",
@@ -491,8 +491,8 @@
     "cat": "Constructors & I/O",
     "old": "score.to_midi()\ntrack.pianoroll() with Note(t, d, p, 0)",
     "new": "score.to_midi()\ntrack.pianoroll()",
-    "note": "静默陷阱：to_midi() 跳过全部静默音符 (velocity == 0 || duration == 0)；pianoroll() 跳过 velocity == 0 音符（不再擦除前序音符）。",
-    "noteEn": "to_midi() skips all silent notes (velocity == 0 or duration == 0, matching render()): 0.6 export wrote velocity-0 notes as two velocity-0 messages (two NoteOffs) and zero-duration notes as same-tick NoteOn/NoteOff pairs. pianoroll() skips velocity-0 notes (0.6 wrote them as 1 without encode_velocity, and as 0, erasing earlier notes, with it) while still marking onset and offset cells for zero-duration notes."
+    "note": "静默陷阱：to_midi() 跳过全部静默音符 (velocity == 0 || duration == 0) 以及文本为空的歌词和标记；pianoroll() 跳过 velocity == 0 音符（不再擦除前序音符）。",
+    "noteEn": "to_midi() skips all silent notes (velocity == 0 or duration == 0, matching render()): 0.6 export wrote velocity-0 notes as two velocity-0 messages (two NoteOffs) and zero-duration notes as same-tick NoteOn/NoteOff pairs. Lyrics and markers with empty text are skipped, because import skips them. pianoroll() skips velocity-0 notes (0.6 wrote them as 1 without encode_velocity, and as 0, erasing earlier notes, with it) while still marking onset and offset cells for zero-duration notes."
   },
   {
     "lang": "Python",
@@ -500,8 +500,8 @@
     "cat": "Constructors & I/O",
     "old": "score.to_midi()",
     "new": "score.to_midi()",
-    "note": "静默陷阱：to_midi() 仅在非空旋律轨间轮转 15 个旋律通道（0.6 把鼓轨算进计数导致后续旋律轨通道偏移）。",
-    "noteEn": "Melodic tracks take channels 0–8, 10–15 counting melodic tracks only. 0.6 counted every track, drums included, so a drum track shifted the channels of the tracks after it, and fifteen melodic tracks plus drums could put two melodic tracks on one channel. Files differ in channel numbers; reading them back gives the same tracks."
+    "note": "静默陷阱：to_midi() 仅在有可导出事件的旋律轨间轮转 15 个旋律通道（0.6 把鼓轨算进计数导致后续旋律轨通道偏移）。",
+    "noteEn": "Melodic tracks take channels 0–8, 10–15 in track order, counting only melodic tracks with exportable events. 0.6 counted every track, drums included, so a drum track shifted the channels of the tracks after it, and fifteen melodic tracks plus drums could put two melodic tracks on one channel. Files differ in channel numbers. The channel numbers do not change which tracks come back."
   },
   {
     "lang": "Python",
@@ -536,8 +536,8 @@
     "cat": "Constructors & I/O",
     "old": "Score.from_abc(...) / dump_abc(...) (default wheel)",
     "new": "pip install \"symusic[abc]\" (ImportError if absent)",
-    "note": "GPL-2.0-or-later ABC 移出纯 MIT 默认 wheel，独立打包为 symusic-abc（>=0.7,<0.8，基于原版 abcmidi 编译期 memfs 覆层与匿名管道短命子进程实现零 /tmp 转换）。未安装时调 Score.*_abc 抛 ImportError 并附安装命令；from_abc/read_abc(stream) 禁用一切宿主文件 include，read_abc(path) 仅允许 path.parent 内的规范相对路径且无 overflow 参数。",
-    "noteEn": "GPL-2.0-or-later ABC leaves the pure-MIT default wheel for separately packaged symusic-abc (>=0.7,<0.8, zero-/tmp per-call subprocesses over anonymous pipes via a compile-time memfs overlay on unmodified abcmidi). Calling Score.from_abc/read_abc/to_abc/write_abc without it raises ImportError with install hint; from_abc(text) and read_abc(stream) forbid all host-file includes, read_abc(path) restricts auxiliary includes to canonical relative paths inside path.parent, and ABC readers take no overflow option."
+    "note": "GPL-2.0-or-later ABC 移出纯 MIT 默认 wheel，独立打包为 symusic-abc（>=0.7,<0.8，基于原版 abcmidi 编译期 memfs 覆层与匿名管道短命子进程实现零 /tmp 转换）。未安装时调 Score.*_abc 抛 ImportError 并附安装命令；from_abc/read_abc(stream) 禁用一切宿主文件 include，read_abc(path) 只打包主文件自身的 %%abc-include / %%MIDI ptstress 指令指定的文件，且规范化后的相对路径须位于 path.parent 内。缺失或未打包的辅助文件会产生 abcmidi 诊断。ABC 读取函数无 overflow 参数。",
+    "noteEn": "GPL-2.0-or-later ABC leaves the pure-MIT default wheel for separately packaged symusic-abc (>=0.7,<0.8, zero-/tmp per-call subprocesses over anonymous pipes via a compile-time memfs overlay on unmodified abcmidi). Calling Score.from_abc/read_abc/to_abc/write_abc without it raises ImportError with install hint; from_abc(text) and read_abc(stream) forbid all host-file includes, read_abc(path) packs only the files named by the main file's own %%abc-include / %%MIDI ptstress directives at canonical relative paths inside path.parent. A missing or unpacked helper surfaces as an abcmidi diagnostic. ABC readers take no overflow option."
   },
   {
     "lang": "Python",

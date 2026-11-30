@@ -71,7 +71,7 @@ title: 头文件与规范
 
 ### 2. 架构、注释与文档元规范
 
-- **架构铁律**：单向依赖有向无环图（Directed Acyclic Graph, DAG：`bindings/*` → 纯 MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`；配套 `packages/*` 仅走冻结 `v1` `c_score_abi.h` / MIDI）；每条规则单一权威实现；边界校验；严格命令查询分离（Command-Query Separation, CQS）+ 强异常安全；值类型拥有、视图类型借用（绝不持久存储 `span`/`string_view`）；固定 7 类错误体系（`invalid_argument`、`ParseError`、`overflow_error`、`out_of_range`、`filesystem_error`、`runtime_error` 及隐式 `bad_alloc`；禁用 `range_error`、`length_error`、`ios_base::failure`）；零可变全局状态、零 RTTI/`dynamic_cast`、核心头文件禁 `<iostream>`。
+- **架构铁律**：单向依赖有向无环图（Directed Acyclic Graph, DAG：`bindings/*` → 纯 MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`；配套 `packages/*` 仅走冻结 `v1` `c_score_abi.h` / MIDI）；每条规则单一权威实现；边界校验；严格命令查询分离（Command-Query Separation, CQS）+ 强异常安全；值类型拥有、视图类型借用（绝不持久存储 `span`/`string_view`）；固定 8 类错误体系（`invalid_argument`、`ParseError`、`overflow_error`、`out_of_range`、`filesystem_error`、`runtime_error`、`std::logic_error`（仅在对已消费的 `minimidi::MidiFileWriter` 调用方法时抛出）及隐式 `bad_alloc`；禁用 `range_error`、`length_error`、`ios_base::failure`）；零可变全局状态、零 RTTI/`dynamic_cast`、核心头文件禁 `<iostream>`。
 - **注释规范**：全英文；先写接口注释（隐藏了什么、契约、单位、异常）；行内注释只解释不变量、单位、所有权与对齐/别名假设，绝不复述签名、记录编辑历史或保留注释掉的死代码；每条 `TODO` 必须引用 `ROADMAP.md`。Python 文档字符串全部留在绑定处（`kNameDoc`）并生成 `_core.pyi`。
 - **文档规范（`tessera-order` 单一归属原则）**：每条事实只在一份权威文档定义（`conformance/semantics.md`、`docs/design/architecture.md`、`docs/design/evidence.md`、`docs/development/conventions.md`、`docs/development/ci.md`、`ROADMAP.md`、`AGENTS.md`）。`skills/symusic/` 只用纯 CommonMark 与 GitHub 表格（禁止 Sphinx/MyST 指令），且所有示例在 CI 中实际执行。
 
@@ -665,6 +665,16 @@ extern template class detail::BasicScore<Tick, detail::ValueStorage>;
 extern template class detail::BasicScore<Quarter, detail::ValueStorage>;
 extern template class detail::BasicScore<Second, detail::ValueStorage>;
 
+extern template Score<Tick> Score<Tick>::to<Tick>(time_input_t<Tick>) const;
+extern template Score<Quarter> Score<Tick>::to<Quarter>(time_input_t<Quarter>) const;
+extern template Score<Second> Score<Tick>::to<Second>(time_input_t<Second>) const;
+extern template Score<Tick> Score<Quarter>::to<Tick>(time_input_t<Tick>) const;
+extern template Score<Quarter> Score<Quarter>::to<Quarter>(time_input_t<Quarter>) const;
+extern template Score<Second> Score<Quarter>::to<Second>(time_input_t<Second>) const;
+extern template Score<Tick> Score<Second>::to<Tick>(time_input_t<Tick>) const;
+extern template Score<Quarter> Score<Second>::to<Quarter>(time_input_t<Quarter>) const;
+extern template Score<Second> Score<Second>::to<Second>(time_input_t<Second>) const;
+
 } // namespace symusic
 ```
 
@@ -871,15 +881,15 @@ void write_wav(
 extern "C" {
 #endif
 
-/* 在 symusic 0.7 永久冻结为 ABI v1（0.7.x / 1.x 绝不修改布局；
- * 不兼容的布局会使用新的 capsule 名称）。 */
+/* Frozen v1 interchange layout in symusic 0.7 (never modified across 0.7.x / 1.x;
+ * an incompatible layout would ship under a new capsule name). */
 #define SYMUSIC_C_ABI_VERSION 1u
 #define SYMUSIC_TTYPE_TICK 0u
 #define SYMUSIC_TTYPE_QUARTER 1u
 #define SYMUSIC_TTYPE_SECOND 2u
 
-/* 4 字节编码时间标量：补码 int32_t（TICK）或 IEEE-754 float32（QUARTER/SECOND）。
- * 存为 uint32_t 并经下方 memcpy 辅助函数编解码（C99 与 C++20 均零 union 双关）。 */
+/* 4-byte encoded time scalar: raw two's-complement int32_t (TICK) or IEEE-754 float32 (QUARTER / SECOND).
+ * Stored as uint32_t and decoded via memcpy helpers below (zero union type-punning in C99 and C++20). */
 typedef uint32_t SymusicCTimeBits;
 
 static inline int32_t symusic_c_time_to_tick(SymusicCTimeBits bits) {
@@ -906,57 +916,57 @@ static inline SymusicCTimeBits symusic_c_time_from_f32(float value) {
     return out;
 }
 
-/* 带溢出检查的 size_t 乘法：溢出返回 1，成功返回 0 并写入 *out。 */
+/* Checked size_t multiplication: returns 1 on overflow, 0 on success (writes *out). */
 static inline int symusic_c_mul_overflow(size_t count, size_t elem_size, size_t* out) {
     if (elem_size != 0 && count > SIZE_MAX / elem_size) return 1;
     *out = count * elem_size;
     return 0;
 }
 
-/* 拷贝型 AoS 事件记录：统一作为真实类型数组分配在一块自包含内存池内，由 release(self) 释放
- * （零 const void* 强转、零 CoW 钉住复杂度）。 */
+/* Self-contained AoS event structs allocated by the producer's copying snapshot arena.
+ * Consumers index typed arrays directly (track->notes[i]); `_pad` bytes are zero-initialized by the arena. */
 typedef struct {
     SymusicCTimeBits time_bits;
     SymusicCTimeBits duration_bits;
     int8_t           pitch;
     int8_t           velocity;
     uint8_t          _pad[2];
-} SymusicCNote; /* 12 字节 */
+} SymusicCNote; /* 12 bytes */
 
 typedef struct {
     SymusicCTimeBits time_bits;
     uint8_t          number;
     uint8_t          value;
     uint8_t          _pad[2];
-} SymusicCControl; /* 8 字节 */
+} SymusicCControl; /* 8 bytes */
 
 typedef struct {
     SymusicCTimeBits time_bits;
     int32_t          value;
-} SymusicCPitchBend; /* 8 字节 */
+} SymusicCPitchBend; /* 8 bytes */
 
 typedef struct {
     SymusicCTimeBits time_bits;
     int32_t          mspq;
-} SymusicCTempo; /* 8 字节 */
+} SymusicCTempo; /* 8 bytes */
 
 typedef struct {
     SymusicCTimeBits time_bits;
     uint8_t          numerator;
     uint8_t          denominator;
     uint8_t          _pad[2];
-} SymusicCTimeSignature; /* 8 字节 */
+} SymusicCTimeSignature; /* 8 bytes */
 
 typedef struct {
     SymusicCTimeBits time_bits;
     int8_t           fifths;
-    uint8_t          minor; /* 0 或 1 */
+    uint8_t          minor; /* 0 or 1 */
     uint8_t          _pad[2];
-} SymusicCKeySignature; /* 8 字节 */
+} SymusicCKeySignature; /* 8 bytes */
 
-/* 变长 UTF-8 文本：仅此一处用 Arrow 风格偏移数组，避免每条字符串独立堆分配。
- * utf8_offsets 含 (count + 1) 项（count == 0 时可为 NULL；先校验 count < SIZE_MAX）；
- * utf8_offsets[0] == 0，第 i 条为 utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]。 */
+/* Variable-length UTF-8 text: Arrow-style offsets avoid N per-string allocations.
+ * utf8_offsets has (count + 1) entries (NULL allowed when count == 0; check count < SIZE_MAX);
+ * when count > 0, utf8_offsets[0] == 0 and item i is utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]. */
 typedef struct {
     size_t                  count;
     const SymusicCTimeBits* time_bits;
@@ -966,9 +976,9 @@ typedef struct {
 
 typedef struct {
     const char*              name;
-    size_t                   name_len; /* UTF-8，显式长度 */
+    size_t                   name_len; /* UTF-8, explicit length */
     uint8_t                  program;  /* 0..127 */
-    uint8_t                  is_drum;  /* 0 或 1 */
+    uint8_t                  is_drum;  /* 0 or 1 */
     const SymusicCNote*      notes;
     size_t                   note_count;
     const SymusicCControl*   controls;
@@ -978,14 +988,13 @@ typedef struct {
     SymusicCTexts            lyrics;
 } SymusicCTrack;
 
-/* 自包含拷贝快照：消费端要求 struct_size == sizeof(SymusicCScore) && abi_version == SYMUSIC_C_ABI_VERSION。 */
 typedef struct SymusicCScore {
-    size_t                       struct_size; /* 必须等于 sizeof(SymusicCScore) */
+    size_t                       struct_size; /* must equal sizeof(SymusicCScore) */
     uint32_t                     abi_version; /* SYMUSIC_C_ABI_VERSION (1) */
-    uint32_t                     flags;       /* 保留字段，固定为 0 */
+    uint32_t                     flags;       /* reserved, must be 0 */
     int32_t                      tpq;         /* >= 1 */
     uint8_t                      ttype;       /* SYMUSIC_TTYPE_{TICK,QUARTER,SECOND} */
-    uint8_t                      _pad[3];     /* 显式对齐填充 */
+    uint8_t                      _pad[3];
     const SymusicCTrack*         tracks;
     size_t                       track_count;
     const SymusicCTempo*         tempos;
@@ -995,14 +1004,14 @@ typedef struct SymusicCScore {
     const SymusicCKeySignature*  key_signatures;
     size_t                       key_signature_count;
     SymusicCTexts                markers;
-    /* 拥有型快照：release != NULL（只释放 private_data，绝不 free(self)，随后将 *self 清零）。
-     * 同步借用视图：release == NULL && private_data == NULL。 */
+    /* Owned snapshot: release != NULL (frees private_data only, never free(self), then zeroes *self).
+     * Borrowed synchronous view: release == NULL && private_data == NULL. */
     void (*release)(struct SymusicCScore* self);
     void* private_data;
 } SymusicCScore;
 
-/* Arrow 风格所有权转移：移动 *src 到 *dst（调用方确保 *dst 不持有未释放乐谱），
- * 并用零初始化结构体赋值清零 *src（严格符合 ISO C99 空函数指针语义，禁用 memset）。 */
+/* Arrow-style ownership transfer: moves *src to *dst (caller ensures *dst holds no unreleased score)
+ * and zero-initializes *src via struct assignment (ISO C99 null-pointer safe, never memset). */
 static inline void symusic_c_score_move(SymusicCScore* dst, SymusicCScore* src) {
     if (dst == src) return;
     *dst = *src;
@@ -1014,7 +1023,7 @@ static inline void symusic_c_score_move(SymusicCScore* dst, SymusicCScore* src) 
     *src = empty;
 }
 
-/* 纯 C99 无状态领域小函数（零链接，不依赖 <math.h> / -lm） */
+/* Pure C99 stateless domain helpers (zero linking, no <math.h> / -lm required) */
 static inline int symusic_is_valid_midi7(int64_t v) { return v >= 0 && v <= 127; }
 
 static inline int symusic_is_valid_pitch_bend(int64_t v) { return v >= -8192 && v <= 8191; }
@@ -1040,13 +1049,13 @@ static inline uint8_t symusic_key_tonic(int8_t fifths, uint8_t minor) {
     return (uint8_t)(r < 0 ? r + 12 : r);
 }
 
-/* mspq <= 0 时返回 0.0（与 symusic_qpm_to_mspq 非法返回 0 对称，杜绝除零）。 */
+/* Returns 0.0 if mspq <= 0 (symmetric with symusic_qpm_to_mspq returning 0 on invalid qpm). */
 static inline double symusic_mspq_to_qpm(int32_t mspq) {
     if (mspq <= 0) return 0.0;
     return 60000000.0 / (double)mspq;
 }
 
-/* 严格按远离零半舍五入（位级等价 std::round）；非法或越出 1..INT32_MAX 返回 0 */
+/* Bit-exact round half away from zero; returns 0 if qpm <= 0, NaN/Inf, or out of 1..INT32_MAX */
 static inline int32_t symusic_qpm_to_mspq(double qpm) {
     double  raw;
     int64_t trunc_val;
@@ -1071,7 +1080,7 @@ namespace symusic {
 class OwnedCScore { // 只移 RAII 所有者；可安全跨线程与交接 PyCapsule
 public:
     OwnedCScore() noexcept = default;
-    [[nodiscard]] static OwnedCScore from_raw(SymusicCScore&& raw) noexcept; // 接管 C/Rust/PyCapsule 所有者并清零 raw
+    [[nodiscard]] static OwnedCScore from_raw(SymusicCScore&& raw) noexcept; // requires an owned (release != NULL) or zeroed raw; adopts it & zeroes raw
     OwnedCScore(const OwnedCScore&)            = delete;
     OwnedCScore& operator=(const OwnedCScore&) = delete;
     OwnedCScore(OwnedCScore&&) noexcept;

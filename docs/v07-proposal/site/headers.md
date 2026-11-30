@@ -71,7 +71,7 @@ title: Headers & Spec
 
 ### 2. Architecture, Comments & Documentation Meta-Rules
 
-- **Architecture**: Unidirectional dependency Directed Acyclic Graph (DAG) (`bindings/*` → pure-MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`; companion `packages/*` over frozen `v1` `c_score_abi.h` / MIDI); single authority per rule; boundary validation; strict CQS + strong exception guarantee; values own / views borrow (`span`/`string_view` never stored); fixed 7-class error taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `runtime_error`, implicit `bad_alloc`; ban `range_error`, `length_error`, `ios_base::failure`); zero mutable globals, zero RTTI/`dynamic_cast`, zero `<iostream>` in core headers.
+- **Architecture**: Unidirectional dependency Directed Acyclic Graph (DAG) (`bindings/*` → pure-MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`; companion `packages/*` over frozen `v1` `c_score_abi.h` / MIDI); single authority per rule; boundary validation; strict CQS + strong exception guarantee; values own / views borrow (`span`/`string_view` never stored); fixed 8-class error taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `runtime_error`, `std::logic_error` (only for calls on a consumed `minimidi::MidiFileWriter`), implicit `bad_alloc`; ban `range_error`, `length_error`, `ios_base::failure`); zero mutable globals, zero RTTI/`dynamic_cast`, zero `<iostream>` in core headers.
 - **Comments**: English-only; write interface comment first (what it hides, contract, units, errors); inline comments explain invariants, units, ownership, and alignment/aliasing—never restate signatures, narrate edit history, or keep commented-out code; every `TODO` cites `ROADMAP.md`. Python docstrings live at the binding site (`kNameDoc`) and generate `_core.pyi`.
 - **Docs (`tessera-order` single-owner rule)**: Each fact lives in one owning doc (`conformance/semantics.md`, `docs/design/architecture.md`, `docs/design/evidence.md`, `docs/development/conventions.md`, `docs/development/ci.md`, `ROADMAP.md`, `AGENTS.md`). `skills/symusic/` uses plain CommonMark + GitHub tables only (zero Sphinx/MyST directives) and runs every example in CI.
 
@@ -667,6 +667,16 @@ extern template class detail::BasicScore<Tick, detail::ValueStorage>;
 extern template class detail::BasicScore<Quarter, detail::ValueStorage>;
 extern template class detail::BasicScore<Second, detail::ValueStorage>;
 
+extern template Score<Tick> Score<Tick>::to<Tick>(time_input_t<Tick>) const;
+extern template Score<Quarter> Score<Tick>::to<Quarter>(time_input_t<Quarter>) const;
+extern template Score<Second> Score<Tick>::to<Second>(time_input_t<Second>) const;
+extern template Score<Tick> Score<Quarter>::to<Tick>(time_input_t<Tick>) const;
+extern template Score<Quarter> Score<Quarter>::to<Quarter>(time_input_t<Quarter>) const;
+extern template Score<Second> Score<Quarter>::to<Second>(time_input_t<Second>) const;
+extern template Score<Tick> Score<Second>::to<Tick>(time_input_t<Tick>) const;
+extern template Score<Quarter> Score<Second>::to<Quarter>(time_input_t<Quarter>) const;
+extern template Score<Second> Score<Second>::to<Second>(time_input_t<Second>) const;
+
 } // namespace symusic
 ```
 
@@ -880,8 +890,8 @@ extern "C" {
 #define SYMUSIC_TTYPE_QUARTER 1u
 #define SYMUSIC_TTYPE_SECOND 2u
 
-/* 4-byte encoded time scalar: raw two's-complement int32_t (TICK) or IEEE-754 float32 (QUARTER/SECOND).
- * Stored as uint32_t and decoded via memcpy helpers below (zero union type-punning in C99 & C++20). */
+/* 4-byte encoded time scalar: raw two's-complement int32_t (TICK) or IEEE-754 float32 (QUARTER / SECOND).
+ * Stored as uint32_t and decoded via memcpy helpers below (zero union type-punning in C99 and C++20). */
 typedef uint32_t SymusicCTimeBits;
 
 static inline int32_t symusic_c_time_to_tick(SymusicCTimeBits bits) {
@@ -915,8 +925,8 @@ static inline int symusic_c_mul_overflow(size_t count, size_t elem_size, size_t*
     return 0;
 }
 
-/* Copying AoS event records: always populated as real typed arrays inside one self-contained arena
- * freed by release(self) (zero const void* casts, zero CoW pinning). */
+/* Self-contained AoS event structs allocated by the producer's copying snapshot arena.
+ * Consumers index typed arrays directly (track->notes[i]); `_pad` bytes are zero-initialized by the arena. */
 typedef struct {
     SymusicCTimeBits time_bits;
     SymusicCTimeBits duration_bits;
@@ -958,7 +968,7 @@ typedef struct {
 
 /* Variable-length UTF-8 text: Arrow-style offsets avoid N per-string allocations.
  * utf8_offsets has (count + 1) entries (NULL allowed when count == 0; check count < SIZE_MAX);
- * utf8_offsets[0] == 0, item i is utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]. */
+ * when count > 0, utf8_offsets[0] == 0 and item i is utf8_data[utf8_offsets[i]..utf8_offsets[i + 1]]. */
 typedef struct {
     size_t                  count;
     const SymusicCTimeBits* time_bits;
@@ -980,14 +990,13 @@ typedef struct {
     SymusicCTexts            lyrics;
 } SymusicCTrack;
 
-/* Self-contained copying snapshot: consumers require struct_size == sizeof(SymusicCScore) && abi_version == SYMUSIC_C_ABI_VERSION. */
 typedef struct SymusicCScore {
     size_t                       struct_size; /* must equal sizeof(SymusicCScore) */
     uint32_t                     abi_version; /* SYMUSIC_C_ABI_VERSION (1) */
     uint32_t                     flags;       /* reserved, must be 0 */
     int32_t                      tpq;         /* >= 1 */
     uint8_t                      ttype;       /* SYMUSIC_TTYPE_{TICK,QUARTER,SECOND} */
-    uint8_t                      _pad[3];     /* explicit alignment padding */
+    uint8_t                      _pad[3];
     const SymusicCTrack*         tracks;
     size_t                       track_count;
     const SymusicCTempo*         tempos;
@@ -1073,7 +1082,7 @@ namespace symusic {
 class OwnedCScore { // move-only RAII owner; safe across threads & PyCapsule hand-off
 public:
     OwnedCScore() noexcept = default;
-    [[nodiscard]] static OwnedCScore from_raw(SymusicCScore&& raw) noexcept; // adopts C/Rust/PyCapsule owner & zeroes raw
+    [[nodiscard]] static OwnedCScore from_raw(SymusicCScore&& raw) noexcept; // requires an owned (release != NULL) or zeroed raw; adopts it & zeroes raw
     OwnedCScore(const OwnedCScore&)            = delete;
     OwnedCScore& operator=(const OwnedCScore&) = delete;
     OwnedCScore(OwnedCScore&&) noexcept;

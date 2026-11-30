@@ -435,7 +435,7 @@ template<ColumnEvent E, typename... T>
 class OwnedCScore { // move-only RAII owner; safe across threads and PyCapsule hand-off
 public:
     OwnedCScore() noexcept = default;
-    [[nodiscard]] static OwnedCScore from_raw(SymusicCScore&& raw) noexcept; // adopts C/PyCapsule owner & zeroes raw
+    [[nodiscard]] static OwnedCScore from_raw(SymusicCScore&& raw) noexcept; // requires an owned (release != NULL) or zeroed raw; adopts it & zeroes raw
     OwnedCScore(const OwnedCScore&)            = delete;
     OwnedCScore& operator=(const OwnedCScore&) = delete;
     OwnedCScore(OwnedCScore&&) noexcept;
