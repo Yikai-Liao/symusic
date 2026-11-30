@@ -27,7 +27,7 @@ The [documentation index](docs/README.md) covers user-facing topics.
 Run from the repository root inside a virtual environment:
 
 ```sh
-git submodule update --init --recursive --depth 1     # once per clone or worktree
+python3 scripts/update_submodules.py                  # per clone or worktree, and after a pin changes
 uv pip install ".[test]" --config-settings-package symusic:cmake.define.SYMUSIC_FAST_BUILD=ON
 pytest -n auto tests
 cmake -S . -B ../symusic-build -DSYMUSIC_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug \

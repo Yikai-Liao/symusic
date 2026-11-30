@@ -52,6 +52,7 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     ("py_src/*", frozenset({"python"})),
     ("pyproject.toml", frozenset({"python", "wheels"})),
     ("MANIFEST.in", frozenset({"wheels"})),
+    ("scripts/update_submodules.py", frozenset()),
     ("scripts/*", frozenset({"python", "wheels"})),
     ("python/*", frozenset({"python"})),
     # pytest runs the guide pages' examples, the site includes them and the
@@ -73,6 +74,7 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     (".git-blame-ignore-revs", frozenset()),
     # Lint configuration: the lint job always runs.
     ("prek.toml", frozenset()),
+    ("paseo.json", frozenset()),
     ("clice.toml", frozenset()),
     (".clang-format", frozenset()),
     (".clang-tidy", frozenset()),

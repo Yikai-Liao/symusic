@@ -3,7 +3,7 @@
 macro(symusic_add_dependency name)
     if(NOT EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/${name}/CMakeLists.txt")
         message(FATAL_ERROR
-            "Missing ${name} submodule. Run git submodule update --init --recursive --depth 1."
+            "Missing ${name} submodule. Run python3 scripts/update_submodules.py."
         )
     endif()
     set(_symusic_restore_log_level FALSE)
