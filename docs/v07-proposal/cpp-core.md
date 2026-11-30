@@ -1,16 +1,16 @@
 # Native C++ API & Language Standard
 
-symusic 0.7 establishes a **pure MIT**, static-only, C++-first **C++20** core (`symusic::symusic`, default `ValueStorage`). The Python binding uses it in 0.7; the TypeScript binding uses its Wasm build on Node.js, Bun and browsers, and Go uses the C ABI ([JS & CLI direction](./js-cli.md)). Public headers under `include/symusic/` provide complete class declarations over stdlib-only `detail::ValueStorage` and depend solely on the C++20 standard library: `minimidi` and `{fmt}` are `PRIVATE` implementation dependencies, out-of-line storage-generic `*_impl.h` member definitions live in repo-private `src/`, and the core links no `pyvec`, no `zpp_bits` (kept private inside `bindings/python/` for same-version pickles), no `libcurl`/TLS, no `dlopen`/`Threads`, and nothing under the GPL or LGPL (FluidSynth and ABC live in separately packaged `packages/{symusic-fluidsynth,symusic-abc}/`; legacy 0.6 `prestosynth` is dropped from `symusic`). Behaviour that every binding must reproduce, such as clip windows, rounding and MIDI export, is specified once in [semantics.md](./semantics.md); this page gives the C++ spelling.
+symusic 0.7 establishes a **pure MIT**, static-only, C++-first **C++20** core (`symusic::symusic`, every event list a `std::vector`). The Python binding uses it in 0.7; the TypeScript binding uses its Wasm build on Node.js, Bun and browsers, and Go uses the C ABI ([JS & CLI direction](./js-cli.md)). Public headers under `include/symusic/` provide complete class declarations and depend solely on the C++20 standard library: `minimidi` and `{fmt}` are `PRIVATE` implementation dependencies, out-of-line member definitions and the event-range algorithms they share with the Python binding live in repo-private `src/*_impl.h`, and the core links no `pyvec`, no `zpp_bits` (kept private inside `bindings/python/` for same-version pickles), no `libcurl`/TLS, no `dlopen`/`Threads`, and nothing under the GPL or LGPL (FluidSynth and ABC live in separately packaged `packages/{symusic-fluidsynth,symusic-abc}/`; legacy 0.6 `prestosynth` is dropped from `symusic`). Behaviour that every binding must reproduce, such as clip windows, rounding and MIDI export, is specified once in [semantics.md](./semantics.md); this page gives the C++ spelling.
 
 ## Layered Architecture
 
 ```text
-bindings/python (nanobind + pyvec v0.2 SharedStorage + private zpp_bits SYMZ v2 pickle; lazy extras for packages/*)
+bindings/python (nanobind + own py::Score/py::Track over pyvec v0.2 + private zpp_bits SYMZ v2 pickle; lazy extras for packages/*)
 bindings/js (TS model + Wasm MIDI I/O on all JS hosts)   bindings/c & bindings/go (Go structs + cgo)   C++ (find_package)
         │                                                           │                         │
         └─────────────────────────────┬─────────────────────────────┴─────────────────────────┘
                                       ▼
-       symusic::symusic  (Pure MIT Static C++20 Core · ValueStorage · Stdlib-Only Headers · 0 GPL/LGPL)
+       symusic::symusic  (Pure MIT Static C++20 Core · std::vector · Stdlib-Only Headers · 0 GPL/LGPL)
              Score<T> · Track · Event · EventColumns<E> · Pianoroll · AudioBuffer/WAV · c_score_abi.h (v1)
         ┌─────────────────────────────┴─────────────────────────────┐
         ▼                                                           ▼
@@ -31,7 +31,7 @@ bindings/js (TS model + Wasm MIDI I/O on all JS hosts)   bindings/c & bindings/g
 
 ## Proposed C++ 0.7 API Synopsis
 
-Complete public C++20 declarations for every proposed and changed type in `namespace symusic`. `symusic::symusic` is a **static-only** C++20 library (no Windows `BUILD_SHARED_LIBS=ON` DLL export macros; the 0.8+ C99 engine `bindings/c/` provides a clean C shared-library boundary without STL types). `TType` is **closed** to `Tick`, `Quarter`, and `Second` (`Score<CustomUnit>` fails at concept check, never at link time). Public headers declare the complete class templates `detail::BasicTrack<T, S>` and `detail::BasicScore<T, S>` over stdlib-only `detail::ValueStorage` so callers can construct values, access fields, and instantiate `std::vector<Track<T>>`, while **out-of-line member function definitions** live in repo-private `src/*_impl.h` and are explicitly instantiated per unit. Public `symusic::Track<T = Tick>` and `symusic::Score<T = Tick>` alias `detail::BasicTrack<T, detail::ValueStorage>` and `detail::BasicScore<T, detail::ValueStorage>` so the storage policy never enters caller signatures. The behaviour behind each declaration is in [semantics.md](./semantics.md).
+Complete public C++20 declarations for every proposed and changed type in `namespace symusic`. `symusic::symusic` is a **static-only** C++20 library (no Windows `BUILD_SHARED_LIBS=ON` DLL export macros; the 0.8+ C99 engine `bindings/c/` provides a clean C shared-library boundary without STL types). `TType` is **closed** to `Tick`, `Quarter`, and `Second` (`Score<CustomUnit>` fails at concept check, never at link time). Public headers declare the complete class templates `symusic::Track<T = Tick>` and `symusic::Score<T = Tick>`, whose only template parameter is the unit and whose event lists are `std::vector`, so callers can construct values, access fields, and instantiate `std::vector<Track<T>>`, while **out-of-line member function definitions** live in repo-private `src/*_impl.h` and are explicitly instantiated per unit. The Python binding keeps its own `py::Track`/`py::Score` over pyvec and calls the same event-range algorithms ([roadmap](../../ROADMAP.md#architecture)). The behaviour behind each declaration is in [semantics.md](./semantics.md).
 
 ### Time Units, Concepts, Enums & Options
 
@@ -253,16 +253,13 @@ extern template struct Note<Second>; // ... and likewise for all 8 events
 
 `Track::end` and `ops::end` use `std::numeric_limits<f32>::lowest()` for negative floating-point timestamps. An empty track returns `0`.
 
-No `*_inplace` methods, no `trim()`, no `ScoreNative`/`TrackNative`, no `serialize()`/`deserialize()`, no `copy()`. Installed headers (`include/symusic/detail/storage.h`, `track.h`, `score.h`) provide the **complete class template declarations** of `detail::BasicTrack<T, S>` and `detail::BasicScore<T, S>` over stdlib-only `detail::ValueStorage`, plus `extern template` declarations (for `ValueStorage` and all 9 `to<To>()` specializations) and public aliases `Track<T = Tick>` / `Score<T = Tick>` (shown expanded for `ValueStorage` below). Only the **out-of-line member function definitions** live in repo-private `src/*_impl.h` and are explicitly instantiated in `src/`. Mutators return `void` with the strong exception guarantee; transforms are `[[nodiscard]] const` and return a fresh value that shares nothing with the receiver, even when nothing changes (`to<Tick>()` on a `Tick` score, `resample()` to the same `tpq`).
+No `*_inplace` methods, no `trim()`, no `ScoreNative`/`TrackNative`, no `serialize()`/`deserialize()`, no `copy()`. Installed headers (`track.h`, `score.h`) provide the **complete class template declarations** of `Track<T = Tick>` and `Score<T = Tick>` below, plus `extern template` declarations for each unit and all 9 `to<To>()` specializations. Only the **out-of-line member function definitions** live in repo-private `src/*_impl.h` and are explicitly instantiated in `src/`. Mutators return `void` with the strong exception guarantee; transforms are `[[nodiscard]] const` and return a fresh value that shares nothing with the receiver, even when nothing changes (`to<Tick>()` on a `Tick` score, `resample()` to the same `tpq`).
 
 ```cpp
 namespace symusic {
 
-// Complete class template detail::BasicTrack<T, S> is declared in include/symusic/track.h
-// (with out-of-line method bodies in repo-private src/track_impl.h, explicitly instantiated in src/).
-// Public single-parameter alias:
-//   template<TType T = Tick> using Track = detail::BasicTrack<T, detail::ValueStorage>;
-// Expanded view for S = detail::ValueStorage:
+// Declared in include/symusic/track.h; out-of-line method bodies in repo-private
+// src/track_impl.h, explicitly instantiated in src/.
 template<TType T = Tick>
 struct Track {
     using ttype = T;
@@ -310,11 +307,8 @@ struct Track {
 template<TType T>
 std::ostream& operator<<(std::ostream& os, const Track<T>& track);
 
-// Complete class template detail::BasicScore<T, S> is declared in include/symusic/score.h
-// (with out-of-line method bodies in repo-private src/score_impl.h, explicitly instantiated in src/).
-// Public single-parameter alias:
-//   template<TType T = Tick> using Score = detail::BasicScore<T, detail::ValueStorage>;
-// Expanded view for S = detail::ValueStorage:
+// Declared in include/symusic/score.h; out-of-line method bodies in repo-private
+// src/score_impl.h, explicitly instantiated in src/.
 template<TType T = Tick>
 class Score {
 public:
@@ -384,7 +378,7 @@ std::ostream& operator<<(std::ostream& os, const Score<T>& score);
 
 ### Free Operations, `EventColumns`, `Pianoroll` & Audio/WAV (`ops.h`, `conversion.h`, `soa.h`, `pianoroll.h`, `audio.h`)
 
-Because `ValueStorage` uses plain `std::vector`, track-list sorting, event-span sorting, and point/batch time-map queries are provided as free functions in `namespace symusic`; legacy mutating free functions (`ops::clip`, `ops::trim`, `ops::clip_with_sentinel`, `ops::adjust_time`) and raw file/serialization helpers (`read_file`, `write_file`, `read_score_file`, `read_score`, `serialize`, `deserialize`) are removed from the public surface.
+Because event lists are plain `std::vector`, track-list sorting, event-span sorting, and point/batch time-map queries are provided as free functions in `namespace symusic`; legacy mutating free functions (`ops::clip`, `ops::trim`, `ops::clip_with_sentinel`, `ops::adjust_time`) and raw file/serialization helpers (`read_file`, `write_file`, `read_score_file`, `read_score`, `serialize`, `deserialize`) are removed from the public surface.
 
 `EventColumns<E>` is header-only inline in `soa.h` (stdlib-only, zero `extern template` boilerplate), covers every numeric event (`TextEvent` is excluded, matching `to_numpy()`), and pairs with `events_from_columns<E>(...)`, the single core validation authority backing Python `from_numpy` and JS `fromColumns`.
 
@@ -395,7 +389,7 @@ A pianoroll stores one dense `vec<pianoroll_t>` (`u8`) array in row-major order,
 ```cpp
 namespace symusic {
 
-// Vector/span operations for ValueStorage callers (default keys from semantics.md#sort-keys)
+// Vector/span operations (default keys from semantics.md#sort-keys)
 template<TType T>
 void sort_tracks(vec<Track<T>>& tracks, SortOrder order = SortOrder::Ascending);
 template<TimeEvent E>

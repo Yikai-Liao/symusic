@@ -81,7 +81,7 @@ public:
     [[nodiscard]] handle_type pop(std::size_t pos);        // Remove and return handle
     void                      erase(std::size_t pos);
     template<typename Pred>
-    std::size_t               erase_if(Pred pred);         // Single-pass O(N) compaction (StoragePolicy)
+    std::size_t               erase_if(Pred pred);         // Single-pass O(N) compaction
     void                      clear() noexcept;
 
     // Bulk extend & single-pass O(N) slice operations (safe on self-alias `a.extend_shared(a)` / `a[:] = a`)

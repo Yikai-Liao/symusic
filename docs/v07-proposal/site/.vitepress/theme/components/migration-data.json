@@ -599,8 +599,8 @@
     "cat": "C++ Core & Storage",
     "old": "ScoreNative<Tick>\nto_native(shared) / to_shared(native)",
     "new": "Score<Tick>  // single template arg",
-    "note": "废除 pyvec 与 *Native 双套类型：公开单模板参数 Score<T = Tick>（固定 ValueStorage），Python 内部独占 pyvec v0.2（pyvec::PyVec）。",
-    "noteEn": "Drops pyvec and *Native types from the C++ core. Public C++ exposes single-parameter Score<T = Tick> and Track<T = Tick> over detail::ValueStorage (std::vector), keeping storage-generic detail::BasicScore<T, S> and detail::BasicTrack<T, S> internal; bindings/python/ supplies SharedStorage backed by pyvec v0.2 (pyvec::PyVec)."
+    "note": "C++ 核心去掉 pyvec 与 *Native 双套类型：Score<T = Tick> 与 Track<T = Tick> 只带时间单位参数，事件列表为 std::vector，轨道为 vec<Track<T>>，复制即全部复制。bindings/python/ 在 pyvec v0.2（pyvec::PyVec）上自建一层类。",
+    "noteEn": "Drops pyvec and the *Native types from the C++ core. Score<T = Tick> and Track<T = Tick> take only the unit, hold every event list as std::vector and tracks as vec<Track<T>>, and copy everything when copied. bindings/python/ keeps its own classes over pyvec v0.2 (pyvec::PyVec)."
   },
   {
     "lang": "C++",

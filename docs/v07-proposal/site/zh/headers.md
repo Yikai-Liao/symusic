@@ -28,9 +28,9 @@ title: 头文件与规范
       items: [
         { id: 'symusic-mtype', label: 'mtype.h · time_unit.h', path: 'include/symusic/mtype.h 与 time_unit.h', badge: '0.7', tone: 'green', summary: '别名（u8..f64、vec）、Tick/Quarter/Second 单位、封闭 C++20 概念、ParseError、ByteOverflow/枚举与选项结构体。' },
         { id: 'symusic-event', label: 'event.h', path: 'include/symusic/event.h', badge: '0.7', tone: 'green', summary: '空标签基类 TimeStamp<T> + 全 8 个事件显式首字段 time（标准布局）、原生宽 i64/f64 范围校验入参。' },
-        { id: 'symusic-track', label: 'track.h', path: 'include/symusic/track.h', badge: '0.7', tone: 'green', summary: '公开单参数 using Track<T = Tick>（ValueStorage）、按需派生 CC64 pedals()、严格命令查询分离（Command-Query Separation, CQS）。' },
+        { id: 'symusic-track', label: 'track.h', path: 'include/symusic/track.h', badge: '0.7', tone: 'green', summary: '基于 std::vector 的类模板 Track<T = Tick>、按需派生 CC64 pedals()、严格命令查询分离（Command-Query Separation, CQS）。' },
         { id: 'symusic-score', label: 'score.h', path: 'include/symusic/score.h', badge: '0.7', tone: 'green', summary: '公开单参数 Score<T = Tick>、只读 tpq()、from_midi/read_midi/to_midi/write_midi 与 clip/adjust_time/to/resample/pianoroll。' },
-        { id: 'symusic-ops',   label: 'ops.h · conversion.h', path: 'include/symusic/ops.h 与 conversion.h', badge: '0.7', tone: 'green', summary: '面向 ValueStorage 的自由辅助函数：sort_tracks、sort_events、is_sorted、convert_time 与批量 convert_times。' },
+        { id: 'symusic-ops',   label: 'ops.h · conversion.h', path: 'include/symusic/ops.h 与 conversion.h', badge: '0.7', tone: 'green', summary: '基于 std::vector 与 std::span 的自由辅助函数：sort_tracks、sort_events、is_sorted、convert_time 与批量 convert_times。' },
         { id: 'symusic-soa',   label: 'soa.h · pianoroll.h', path: 'include/symusic/soa.h 与 pianoroll.h', badge: '0.7', tone: 'green', summary: '纯头文件内联 EventColumns<E> + events_from_columns（取代 8 个 *Arr 结构体），以及可拷贝 vec<u8> 支撑的 TrackPianoroll / ScorePianoroll（O(1) take()）。' },
         { id: 'symusic-audio', label: 'audio.h', path: 'include/symusic/audio.h', badge: '0.7 MIT', tone: 'green', summary: '零依赖纯 MIT 的 AudioBuffer、RenderOptions 与 to_wav()/write_wav()，供配套合成包共享（FluidSynth 位于 packages/symusic-fluidsynth/）。' },
         { id: 'symusic-c-abi', label: 'c_score_abi.h · c_score.h', path: 'include/symusic/c_score_abi.h（永久冻结 v1 纯 C99 ABI）与 c_score.h（C++20 RAII）', badge: 'v1 ABI', tone: 'blue', summary: '永久冻结 v1 纯 C99 拷贝型结构体数组（AoS）快照（真实类型指针、借用/拥有状态）+ 无状态内联函数（c_score_abi.h），配极简 C++20 RAII 桥接（OwnedCScore / to_c_score）与 Python Score.from_c_score。' }
@@ -62,7 +62,7 @@ title: 头文件与规范
 | **C++ 函数、变量与公开字段** | `snake_case` | `shift_time`、`min_duration`、`note_count`；禁止 `get_` 前缀、`*_inplace`、随意缩写（`dur`、`vel`、`num`），仅保留 MIDI 行业单位（`tpq`、`qpm`、`mspq`）与 `ttype` |
 | **私有 `class` 成员变量** | `snake_case_`（尾部下划线） | `tpq_`、`ext_owners_`；禁止前导 `_[A-Z]` 与双下划线 `__`（C++ 保留标识符） |
 | **常量（`constexpr` / `static const`）** | `kPascalCase` | `kDefaultTpq`、`kPageCap`、`kSortDoc` |
-| **模板参数** | `PascalCase`；固定 `T` 时间单位、`E` 事件、`S` 存储策略 | `template<TType T>`、`template<TimeEvent E>`、`template<TType T, StoragePolicy S>` |
+| **模板参数** | `PascalCase`；固定 `T` 时间单位、`E` 事件、`R` 区间 | `template<TType T>`、`template<TimeEvent E>`、`template<std::ranges::input_range R>` |
 | **布尔谓词** | 领域类型统一 `is_*`（`is_empty`、`is_silent`、`is_sorted`） | 序列容器（`std::vector`、`pyvec::PyVec`）保留 `.empty()`；各语言绑定按宿主习惯映射（JS `isEmpty()`、Go `IsEmpty()`） |
 | **动词与 I/O** | `void` 原地修改；`[[nodiscard]] const` 返回新值；内存用 `from_*`/`to_*`，文件与流用 `read_*`/`write_*` | 禁止 `inplace=` 开关与流式 `return *this` 链式调用；用聚合 `*Options` 结构体取代位置 `bool` 标志 |
 | **宏** | `<REPO>_UPPER_CASE`（`SYMUSIC_*`、`MINIMIDI_*`、`PYVEC_*`） | 仅限平台/编译器条件宏（如 `SYMUSIC_COLD`）；禁止代码生成宏（`REPEAT_ON`、X-macro） |
@@ -181,9 +181,8 @@ symusic/                              # 纯 MIT 静态核心（根 LICENSE = MIT
       audio.h                         # [新增] 纯 MIT AudioBuffer、RenderOptions、to_wav/write_wav
       c_score_abi.h                   # [新增] 永久冻结 v1 纯 C99 拷贝型 AoS 快照 ABI
       c_score.h                       # [新增] 极简 C++20 RAII 桥接（OwnedCScore / to_c_score）
-      detail/                         # 仅供公开声明所需的纯标准库 storage.h 内部辅助
   src/                                # 纯 MIT 静态 C++20 源码 + 仓内私有 *_impl.h
-    *_impl.h                          # [迁移] 存储泛化 BasicScore/BasicTrack/ops 模板
+    *_impl.h                          # [迁移] Score/Track/ops 类外实现 + 与 bindings/python 共用的事件区间算法
     io/                               # [迁移] 私有 minimidi 适配器（无公开 include/symusic/io/）
     repr.cpp                          # [迁移] 私有 {fmt} 格式化实现（无公开 include/symusic/repr.h）
   bindings/                           # [新增] 多语言绑定根目录（取代顶层 py_src/ 与 python/）
@@ -491,39 +490,35 @@ extern template struct Note<Second>; // 其余 7 个事件同理
 #include <span>
 #include <string>
 
-#include "symusic/detail/storage.h"
 #include "symusic/event.h"
 #include "symusic/pianoroll.h"
 
 namespace symusic {
 
 // 安装头提供纯标准库完整类模板声明，类外成员实现留在仓内私有 src/track_impl.h 并显式实例化。
-namespace detail {
-template<TType T, StoragePolicy S>
-struct BasicTrack {
+template<TType T = Tick>
+struct Track {
     using ttype = T;
     using unit  = typename T::unit;
-    template<typename E>
-    using Vec = typename S::template Vec<E>;
 
     std::string           name;
     u8                    program = 0; // 0..127
     bool                  is_drum = false;
-    Vec<Note<T>>          notes;
-    Vec<ControlChange<T>> controls;
-    Vec<PitchBend<T>>     pitch_bends;
-    Vec<TextEvent<T>>     lyrics; // 移除了存储态 pedals，统一由 pedals() 派生
+    vec<Note<T>>          notes;
+    vec<ControlChange<T>> controls;
+    vec<PitchBend<T>>     pitch_bends;
+    vec<TextEvent<T>>     lyrics; // 移除了存储态 pedals，统一由 pedals() 派生
 
-    BasicTrack() = default;
-    explicit BasicTrack(std::string name, i64 program = 0, bool is_drum = false);
-    BasicTrack(
+    Track() = default;
+    explicit Track(std::string name, i64 program = 0, bool is_drum = false);
+    Track(
         std::string           name,
         i64                   program,
         bool                  is_drum,
-        Vec<Note<T>>          notes,
-        Vec<ControlChange<T>> controls,
-        Vec<PitchBend<T>>     pitch_bends,
-        Vec<TextEvent<T>>     lyrics
+        vec<Note<T>>          notes,
+        vec<ControlChange<T>> controls,
+        vec<PitchBend<T>>     pitch_bends,
+        vec<TextEvent<T>>     lyrics
     );
 
     [[nodiscard]] unit          start() const;
@@ -532,34 +527,29 @@ struct BasicTrack {
     [[nodiscard]] vec<Pedal<T>> pedals() const; // 从 controls 中的 CC64 派生
     [[nodiscard]] std::string   to_string() const;
     [[nodiscard]] std::string   summary() const;
-    bool                        operator==(const BasicTrack& other) const;
+    bool                        operator==(const Track& other) const;
 
     void sort(SortOrder order = SortOrder::Ascending);
     void shift_time(time_input_t<T> offset);
     void shift_pitch(i64 offset);
     void shift_velocity(i64 offset);
 
-    [[nodiscard]] BasicTrack clip(
+    [[nodiscard]] Track clip(
         time_input_t<T> start, time_input_t<T> end, const ClipOptions& opts = {}
     ) const;
-    [[nodiscard]] BasicTrack adjust_time(
+    [[nodiscard]] Track adjust_time(
         std::span<const unit> original, std::span<const unit> target
     ) const;
     [[nodiscard]] TrackPianoroll pianoroll(const PianorollOptions& opts = {}) const
         requires std::same_as<T, Tick>;
 };
-} // namespace detail
-
-// 公开单参数别名，底层使用 std::vector（ValueStorage）
-template<TType T = Tick>
-using Track = detail::BasicTrack<T, detail::ValueStorage>;
 
 template<TType T>
 std::ostream& operator<<(std::ostream& os, const Track<T>& track);
 
-extern template struct detail::BasicTrack<Tick, detail::ValueStorage>;
-extern template struct detail::BasicTrack<Quarter, detail::ValueStorage>;
-extern template struct detail::BasicTrack<Second, detail::ValueStorage>;
+extern template struct Track<Tick>;
+extern template struct Track<Quarter>;
+extern template struct Track<Second>;
 
 } // namespace symusic
 ```
@@ -582,39 +572,35 @@ extern template struct detail::BasicTrack<Second, detail::ValueStorage>;
 namespace symusic {
 
 // 安装头提供纯标准库完整类模板声明，类外成员实现留在仓内私有 src/score_impl.h 并显式实例化。
-namespace detail {
-template<TType T, StoragePolicy S>
-class BasicScore {
+template<TType T = Tick>
+class Score {
 public:
     using ttype      = T;
     using unit       = typename T::unit;
-    using track_type = BasicTrack<T, S>;
-    template<typename E>
-    using Vec      = typename S::template Vec<E>;
-    using TrackVec = typename S::template TrackVec<T>;
+    using track_type = Track<T>;
 
-    TrackVec              tracks;
-    Vec<TimeSignature<T>> time_signatures;
-    Vec<KeySignature<T>>  key_signatures;
-    Vec<Tempo<T>>         tempos;
-    Vec<TextEvent<T>>     markers;
+    vec<Track<T>>         tracks;
+    vec<TimeSignature<T>> time_signatures;
+    vec<KeySignature<T>>  key_signatures;
+    vec<Tempo<T>>         tempos;
+    vec<TextEvent<T>>     markers;
 
-    BasicScore() = default;       // tpq() == 960
-    explicit BasicScore(i64 tpq); // >= 1
-    BasicScore(
+    Score() = default;       // tpq() == 960
+    explicit Score(i64 tpq); // >= 1
+    Score(
         i64                   tpq,
-        TrackVec              tracks,
-        Vec<TimeSignature<T>> time_signatures,
-        Vec<KeySignature<T>>  key_signatures,
-        Vec<Tempo<T>>         tempos,
-        Vec<TextEvent<T>>     markers
+        vec<Track<T>>         tracks,
+        vec<TimeSignature<T>> time_signatures,
+        vec<KeySignature<T>>  key_signatures,
+        vec<Tempo<T>>         tempos,
+        vec<TextEvent<T>>     markers
     );
 
     // 核心 MIDI：内存编解码（from_*/to_*）与文件 I/O（read_*/write_*）分清，移除 DataFormat 枚举
-    [[nodiscard]] static BasicScore from_midi(
+    [[nodiscard]] static Score from_midi(
         std::span<const u8> bytes, const MidiReadOptions& opts = {}
     );
-    [[nodiscard]] static BasicScore read_midi(
+    [[nodiscard]] static Score read_midi(
         const std::filesystem::path& path, const MidiReadOptions& opts = {}
     );
     [[nodiscard]] vec<u8> to_midi() const; // 要求 tpq() 在 1..32767
@@ -630,40 +616,35 @@ public:
     [[nodiscard]] vec<unit>   downbeats(time_input_t<T> start = 0) const;
     [[nodiscard]] std::string to_string() const;
     [[nodiscard]] std::string summary() const;
-    bool                      operator==(const BasicScore& other) const;
+    bool                      operator==(const Score& other) const;
 
     void sort(SortOrder order = SortOrder::Ascending);
     void shift_time(time_input_t<T> offset);
     void shift_pitch(i64 offset);
     void shift_velocity(i64 offset);
 
-    [[nodiscard]] BasicScore clip(
+    [[nodiscard]] Score clip(
         time_input_t<T> start, time_input_t<T> end, const ClipOptions& opts = {}
     ) const;
-    [[nodiscard]] BasicScore adjust_time(
+    [[nodiscard]] Score adjust_time(
         std::span<const unit> original, std::span<const unit> target
     ) const;
     template<TType To>
-    [[nodiscard]] BasicScore<To, S> to(time_input_t<To> min_duration = 0) const;
-    [[nodiscard]] BasicScore<Tick, S> resample(i64 tpq, i64 min_duration = 0) const;
+    [[nodiscard]] Score<To> to(time_input_t<To> min_duration = 0) const;
+    [[nodiscard]] Score<Tick> resample(i64 tpq, i64 min_duration = 0) const;
     [[nodiscard]] ScorePianoroll pianoroll(const PianorollOptions& opts = {}) const
         requires std::same_as<T, Tick>;
 
 private:
     i32 tpq_ = 960;
 };
-} // namespace detail
-
-// 公开单参数别名，底层使用 std::vector（ValueStorage）
-template<TType T = Tick>
-using Score = detail::BasicScore<T, detail::ValueStorage>;
 
 template<TType T>
 std::ostream& operator<<(std::ostream& os, const Score<T>& score);
 
-extern template class detail::BasicScore<Tick, detail::ValueStorage>;
-extern template class detail::BasicScore<Quarter, detail::ValueStorage>;
-extern template class detail::BasicScore<Second, detail::ValueStorage>;
+extern template class Score<Tick>;
+extern template class Score<Quarter>;
+extern template class Score<Second>;
 
 extern template Score<Tick> Score<Tick>::to<Tick>(time_input_t<Tick>) const;
 extern template Score<Quarter> Score<Tick>::to<Quarter>(time_input_t<Quarter>) const;
@@ -692,7 +673,7 @@ extern template Score<Second> Score<Second>::to<Second>(time_input_t<Second>) co
 
 namespace symusic {
 
-// ops.h — 面向 ValueStorage 调用方的向量/切片操作（排序键定义见 conformance/semantics.md）
+// ops.h — 向量/切片操作（排序键定义见 conformance/semantics.md）
 template<TType T>
 void sort_tracks(vec<Track<T>>& tracks, SortOrder order = SortOrder::Ascending);
 

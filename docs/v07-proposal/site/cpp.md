@@ -7,7 +7,7 @@ title: C++ Core
   version="0.7 · C++20"
   versionTone="green"
   title="C++ Core"
-  summary="Pure-MIT static-only stdlib-only C++20 public headers (zero GPL/LGPL, zero dlopen/Threads), ValueStorage (std::vector), strict Command-Query Separation (CQS), and companion packages/* over frozen v1 c_score_abi.h."
+  summary="Pure-MIT static-only stdlib-only C++20 public headers (zero GPL/LGPL, zero dlopen/Threads), std::vector event lists, strict Command-Query Separation (CQS), and companion packages/* over frozen v1 c_score_abi.h."
 />
 
 <div class="rev-strip">
@@ -63,8 +63,8 @@ title: C++ Core
 
 <SideBySide
   oldLabel="0.6 Dual Structs"
-  newLabel="0.7 Single Impl + Public using Alias"
-  summary="Keeps one internal BasicScore<T, S> (SharedStorage for Python, ValueStorage for C++); public headers expose single-param using Score<T>, removing ScoreNative and to_native()."
+  newLabel="0.7 One Core Class + Python Layer"
+  summary="The core keeps one Score<T> over std::vector, removing ScoreNative and to_native(); the Python binding keeps its own py::Score<T> over pyvec and calls the same event-range algorithms."
 >
 <template #old>
 
@@ -88,20 +88,26 @@ struct ScoreNative {
 <template #new>
 
 ```cpp
-// Complete class declarations live in include/symusic/ (stdlib-only);
-// out-of-line member definitions live in repo-private src/score_impl.h (explicitly instantiated in static symusic::symusic)
-namespace symusic::detail {
-template<TType T, StoragePolicy S>
-class BasicScore { /* complete class declaration; see Score · Track tab */ };
-}
-
-// Public header (include/symusic/score.h, single template parameter alias)
+// include/symusic/score.h (stdlib-only); out-of-line member definitions live in
+// repo-private src/score_impl.h (explicitly instantiated in static symusic::symusic)
 namespace symusic {
 template<TType T = Tick>
-using Track = detail::BasicTrack<T, detail::ValueStorage>;
+class Score {
+public:
+    vec<Track<T>> tracks;
+    vec<Tempo<T>> tempos;
+    // complete class declaration; see Score · Track tab
+};
+}
 
-template<TType T = Tick>
-using Score = detail::BasicScore<T, detail::ValueStorage>;
+// bindings/python only: its own classes over pyvec
+namespace symusic::py {
+template<TType T>
+class Score {
+public:
+    shared<pyvec::PyVec<shared<Track<T>>>> tracks;
+    shared<pyvec::PyVec<Tempo<T>>>         tempos;
+};
 }
 ```
 
@@ -116,7 +122,7 @@ using Score = detail::BasicScore<T, detail::ValueStorage>;
 include/symusic/            # Pure-MIT public C++20 declarations (stdlib-only) + frozen v1 C99 c_score_abi.h & c_score.h (0.7)
 src/                        # Pure-MIT static C++20 sources + repo-private *_impl.h + private MIDI wire unit (0 GPL/LGPL/dlopen)
 bindings/
-  python/                   # nanobind + pyvec v0.2 SharedStorage + private zpp_bits SYMZ v2 pickle; PEP 562 lazy exports for packages/*
+  python/                   # nanobind + own py::Score/py::Track over pyvec v0.2 + private zpp_bits SYMZ v2 pickle; PEP 562 lazy exports for packages/*
   js/                       # TypeScript model + Wasm MIDI I/O on Node.js, Bun and browsers (0.8+)
   c/                        # Pure-MIT C99 MIDI/WAV engine library (bindings/c/include/symusic_c.h, 0.8+)
   go/                       # Native Go structs + Go-to-C bridge (cgo) over bindings/c (0.8+)
@@ -140,7 +146,7 @@ CMakePresets.json & cmake/  # Standard presets (dev/debug/asan-ubsan/coverage/re
 |---|---|
 | **Naming** | `PascalCase` types, `snake_case` functions/members, trailing `_` on private `class` members (`tpq_`), `kPascalCase` constants; no `get_` prefix; uniform `is_empty()` / `is_silent()` / `is_sorted()` (STL `.empty()` on sequence containers only). |
 | **Headers** | Public `include/symusic/` uses C++20 stdlib only (`<iosfwd>` in headers, `<ostream>` in `.cpp`); heavy `*_impl.h` and `shift_time` live in repo-private `src/` while `EventColumns<E>` and `events_from_columns` stay header-only inline; no `using namespace` in headers; strict include-what-you-use. `repr.h` has no global `fmt::formatter<std::shared_ptr<T>>` specialization, which is an ODR hazard for host projects using `fmt`. |
-| **Ownership** | Pure `ValueStorage` (`std::vector`) by default; non-owning `std::span` / `std::string_view`, explicit `const std::filesystem::path&`, aggregate `*Options` structs (never bool flag chains). |
+| **Ownership** | Plain `std::vector` values; non-owning `std::span` / `std::string_view`, explicit `const std::filesystem::path&`, aggregate `*Options` structs (never bool flag chains). |
 | **Errors** | 8-class taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `runtime_error`, `std::logic_error` (only for calls on a consumed `minimidi::MidiFileWriter`), implicit `bad_alloc`); bans `range_error`, `length_error`, `ios_base::failure`. |
 | **Safety** | `[[nodiscard]]`, `const`-correctness, `noexcept` where non-throwing, `std::uninitialized_copy` + `std::launder`, zero union or `reinterpret_cast` type punning, checked wide narrowing. |
 | **Integers** | Standalone `minimidi` and `pyvec` use `std::uint*_t` / `std::int*_t`; `symusic` keeps `u8..f64` inside `namespace symusic` and drops `using size_t` pollution. |
@@ -154,7 +160,7 @@ CMakePresets.json & cmake/  # Standard presets (dev/debug/asan-ubsan/coverage/re
 <template #score>
 
 <div class="rev-strip">
-  <span><strong>Single-class note:</strong> Only one template implementation exists (<code>detail::BasicScore&lt;T, S&gt;</code> and <code>detail::BasicTrack&lt;T, S&gt;</code>); public headers export <code>using Score&lt;T = Tick&gt; = detail::BasicScore&lt;T, detail::ValueStorage&gt;</code> (where <code>S::Vec&lt;E&gt;</code> is <code>std::vector&lt;E&gt;</code>), shown in full below.</span>
+  <span><strong>Single-class note:</strong> The core has one class template per concept, <code>Score&lt;T = Tick&gt;</code> and <code>Track&lt;T = Tick&gt;</code>, whose event lists are <code>std::vector</code>; it is shown in full below. The Python binding keeps its own <code>py::Score</code> and <code>py::Track</code> over pyvec.</span>
 </div>
 
 <div class="rev-strip">
@@ -165,7 +171,7 @@ CMakePresets.json & cmake/  # Standard presets (dev/debug/asan-ubsan/coverage/re
 
 <SideBySide
   oldLabel="0.6 score.h"
-  newLabel="0.7 score.h (BasicScore<T, S> + using Score)"
+  newLabel="0.7 score.h (Score<T>)"
   summary="Read-only tpq() (ticks per quarter), drops *_inplace / trim / parse<F> / dumps<F>, takes range-checked native i64/f64 time inputs."
 >
 <template #old>
@@ -215,34 +221,31 @@ struct Score {
 <template #new>
 
 ```cpp
-// Single template class (public header binds S = ValueStorage -> std::vector)
+// Out-of-line member definitions live in repo-private src/score_impl.h
 // time_input_t<T> = i64 for Tick, f64 for Quarter/Second (range-checked before narrowing)
-namespace detail {
-template<TType T, StoragePolicy S>
-class BasicScore {
+template<TType T = Tick>
+class Score {
 public:
     using ttype      = T;
     using unit       = typename T::unit;
-    using track_type = BasicTrack<T, S>;
-    template<typename E> using Vec = typename S::template Vec<E>;
-    using TrackVec   = typename S::template TrackVec<T>; // vec<Track> vs shared<vec<shared<Track>>>
+    using track_type = Track<T>;
 
-    TrackVec tracks;
-    Vec<TimeSignature<T>> time_signatures;
-    Vec<KeySignature<T>> key_signatures;
-    Vec<Tempo<T>> tempos;
-    Vec<TextEvent<T>> markers;
+    vec<Track<T>> tracks;
+    vec<TimeSignature<T>> time_signatures;
+    vec<KeySignature<T>> key_signatures;
+    vec<Tempo<T>> tempos;
+    vec<TextEvent<T>> markers;
 
-    BasicScore() = default;       // tpq() == 960
-    explicit BasicScore(i64 tpq); // >= 1
-    BasicScore(i64 tpq, TrackVec, Vec<TimeSignature<T>>,
-               Vec<KeySignature<T>>, Vec<Tempo<T>>, Vec<TextEvent<T>>);
+    Score() = default;       // tpq() == 960
+    explicit Score(i64 tpq); // >= 1
+    Score(i64 tpq, vec<Track<T>>, vec<TimeSignature<T>>,
+          vec<KeySignature<T>>, vec<Tempo<T>>, vec<TextEvent<T>>);
 
     // In-memory codecs (from_*/to_*) vs file I/O (read_*/write_*); no unified from_file/to_file
     // Built-in core MIDI lives on Score (GPL ABC is isolated in packages/symusic-abc/)
-    [[nodiscard]] static BasicScore from_midi(
+    [[nodiscard]] static Score from_midi(
         std::span<const u8>, const MidiReadOptions& = {});
-    [[nodiscard]] static BasicScore read_midi(
+    [[nodiscard]] static Score read_midi(
         const std::filesystem::path&, const MidiReadOptions& = {});
     [[nodiscard]] vec<u8> to_midi() const; // tpq 1..32767
     void write_midi(const std::filesystem::path&) const;
@@ -257,28 +260,25 @@ public:
     [[nodiscard]] vec<unit> downbeats(time_input_t<T> start = 0) const;
     [[nodiscard]] std::string to_string() const;
     [[nodiscard]] std::string summary() const;
-    bool operator==(const BasicScore& other) const;
+    bool operator==(const Score& other) const;
 
     void sort(SortOrder order = SortOrder::Ascending);
     void shift_time(time_input_t<T> offset);
     void shift_pitch(i64 offset);
     void shift_velocity(i64 offset);
 
-    [[nodiscard]] BasicScore clip(
+    [[nodiscard]] Score clip(
         time_input_t<T> s, time_input_t<T> e, const ClipOptions& = {}) const;
-    [[nodiscard]] BasicScore adjust_time(
+    [[nodiscard]] Score adjust_time(
         std::span<const unit> orig, std::span<const unit> tgt) const;
     template<TType To>
-    [[nodiscard]] BasicScore<To, S> to(time_input_t<To> min_duration = 0) const;
-    [[nodiscard]] BasicScore<Tick, S> resample(i64 tpq, i64 min_duration = 0) const;
+    [[nodiscard]] Score<To> to(time_input_t<To> min_duration = 0) const;
+    [[nodiscard]] Score<Tick> resample(i64 tpq, i64 min_duration = 0) const;
     [[nodiscard]] ScorePianoroll pianoroll(
         const PianorollOptions& = {}) const requires std::same_as<T, Tick>;
 private:
     i32 tpq_ = 960;
 };
-} // namespace detail
-template<TType T = Tick>
-using Score = detail::BasicScore<T, detail::ValueStorage>;
 ```
 
 </template>
@@ -286,7 +286,7 @@ using Score = detail::BasicScore<T, detail::ValueStorage>;
 
 <SideBySide
   oldLabel="0.6 track.h"
-  newLabel="0.7 track.h (BasicTrack<T, S> + using Track)"
+  newLabel="0.7 track.h (Track<T>)"
   summary="Drops stored Track::pedals (derived from Control Change 64 (CC64) sustain pedal via pedals()), removes POINTER_METHODS and note_num()."
 >
 <template #old>
@@ -312,26 +312,24 @@ struct Track {
 <template #new>
 
 ```cpp
-// Single template struct (public header binds S = ValueStorage)
-namespace detail {
-template<TType T, StoragePolicy S>
-struct BasicTrack {
+// Out-of-line member definitions live in repo-private src/track_impl.h
+template<TType T = Tick>
+struct Track {
     using ttype = T;
     using unit  = typename T::unit;
-    template<typename E> using Vec = typename S::template Vec<E>;
 
     std::string name;
     u8 program = 0; // 0..127
     bool is_drum = false;
-    Vec<Note<T>> notes;
-    Vec<ControlChange<T>> controls;
-    Vec<PitchBend<T>> pitch_bends;
-    Vec<TextEvent<T>> lyrics;
+    vec<Note<T>> notes;
+    vec<ControlChange<T>> controls;
+    vec<PitchBend<T>> pitch_bends;
+    vec<TextEvent<T>> lyrics;
 
-    BasicTrack() = default;
-    explicit BasicTrack(std::string name, i64 program = 0, bool is_drum = false);
-    BasicTrack(std::string name, i64 program, bool is_drum,
-               Vec<Note<T>>, Vec<ControlChange<T>>, Vec<PitchBend<T>>, Vec<TextEvent<T>>);
+    Track() = default;
+    explicit Track(std::string name, i64 program = 0, bool is_drum = false);
+    Track(std::string name, i64 program, bool is_drum,
+          vec<Note<T>>, vec<ControlChange<T>>, vec<PitchBend<T>>, vec<TextEvent<T>>);
 
     [[nodiscard]] unit start() const;
     [[nodiscard]] unit end() const;
@@ -339,23 +337,20 @@ struct BasicTrack {
     [[nodiscard]] vec<Pedal<T>> pedals() const; // derived from CC64
     [[nodiscard]] std::string to_string() const;
     [[nodiscard]] std::string summary() const;
-    bool operator==(const BasicTrack& other) const;
+    bool operator==(const Track& other) const;
 
     void sort(SortOrder order = SortOrder::Ascending);
     void shift_time(time_input_t<T> offset);
     void shift_pitch(i64 offset);
     void shift_velocity(i64 offset);
 
-    [[nodiscard]] BasicTrack clip(
+    [[nodiscard]] Track clip(
         time_input_t<T> s, time_input_t<T> e, const ClipOptions& = {}) const;
-    [[nodiscard]] BasicTrack adjust_time(
+    [[nodiscard]] Track adjust_time(
         std::span<const unit> orig, std::span<const unit> tgt) const;
     [[nodiscard]] TrackPianoroll pianoroll(
         const PianorollOptions& = {}) const requires std::same_as<T, Tick>;
 };
-} // namespace detail
-template<TType T = Tick>
-using Track = detail::BasicTrack<T, detail::ValueStorage>;
 ```
 
 </template>

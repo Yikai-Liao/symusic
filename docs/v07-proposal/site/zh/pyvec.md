@@ -81,7 +81,7 @@ public:
     [[nodiscard]] handle_type pop(std::size_t pos);        // 移除并返回句柄
     void                      erase(std::size_t pos);
     template<typename Pred>
-    std::size_t               erase_if(Pred pred);         // 单趟 O(N) 压缩（满足 StoragePolicy）
+    std::size_t               erase_if(Pred pred);         // 单趟 O(N) 压缩
     void                      clear() noexcept;
 
     // 批量 extend 与单趟 O(N) 切片操作（自别名安全：`a.extend_shared(a)` / `a[:] = a`）

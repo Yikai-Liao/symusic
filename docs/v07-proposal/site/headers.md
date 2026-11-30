@@ -28,9 +28,9 @@ title: Headers & Spec
       items: [
         { id: 'symusic-mtype', label: 'mtype.h · time_unit.h', path: 'include/symusic/mtype.h & time_unit.h', badge: '0.7', tone: 'green', summary: 'Aliases (u8..f64, vec), Tick/Quarter/Second units, closed C++20 concepts, ParseError, ByteOverflow/enums, and options structs.' },
         { id: 'symusic-event', label: 'event.h', path: 'include/symusic/event.h', badge: '0.7', tone: 'green', summary: 'Empty TimeStamp<T> tag + explicit first-field time on all 8 events (standard-layout), range-checked native i64/f64 inputs.' },
-        { id: 'symusic-track', label: 'track.h', path: 'include/symusic/track.h', badge: '0.7', tone: 'green', summary: 'Public single-parameter using Track<T = Tick> over ValueStorage, derived CC64 pedals(), strict Command-Query Separation (CQS).' },
+        { id: 'symusic-track', label: 'track.h', path: 'include/symusic/track.h', badge: '0.7', tone: 'green', summary: 'Class template Track<T = Tick> over std::vector, derived CC64 pedals(), strict Command-Query Separation (CQS).' },
         { id: 'symusic-score', label: 'score.h', path: 'include/symusic/score.h', badge: '0.7', tone: 'green', summary: 'Public single-parameter class Score<T = Tick>, read-only tpq(), from_midi/read_midi/to_midi/write_midi, clip/adjust_time/to/resample/pianoroll.' },
-        { id: 'symusic-ops',   label: 'ops.h · conversion.h', path: 'include/symusic/ops.h & conversion.h', badge: '0.7', tone: 'green', summary: 'Free ValueStorage helpers: sort_tracks, sort_events, is_sorted, convert_time, and batch convert_times.' },
+        { id: 'symusic-ops',   label: 'ops.h · conversion.h', path: 'include/symusic/ops.h & conversion.h', badge: '0.7', tone: 'green', summary: 'Free helpers over std::vector and std::span: sort_tracks, sort_events, is_sorted, convert_time, and batch convert_times.' },
         { id: 'symusic-soa',   label: 'soa.h · pianoroll.h', path: 'include/symusic/soa.h & pianoroll.h', badge: '0.7', tone: 'green', summary: 'Pure header-only EventColumns<E> + events_from_columns (replacing 8 *Arr structs), and copyable vec<u8>-backed TrackPianoroll / ScorePianoroll with O(1) take().' },
         { id: 'symusic-audio', label: 'audio.h', path: 'include/symusic/audio.h', badge: '0.7 MIT', tone: 'green', summary: 'Zero-dependency pure-MIT AudioBuffer, RenderOptions, and to_wav()/write_wav() shared across companion synth packages (FluidSynth lives in packages/symusic-fluidsynth/).' },
         { id: 'symusic-c-abi', label: 'c_score_abi.h · c_score.h', path: 'include/symusic/c_score_abi.h (Frozen v1 C99 ABI) & c_score.h (C++20 RAII)', badge: 'v1 ABI', tone: 'blue', summary: 'Frozen v1 pure-C99 copying AoS snapshot with real typed pointers, borrowed/owned states, and stateless inline helpers in c_score_abi.h, paired with minimal C++20 RAII OwnedCScore / to_c_score in c_score.h and Python Score.from_c_score.' }
@@ -62,7 +62,7 @@ title: Headers & Spec
 | **C++ functions, variables, public fields** | `snake_case` | `shift_time`, `min_duration`, `note_count`; ban `get_` prefix, `*_inplace`, arbitrary abbreviations (`dur`, `vel`, `num`) except MIDI units (`tpq`, `qpm`, `mspq`) & `ttype` |
 | **Private `class` data members** | `snake_case_` (trailing `_`) | `tpq_`, `ext_owners_`; ban leading `_[A-Z]` and double `__` (reserved by C++) |
 | **Constants (`constexpr` / `static const`)** | `kPascalCase` | `kDefaultTpq`, `kPageCap`, `kSortDoc` |
-| **Template parameters** | `PascalCase`; `T` unit, `E` event, `S` storage | `template<TType T>`, `template<TimeEvent E>`, `template<TType T, StoragePolicy S>` |
+| **Template parameters** | `PascalCase`; `T` unit, `E` event, `R` range | `template<TType T>`, `template<TimeEvent E>`, `template<std::ranges::input_range R>` |
 | **Boolean predicates** | `is_*` on domain types (`is_empty`, `is_silent`, `is_sorted`) | Sequence containers (`std::vector`, `pyvec::PyVec`) keep `.empty()`; bindings use host idiom (`isEmpty()` JS, `IsEmpty()` Go) |
 | **Verbs & I/O** | `void` mutates; `[[nodiscard]] const` produces; `from_*`/`to_*` memory vs `read_*`/`write_*` files/streams | Never `inplace=` flags or fluent `self` chaining; aggregate `*Options` structs instead of `bool` flags |
 | **Macros** | `<REPO>_UPPER_CASE` (`SYMUSIC_*`, `MINIMIDI_*`, `PYVEC_*`) | Platform/compiler conditionals only (`SYMUSIC_COLD`); codegen macros (`REPEAT_ON`, X-macros) are banned |
@@ -181,9 +181,8 @@ symusic/                              # pure-MIT static core (root LICENSE = MIT
       audio.h                         # [NEW] Pure-MIT AudioBuffer, RenderOptions, to_wav/write_wav
       c_score_abi.h                   # [NEW] Frozen v1 pure-C99 copying AoS snapshot ABI
       c_score.h                       # [NEW] Minimal C++20 RAII bridge (OwnedCScore / to_c_score) over c_score_abi.h
-      detail/                         # Internal stdlib-only storage.h helper required by public declarations only
   src/                                # Pure-MIT static C++20 sources + repo-private *_impl.h
-    *_impl.h                          # [MOVED] Storage-generic BasicScore/BasicTrack/ops templates
+    *_impl.h                          # [MOVED] Out-of-line Score/Track/ops definitions + event-range algorithms shared with bindings/python
     io/                               # [MOVED] Private minimidi adapter (no public include/symusic/io/)
     repr.cpp                          # [MOVED] Private {fmt} formatting (no public include/symusic/repr.h)
   bindings/                           # [NEW] Multi-binding root (replaces top-level py_src/ & python/)
@@ -491,7 +490,6 @@ extern template struct Note<Second>; // ... and likewise for all 8 events
 #include <span>
 #include <string>
 
-#include "symusic/detail/storage.h"
 #include "symusic/event.h"
 #include "symusic/pianoroll.h"
 
@@ -499,32 +497,29 @@ namespace symusic {
 
 // Complete class template declaration lives in installed headers (stdlib-only);
 // out-of-line member definitions live in repo-private src/track_impl.h and are explicitly instantiated.
-namespace detail {
-template<TType T, StoragePolicy S>
-struct BasicTrack {
+template<TType T = Tick>
+struct Track {
     using ttype = T;
     using unit  = typename T::unit;
-    template<typename E>
-    using Vec = typename S::template Vec<E>;
 
     std::string           name;
     u8                    program = 0; // 0..127
     bool                  is_drum = false;
-    Vec<Note<T>>          notes;
-    Vec<ControlChange<T>> controls;
-    Vec<PitchBend<T>>     pitch_bends;
-    Vec<TextEvent<T>>     lyrics; // stored pedals removed; derived via pedals()
+    vec<Note<T>>          notes;
+    vec<ControlChange<T>> controls;
+    vec<PitchBend<T>>     pitch_bends;
+    vec<TextEvent<T>>     lyrics; // stored pedals removed; derived via pedals()
 
-    BasicTrack() = default;
-    explicit BasicTrack(std::string name, i64 program = 0, bool is_drum = false);
-    BasicTrack(
+    Track() = default;
+    explicit Track(std::string name, i64 program = 0, bool is_drum = false);
+    Track(
         std::string           name,
         i64                   program,
         bool                  is_drum,
-        Vec<Note<T>>          notes,
-        Vec<ControlChange<T>> controls,
-        Vec<PitchBend<T>>     pitch_bends,
-        Vec<TextEvent<T>>     lyrics
+        vec<Note<T>>          notes,
+        vec<ControlChange<T>> controls,
+        vec<PitchBend<T>>     pitch_bends,
+        vec<TextEvent<T>>     lyrics
     );
 
     [[nodiscard]] unit          start() const;
@@ -533,34 +528,29 @@ struct BasicTrack {
     [[nodiscard]] vec<Pedal<T>> pedals() const; // derived from CC64 in controls
     [[nodiscard]] std::string   to_string() const;
     [[nodiscard]] std::string   summary() const;
-    bool                        operator==(const BasicTrack& other) const;
+    bool                        operator==(const Track& other) const;
 
     void sort(SortOrder order = SortOrder::Ascending);
     void shift_time(time_input_t<T> offset);
     void shift_pitch(i64 offset);
     void shift_velocity(i64 offset);
 
-    [[nodiscard]] BasicTrack clip(
+    [[nodiscard]] Track clip(
         time_input_t<T> start, time_input_t<T> end, const ClipOptions& opts = {}
     ) const;
-    [[nodiscard]] BasicTrack adjust_time(
+    [[nodiscard]] Track adjust_time(
         std::span<const unit> original, std::span<const unit> target
     ) const;
     [[nodiscard]] TrackPianoroll pianoroll(const PianorollOptions& opts = {}) const
         requires std::same_as<T, Tick>;
 };
-} // namespace detail
-
-// Public single-parameter alias backed by std::vector (ValueStorage)
-template<TType T = Tick>
-using Track = detail::BasicTrack<T, detail::ValueStorage>;
 
 template<TType T>
 std::ostream& operator<<(std::ostream& os, const Track<T>& track);
 
-extern template struct detail::BasicTrack<Tick, detail::ValueStorage>;
-extern template struct detail::BasicTrack<Quarter, detail::ValueStorage>;
-extern template struct detail::BasicTrack<Second, detail::ValueStorage>;
+extern template struct Track<Tick>;
+extern template struct Track<Quarter>;
+extern template struct Track<Second>;
 
 } // namespace symusic
 ```
@@ -584,39 +574,35 @@ namespace symusic {
 
 // Complete class template declaration lives in installed headers (stdlib-only);
 // out-of-line member definitions live in repo-private src/score_impl.h and are explicitly instantiated.
-namespace detail {
-template<TType T, StoragePolicy S>
-class BasicScore {
+template<TType T = Tick>
+class Score {
 public:
     using ttype      = T;
     using unit       = typename T::unit;
-    using track_type = BasicTrack<T, S>;
-    template<typename E>
-    using Vec      = typename S::template Vec<E>;
-    using TrackVec = typename S::template TrackVec<T>;
+    using track_type = Track<T>;
 
-    TrackVec              tracks;
-    Vec<TimeSignature<T>> time_signatures;
-    Vec<KeySignature<T>>  key_signatures;
-    Vec<Tempo<T>>         tempos;
-    Vec<TextEvent<T>>     markers;
+    vec<Track<T>>         tracks;
+    vec<TimeSignature<T>> time_signatures;
+    vec<KeySignature<T>>  key_signatures;
+    vec<Tempo<T>>         tempos;
+    vec<TextEvent<T>>     markers;
 
-    BasicScore() = default;       // tpq() == 960
-    explicit BasicScore(i64 tpq); // >= 1
-    BasicScore(
+    Score() = default;       // tpq() == 960
+    explicit Score(i64 tpq); // >= 1
+    Score(
         i64                   tpq,
-        TrackVec              tracks,
-        Vec<TimeSignature<T>> time_signatures,
-        Vec<KeySignature<T>>  key_signatures,
-        Vec<Tempo<T>>         tempos,
-        Vec<TextEvent<T>>     markers
+        vec<Track<T>>         tracks,
+        vec<TimeSignature<T>> time_signatures,
+        vec<KeySignature<T>>  key_signatures,
+        vec<Tempo<T>>         tempos,
+        vec<TextEvent<T>>     markers
     );
 
     // Core MIDI: in-memory codecs (from_*/to_*) vs file I/O (read_*/write_*); no DataFormat enum
-    [[nodiscard]] static BasicScore from_midi(
+    [[nodiscard]] static Score from_midi(
         std::span<const u8> bytes, const MidiReadOptions& opts = {}
     );
-    [[nodiscard]] static BasicScore read_midi(
+    [[nodiscard]] static Score read_midi(
         const std::filesystem::path& path, const MidiReadOptions& opts = {}
     );
     [[nodiscard]] vec<u8> to_midi() const; // requires tpq() in 1..32767
@@ -632,40 +618,35 @@ public:
     [[nodiscard]] vec<unit>   downbeats(time_input_t<T> start = 0) const;
     [[nodiscard]] std::string to_string() const;
     [[nodiscard]] std::string summary() const;
-    bool                      operator==(const BasicScore& other) const;
+    bool                      operator==(const Score& other) const;
 
     void sort(SortOrder order = SortOrder::Ascending);
     void shift_time(time_input_t<T> offset);
     void shift_pitch(i64 offset);
     void shift_velocity(i64 offset);
 
-    [[nodiscard]] BasicScore clip(
+    [[nodiscard]] Score clip(
         time_input_t<T> start, time_input_t<T> end, const ClipOptions& opts = {}
     ) const;
-    [[nodiscard]] BasicScore adjust_time(
+    [[nodiscard]] Score adjust_time(
         std::span<const unit> original, std::span<const unit> target
     ) const;
     template<TType To>
-    [[nodiscard]] BasicScore<To, S> to(time_input_t<To> min_duration = 0) const;
-    [[nodiscard]] BasicScore<Tick, S> resample(i64 tpq, i64 min_duration = 0) const;
+    [[nodiscard]] Score<To> to(time_input_t<To> min_duration = 0) const;
+    [[nodiscard]] Score<Tick> resample(i64 tpq, i64 min_duration = 0) const;
     [[nodiscard]] ScorePianoroll pianoroll(const PianorollOptions& opts = {}) const
         requires std::same_as<T, Tick>;
 
 private:
     i32 tpq_ = 960;
 };
-} // namespace detail
-
-// Public single-parameter alias backed by std::vector (ValueStorage)
-template<TType T = Tick>
-using Score = detail::BasicScore<T, detail::ValueStorage>;
 
 template<TType T>
 std::ostream& operator<<(std::ostream& os, const Score<T>& score);
 
-extern template class detail::BasicScore<Tick, detail::ValueStorage>;
-extern template class detail::BasicScore<Quarter, detail::ValueStorage>;
-extern template class detail::BasicScore<Second, detail::ValueStorage>;
+extern template class Score<Tick>;
+extern template class Score<Quarter>;
+extern template class Score<Second>;
 
 extern template Score<Tick> Score<Tick>::to<Tick>(time_input_t<Tick>) const;
 extern template Score<Quarter> Score<Tick>::to<Quarter>(time_input_t<Quarter>) const;
@@ -694,7 +675,7 @@ extern template Score<Second> Score<Second>::to<Second>(time_input_t<Second>) co
 
 namespace symusic {
 
-// ops.h — vector/span operations for ValueStorage callers (keys per conformance/semantics.md)
+// ops.h — vector/span operations (keys per conformance/semantics.md)
 template<TType T>
 void sort_tracks(vec<Track<T>>& tracks, SortOrder order = SortOrder::Ascending);
 

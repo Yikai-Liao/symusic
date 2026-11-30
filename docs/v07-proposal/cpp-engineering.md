@@ -14,7 +14,7 @@ Every rule below applies uniformly to `symusic`, `minimidi`, and `pyvec`. Anythi
 | C++ functions, variables, public struct fields | `snake_case` | `shift_time`, `min_duration`, `note_count`; ban `get_` prefix, ban `*_inplace`, ban arbitrary abbreviations (`dur`, `vel`, `num`) except established MIDI units (`tpq`, `qpm`, `mspq`) & `ttype` |
 | Private `class` data members | `snake_case_` (trailing underscore) | `tpq_`, `ext_owners_`; never leading `_` + uppercase (`_Ty`) or double underscore (`__COUNT`, reserved by C++) |
 | Constants (`constexpr` / `static const`) | `kPascalCase` | `kDefaultTpq`, `kPageCap`, `kSortDoc` |
-| Template parameters | `PascalCase`; `T` unit, `E` event, `S` storage | `template<TType T>`, `template<TimeEvent E>`, `template<TType T, StoragePolicy S>` |
+| Template parameters | `PascalCase`; `T` unit, `E` event, `R` range | `template<TType T>`, `template<TimeEvent E>`, `template<std::ranges::input_range R>` |
 | Boolean predicates | `is_*` on domain types (`is_empty`, `is_silent`, `is_sorted`) | STL sequence containers (`std::vector`, `pyvec::PyVec`) keep `.empty()`; bindings use host idiom (`isEmpty()` JS, `IsEmpty()` Go) |
 | Mutators vs producers & I/O verbs | Plain verb `void` mutates; `const` returning produces; `from_*`/`to_*` memory codecs vs `read_*`/`write_*` file/stream I/O | `score.shift_time(dt)` (`void`), `score.clip(...)` (`const`), `Score::from_midi` / `Score::read_midi`; never `inplace=` flags or fluent `self` chaining |
 | Preprocessor macros | `<REPO>_UPPER_CASE` (`SYMUSIC_*`, `MINIMIDI_*`, `PYVEC_*`) | Compiler/platform conditionals only (`SYMUSIC_COLD`); codegen macros (`REPEAT_ON`, X-macros) are banned |
@@ -25,7 +25,7 @@ Every rule below applies uniformly to `symusic`, `minimidi`, and `pyvec`. Anythi
 
 ### 1.2 Architecture & API Design Meta-Standard
 
-- **Unidirectional dependency DAG:** `bindings/*` → `symusic::symusic` (`ValueStorage`, C++20, **pure MIT**: zero GPL, zero LGPL, zero `dlopen`, zero `Threads`) → `PRIVATE` implementation deps (`minimidi`, `{fmt}`). `pyvec` is isolated inside `bindings/python/`. License-separated companions live in independently packaged **`packages/`** subfolders (`packages/symusic-fluidsynth/` LGPL, `packages/symusic-abc/` GPL), consuming frozen `v1` `c_score_abi.h` (`SymusicCScore`) or MIDI bytes with independent versioning outside core `symusic`'s 0.7 stability promise (0.6 `prestosynth` is removed from `symusic`).
+- **Unidirectional dependency DAG:** `bindings/*` → `symusic::symusic` (`std::vector` event lists, C++20, **pure MIT**: zero GPL, zero LGPL, zero `dlopen`, zero `Threads`) → `PRIVATE` implementation deps (`minimidi`, `{fmt}`). `pyvec` is isolated inside `bindings/python/`. License-separated companions live in independently packaged **`packages/`** subfolders (`packages/symusic-fluidsynth/` LGPL, `packages/symusic-abc/` GPL), consuming frozen `v1` `c_score_abi.h` (`SymusicCScore`) or MIDI bytes with independent versioning outside core `symusic`'s 0.7 stability promise (0.6 `prestosynth` is removed from `symusic`).
 - **One authority per piece of knowledge:** Event field descriptors, field ranges, closed-set enums, error mappings, and cross-binding rules (`conformance/semantics.md`) each live in one place.
 - **Validate at the boundary, trust the type inside:** Constructors, setters, parsers, `from_numpy`, and mutators validate every value before writing. Direct assignment to a public C++ struct field is unchecked, never compromises memory safety, and encoders validate every field they write.
 - **Strict CQS & strong exception guarantee:** Mutators return `void` (Python `None`) and validate/compute before committing so failures leave objects unchanged. Producers are `[[nodiscard]] const` returning fresh objects. Container protocols (`MutableSequence.pop`, `__iadd__`, `std::vector::erase`) keep host standard-library return values.
@@ -38,7 +38,7 @@ Every rule below applies uniformly to `symusic`, `minimidi`, and `pyvec`. Anythi
 
 `repr.h` has no global `fmt::formatter<std::shared_ptr<T>>` specialization, which is an ODR hazard for host projects using `fmt`.
 
-- **Stdlib-only public C++ headers:** Every file under `include/symusic/` uses C++20 standard-library headers only (`<iosfwd>` in headers, `<ostream>` in `.cpp`, zero `<fmt/...>`, `<minimidi/...>`, `<pyvec/...>`, `<zpp_bits...>`, or `vendor/`). `symusic::symusic` is a **static-only** C++20 library (no Windows DLL export macros). Public `include/symusic/track.h` and `score.h` provide complete class template declarations for `detail::BasicTrack<T, S>` and `detail::BasicScore<T, S>` (backed by stdlib-only `include/symusic/detail/storage.h`), while out-of-line member function definitions (`*_impl.h`), `shift_time`, MIDI I/O, and `{fmt}` repr live in repo-private `src/` with explicit per-unit instantiations. `EventColumns<E>` and `events_from_columns` are header-only inline in `soa.h`.
+- **Stdlib-only public C++ headers:** Every file under `include/symusic/` uses C++20 standard-library headers only (`<iosfwd>` in headers, `<ostream>` in `.cpp`, zero `<fmt/...>`, `<minimidi/...>`, `<pyvec/...>`, `<zpp_bits...>`, or `vendor/`). `symusic::symusic` is a **static-only** C++20 library (no Windows DLL export macros). Public `include/symusic/track.h` and `score.h` provide complete class template declarations for `Track<T>` and `Score<T>`, while out-of-line member function definitions and the event-range algorithms the Python binding shares (`*_impl.h`), `shift_time`, MIDI I/O, and `{fmt}` repr live in repo-private `src/` with explicit per-unit instantiations. `EventColumns<E>` and `events_from_columns` are header-only inline in `soa.h`.
 - **Include guards & include ordering:** C++ headers use `#pragma once` only (no `#ifndef`); ISO C99 headers (`c_score_abi.h`, `symusic_c.h`) use strict `#ifndef SYMUSIC_*_H` guards. Strict IWYU in 4 blank-line-separated alphabetical groups: (1) own header, (2) C/C++ standard library `<...>`, (3) third-party `<...>`, (4) project `"..."`.
 - **Workspace & dependency hygiene:** Submodules live under `3rdparty/` pinned to release tags (never edited in place or tracking branch heads); build directories stay outside the source tree (only `build/` for `clice lint`).
 
@@ -99,9 +99,8 @@ symusic/
       audio.h                   # [NEW] Pure-MIT AudioBuffer, RenderOptions, to_wav/write_wav (replaces core synth.h)
       c_score_abi.h             # [NEW] Frozen v1 standalone pure-C99 copying AoS interchange ABI
       c_score.h                 # [NEW] Minimal C++20 RAII bridge (OwnedCScore / to_c_score / score_from_c_score)
-      detail/                   # Internal stdlib-only storage.h required by public BasicTrack/BasicScore declarations
   src/                          # Pure-MIT static C++20 core sources + repo-private out-of-line *_impl.h
-    *_impl.h                    # [MOVED] Out-of-line BasicScore/BasicTrack/ops method definitions (explicitly instantiated)
+    *_impl.h                    # [MOVED] Out-of-line Score/Track/ops definitions + event-range algorithms shared with bindings/python
     io/                         # [MOVED] Private minimidi adapter (no public include/symusic/io/)
     repr.cpp                    # [MOVED] Private {fmt} formatting (no public include/symusic/repr.h)
   bindings/                     # [NEW] Multi-binding root (replaces top-level py_src/ & python/)
@@ -244,7 +243,7 @@ SYMUSIC_INSTALL      = "OFF"
 
 Because `minimidi` is header-only and `{fmt}` is compiled privately in `FMT_HEADER_ONLY` mode (`fmt::fmt-header-only`, `PRIVATE`, `$<BUILD_INTERFACE:...>`) inside the single `src/repr.cpp` translation unit, installed static `symusic::symusic` (`libsymusic.a` / `symusic.lib`) is self-contained and exports zero third-party include directories or `find_dependency()` calls—eliminating both ODR clashes with host libraries (`libtorch`, `spdlog`) and static-library `undefined reference to fmt::...::vformat` link errors. (If a distro packager explicitly overrides `{fmt}` to link a compiled `libfmt.a` into a static `libsymusic.a`, `symusicConfig.cmake` must emit `find_dependency(fmt)` for that configuration.) At the CMake 3.21 floor this pipeline is written explicitly (`if(TARGET)`, `find_package`, `add_subdirectory`, `FetchContent`), because `FetchContent_Declare(... FIND_PACKAGE_ARGS)` requires CMake 3.24.
 
-- **Prerequisite for zero-vendor public headers:** Move MIDI wire parsing (`midi_impl.h`), string formatting (`repr.h` / `<fmt/...>`), and out-of-line storage-generic `*_impl.h` member definitions into `src/` **before** marking `minimidi` and `fmt` `PRIVATE` and deleting `include/symusic/vendor/`.
+- **Prerequisite for zero-vendor public headers:** Move MIDI wire parsing (`midi_impl.h`), string formatting (`repr.h` / `<fmt/...>`), and out-of-line `*_impl.h` member definitions into `src/` **before** marking `minimidi` and `fmt` `PRIVATE` and deleting `include/symusic/vendor/`.
 - **4 mandatory CI consumer tests (GCC, Clang, and MSVC):** `consumer_submodule`, `consumer_fetchcontent`, `consumer_find_package` (clean prefix with no system `fmt`, calling `score.to_string()` so `{fmt}` linkage is actually exercised), and `consumer_host_fmt`.
 
 ### Consumer Snippets
