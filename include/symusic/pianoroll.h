@@ -1,132 +1,92 @@
 #pragma once
 
-#ifndef LIBSYMUSIC_PIANOROLL_H
-#define LIBSYMUSIC_PIANOROLL_H
-
-#include <cstdint>
-#include <memory>
-#include <stdexcept>
+#include <cstddef>
+#include <span>
 #include <tuple>
-#include <utility>
 
-#include "symusic/score.h"
-#include "symusic/track.h"
+#include "symusic/mtype.h"
 
 namespace symusic {
 
-typedef uint8_t pianoroll_t;
+using pianoroll_t = u8;
 
-#define PIANOROLL_MODES      \
-    PIANOROLL_MODE(onset, 0) \
-    PIANOROLL_MODE(frame, 1) \
-    PIANOROLL_MODE(offset, 2)
-
-enum class PianorollMode : uint8_t {
-#define PIANOROLL_MODE(name, flag) name = flag,
-    PIANOROLL_MODES
-#undef PIANOROLL_MODE
-};
-
-static PianorollMode str_to_pianoroll_mode(const std::string& modeStr) {
-#define PIANOROLL_MODE(name, flag) \
-    if (modeStr == (#name)) return PianorollMode::name;
-    PIANOROLL_MODES
-#undef PIANOROLL_MODE
-    throw std::invalid_argument("No such pianoroll mode called " + modeStr + ".");
-};
-
+// Dense row-major (mode, pitch, time) array backed by vec<pianoroll_t>.
 class TrackPianoroll {
-private:
-    size_t                         modeDim;
-    size_t                         pitchDim;
-    size_t                         timeDim;
-    std::unique_ptr<pianoroll_t[]> dataPtr;
-
-    /// Unchecked fill used by `from_track` after it has validated every index.
-    void fill_unchecked(
-        size_t mode, size_t pitch, size_t start, size_t duration, pianoroll_t value
-    ) noexcept;
-
 public:
-    TrackPianoroll(size_t modeDim, size_t pitchDim, size_t timeDim);
-    TrackPianoroll(const TrackPianoroll&)                = delete;
-    TrackPianoroll& operator=(const TrackPianoroll&)     = delete;
-    TrackPianoroll(TrackPianoroll&&) noexcept            = default;
-    TrackPianoroll& operator=(TrackPianoroll&&) noexcept = default;
-    ~TrackPianoroll()                                    = default;
+    TrackPianoroll(std::size_t mode_dim, std::size_t pitch_dim, std::size_t time_dim);
+    TrackPianoroll(const TrackPianoroll&)            = default;
+    TrackPianoroll& operator=(const TrackPianoroll&) = default;
+    TrackPianoroll(TrackPianoroll&& other) noexcept;
+    TrackPianoroll& operator=(TrackPianoroll&& other) noexcept;
+    ~TrackPianoroll() = default;
 
-    static TrackPianoroll from_track(
-        const Track<Tick>&                track,
-        const std::vector<PianorollMode>& modes,
-        std::pair<uint8_t, uint8_t>       pitchRange,
-        bool                              encodeVelocity
+    [[nodiscard]] pianoroll_t*                 data() noexcept;
+    [[nodiscard]] const pianoroll_t*           data() const noexcept;
+    [[nodiscard]] std::span<pianoroll_t>       span() noexcept;
+    [[nodiscard]] std::span<const pianoroll_t> span() const noexcept;
+    [[nodiscard]] pianoroll_t& operator()(std::size_t mode, std::size_t pitch, std::size_t time);
+    [[nodiscard]] const pianoroll_t& operator()(
+        std::size_t mode, std::size_t pitch, std::size_t time
+    ) const;
+    void set(
+        std::size_t mode,
+        std::size_t pitch,
+        std::size_t start,
+        std::size_t duration,
+        pianoroll_t value
     );
+    void                                                            clear() noexcept;
+    [[nodiscard]] std::tuple<std::size_t, std::size_t, std::size_t> dims() const noexcept;
+    [[nodiscard]] vec<pianoroll_t>                                  take() && noexcept;
 
-    pianoroll_t* data();
-
-    [[nodiscard]] const pianoroll_t* data() const;
-
-    pianoroll_t* release();
-
-    pianoroll_t* operator()(size_t mode, size_t pitch, size_t time);
-
-    pianoroll_t get(size_t mode, size_t pitch, size_t time);
-    void        set(size_t mode, size_t pitch, size_t start, size_t duration, pianoroll_t value);
-    void        clear();
-
-    [[nodiscard]] std::tuple<size_t, size_t, size_t> dims() const;
+private:
+    std::size_t      mode_dim_  = 0;
+    std::size_t      pitch_dim_ = 0;
+    std::size_t      time_dim_  = 0;
+    vec<pianoroll_t> data_;
 };
 
-
-
+// Dense row-major (mode, track, pitch, time) array backed by vec<pianoroll_t>.
 class ScorePianoroll {
-private:
-    size_t                         modeDim;
-    size_t                         trackDim;
-    size_t                         pitchDim;
-    size_t                         timeDim;
-    std::unique_ptr<pianoroll_t[]> dataPtr;
-
-    /// Unchecked fill used by `from_score` after it has validated every index.
-    void fill_unchecked(
-        size_t mode, size_t track, size_t pitch, size_t start, size_t duration, pianoroll_t value
-    ) noexcept;
-
 public:
-    ScorePianoroll(size_t modeDim, size_t trackDim, size_t pitchDim, size_t timeDim);
-    ScorePianoroll(const ScorePianoroll&)                = delete;
-    ScorePianoroll& operator=(const ScorePianoroll&)     = delete;
-    ScorePianoroll(ScorePianoroll&&) noexcept            = default;
-    ScorePianoroll& operator=(ScorePianoroll&&) noexcept = default;
-    ~ScorePianoroll()                                    = default;
-
-    static ScorePianoroll from_score(
-        const Score<Tick>&                score,
-        const std::vector<PianorollMode>& modes,
-        std::pair<uint8_t, uint8_t>       pitchRange,
-        bool                              encodeVelocity
+    ScorePianoroll(
+        std::size_t mode_dim, std::size_t track_dim, std::size_t pitch_dim, std::size_t time_dim
     );
+    ScorePianoroll(const ScorePianoroll&)            = default;
+    ScorePianoroll& operator=(const ScorePianoroll&) = default;
+    ScorePianoroll(ScorePianoroll&& other) noexcept;
+    ScorePianoroll& operator=(ScorePianoroll&& other) noexcept;
+    ~ScorePianoroll() = default;
 
-    pianoroll_t* data();
-
-    [[nodiscard]] const pianoroll_t* data() const;
-
-    pianoroll_t* release();
-
-    pianoroll_t* operator()(size_t mode, size_t track, size_t pitch, size_t time);
-
-    pianoroll_t get(size_t mode, size_t track, size_t pitch, size_t time);
-
+    [[nodiscard]] pianoroll_t*                 data() noexcept;
+    [[nodiscard]] const pianoroll_t*           data() const noexcept;
+    [[nodiscard]] std::span<pianoroll_t>       span() noexcept;
+    [[nodiscard]] std::span<const pianoroll_t> span() const noexcept;
+    [[nodiscard]] pianoroll_t&                 operator()(
+        std::size_t mode, std::size_t track, std::size_t pitch, std::size_t time
+    );
+    [[nodiscard]] const pianoroll_t& operator()(
+        std::size_t mode, std::size_t track, std::size_t pitch, std::size_t time
+    ) const;
     void set(
-        size_t mode, size_t track, size_t pitch, size_t start, size_t duration, pianoroll_t value
+        std::size_t mode,
+        std::size_t track,
+        std::size_t pitch,
+        std::size_t start,
+        std::size_t duration,
+        pianoroll_t value
     );
+    void clear() noexcept;
+    [[nodiscard]] std::tuple<std::size_t, std::size_t, std::size_t, std::size_t>
+                                   dims() const noexcept;
+    [[nodiscard]] vec<pianoroll_t> take() && noexcept;
 
-    void clear();
-
-    [[nodiscard]] std::tuple<size_t, size_t, size_t, size_t> dims() const;
+private:
+    std::size_t      mode_dim_  = 0;
+    std::size_t      track_dim_ = 0;
+    std::size_t      pitch_dim_ = 0;
+    std::size_t      time_dim_  = 0;
+    vec<pianoroll_t> data_;
 };
 
 }   // namespace symusic
-
-
-#endif   // LIBSYMUSIC_PIANOROLL_H

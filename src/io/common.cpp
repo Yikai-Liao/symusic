@@ -1,119 +1,86 @@
-#include <stdexcept>
+#include "io/common.h"
 
-#include <span>
+#include <cerrno>
+#include <cstdio>
+#include <filesystem>
+#include <memory>
+#include <system_error>
+#include <utility>
 
-#include "fmt/core.h"
-
-#include "symusic/io/common.h"
-
-#ifdef _MSC_VER
-#pragma warning(disable : 4996)
-#endif
-
-#ifdef _WIN32
-#include <Windows.h>
+namespace symusic::detail {
 
 namespace {
 
-std::string path_to_utf8(const std::filesystem::path& path) {
-    const auto utf8 = path.u8string();
-    return std::string(reinterpret_cast<const char*>(utf8.c_str()), utf8.size());
+struct FileCloser {
+    void operator()(std::FILE* const file) const noexcept {
+        if (file != nullptr) { std::fclose(file); }
+    }
+};
+
+using UniqueFile = std::unique_ptr<std::FILE, FileCloser>;
+
+[[noreturn]] void throw_fs_error(
+    const char* const op, const std::filesystem::path& path, const int err_num
+) {
+    throw std::filesystem::filesystem_error(
+        op, path, std::error_code(err_num != 0 ? err_num : EIO, std::generic_category())
+    );
 }
 
-std::wstring to_utf16(const std::string& path) {
-    const int wide_len = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
-    if (wide_len == 0) {
-        throw std::runtime_error(fmt::format("Failed to convert UTF-8 path to UTF-16: {}", path));
+UniqueFile open_file(const std::filesystem::path& path, const bool for_write) {
+#ifdef _WIN32
+    std::FILE*    raw = nullptr;
+    const errno_t err = _wfopen_s(&raw, path.c_str(), for_write ? L"wb" : L"rb");
+    if (err != 0 || raw == nullptr) {
+        throw_fs_error(for_write ? "open file for writing" : "open file for reading", path, err);
     }
-
-    std::wstring wide_path(static_cast<size_t>(wide_len), L"\0"[0]);
-    if (MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide_path.data(), wide_len) == 0) {
-        throw std::runtime_error(fmt::format("Failed to convert UTF-8 path to UTF-16: {}", path));
+    return UniqueFile(raw);
+#else
+    errno          = 0;
+    std::FILE* raw = std::fopen(path.c_str(), for_write ? "wb" : "rb");
+    if (raw == nullptr) {
+        throw_fs_error(for_write ? "open file for writing" : "open file for reading", path, errno);
     }
-
-    wide_path.pop_back();
-    return wide_path;
+    return UniqueFile(raw);
+#endif
 }
 
 }   // namespace
-#endif
 
-namespace symusic {
+vec<u8> read_binary_file(const std::filesystem::path& path) {
+    std::error_code ec;
+    const auto      status = std::filesystem::status(path, ec);
+    if (!ec && std::filesystem::is_directory(status)) { throw_fs_error("read file", path, EISDIR); }
 
-vec<u8> read_file(const std::string& path) {
-#ifndef _WIN32
-    FILE* fp = fopen(path.c_str(), "rb");
-    if (fp == nullptr) { throw std::runtime_error(fmt::format("File not found file: {}", path)); }
-#else   // deal with utf-8 path on windows
-    FILE*         fp    = nullptr;
-    const auto    wpath = to_utf16(path);
-    const errno_t err   = _wfopen_s(&fp, wpath.c_str(), L"rb");
-    if (err != 0 || fp == nullptr) {
-        throw std::runtime_error(fmt::format("File not found file (error:{}): {}", err, path));
+    UniqueFile file = open_file(path, false);
+
+    if (std::fseek(file.get(), 0, SEEK_END) != 0) { throw_fs_error("seek file", path, errno); }
+    const long end_pos = std::ftell(file.get());
+    if (end_pos < 0 || !std::in_range<std::size_t>(end_pos)) {
+        throw_fs_error("determine file size", path, errno != 0 ? errno : EOVERFLOW);
     }
-#endif
-    fseek(fp, 0, SEEK_END);
-    size_t size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    std::vector<uint8_t> buffer(size);
-    fread(buffer.data(), 1, size, fp);
-    fclose(fp);
+    if (std::fseek(file.get(), 0, SEEK_SET) != 0) { throw_fs_error("seek file", path, errno); }
+
+    const auto size = static_cast<std::size_t>(end_pos);
+    vec<u8>    buffer(size);
+    if (size != 0 && std::fread(buffer.data(), 1, size, file.get()) != size) {
+        throw_fs_error("read file", path, errno);
+    }
     return buffer;
 }
 
-vec<u8> read_file(const std::filesystem::path& path) {
-#ifndef _WIN32
-    // On non-Windows, fallback to the string version for now.
-    return read_file(path.string());
-#else
-    FILE*         fp  = nullptr;
-    const errno_t err = _wfopen_s(&fp, path.c_str(), L"rb");
-    if (err != 0 || fp == nullptr) {
-        throw std::runtime_error(
-            fmt::format("File not found file (error:{}): {}", err, path_to_utf8(path))
-        );
+void write_binary_file(const std::filesystem::path& path, const std::span<const u8> data) {
+    std::error_code ec;
+    const auto      status = std::filesystem::status(path, ec);
+    if (!ec && std::filesystem::is_directory(status)) {
+        throw_fs_error("write file", path, EISDIR);
     }
-    fseek(fp, 0, SEEK_END);
-    size_t size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    std::vector<uint8_t> buffer(size);
-    fread(buffer.data(), 1, size, fp);
-    fclose(fp);
-    return buffer;
-#endif
+
+    UniqueFile file = open_file(path, true);
+    if (!data.empty() && std::fwrite(data.data(), 1, data.size(), file.get()) != data.size()) {
+        throw_fs_error("write file", path, errno);
+    }
+    if (std::fflush(file.get()) != 0) { throw_fs_error("flush file", path, errno); }
 }
 
-void write_file(const std::string& path, const std::span<const u8> buffer) {
-#ifndef _WIN32
-    FILE* fp = fopen(path.c_str(), "wb");
-#else   // deal with utf-8 path on windows
-    FILE*         fp    = nullptr;
-    const auto    wpath = to_utf16(path);
-    const errno_t err   = _wfopen_s(&fp, wpath.c_str(), L"wb");
-    if (err != 0 || fp == nullptr) {
-        throw std::runtime_error(fmt::format("File not found file (error:{}): {}", err, path));
-    }
-#endif
-    if (fp == nullptr) { throw std::runtime_error("File not found"); }
-    fwrite(buffer.data(), 1, buffer.size(), fp);
-    fclose(fp);
-}
-
-void write_file(const std::filesystem::path& path, const std::span<const u8> buffer) {
-#ifndef _WIN32
-    // On non-Windows, fallback to the string version for now.
-    return write_file(path.string(), buffer);
-#else
-    FILE*         fp  = nullptr;
-    const errno_t err = _wfopen_s(&fp, path.c_str(), L"wb");
-    if (err != 0 || fp == nullptr) {
-        throw std::runtime_error(
-            fmt::format("File not found file (error:{}): {}", err, path_to_utf8(path))
-        );
-    }
-    fwrite(buffer.data(), 1, buffer.size(), fp);
-    fclose(fp);
-#endif
-}
-
-}   // namespace symusic
+}   // namespace symusic::detail
