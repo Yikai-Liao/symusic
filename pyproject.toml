@@ -50,7 +50,6 @@ dependencies = [
     "numpy",
     "click",
     "platformdirs",
-    "typing-extensions",
 ]
 
 [project.scripts]
@@ -93,7 +92,15 @@ SYMUSIC_INSTALL = "OFF"
 fluidsynth = ["symusic-fluidsynth>=0.7,<0.8"]
 abc = ["symusic-abc>=0.7,<0.8"]
 all = ["symusic[fluidsynth,abc]"]
-test = ["pytest", "pytest-cov", "pytest-xdist[psutil]", "mypy", "pyright", "pretty_midi"]
+test = [
+    "pytest",
+    "pytest-cov",
+    "pytest-xdist[psutil]",
+    "mypy",
+    "pyright",
+    "pretty_midi",
+    "typing-extensions",
+]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
