@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 import numpy as np
-from symusic import Note, Score, Tempo, TimeSignature, Track
+from symusic import Note, Quarter, Score, Second, Tempo, Tick, TimeSignature, Track
 
 
 def make_tick_score(
     end_quarters: float,
     tempos: list[tuple[float, float]] | None = None,
     time_signatures: list[tuple[float, int, int]] | None = None,
-) -> Score:
-    score = Score(480)
+) -> Score[Tick]:
+    score = Score(tpq=480)
     track = Track("Beats", 0, False)
     track.notes.append(Note(0, round(end_quarters * 480), 60, 100))
     score.tracks.append(track)
@@ -23,11 +23,11 @@ def make_tick_score(
     return score
 
 
-def test_get_beats_and_downbeats_default_sentinels_tick():
+def test_beats_and_downbeats_default_sentinels_tick():
     score = make_tick_score(8)
 
-    beats = score.get_beats()
-    downbeats = score.get_downbeats()
+    beats = score.beats()
+    downbeats = score.downbeats()
 
     assert isinstance(beats, np.ndarray)
     assert beats.dtype == np.int32
@@ -35,22 +35,22 @@ def test_get_beats_and_downbeats_default_sentinels_tick():
     np.testing.assert_array_equal(downbeats, np.array([0, 1920], dtype=np.int32))
 
 
-def test_get_beats_simple_meter_quarter():
-    score = make_tick_score(8, time_signatures=[(0, 4, 4)]).to("quarter")
+def test_beats_simple_meter_quarter():
+    score = make_tick_score(8, time_signatures=[(0, 4, 4)]).to(Quarter)
 
-    beats = score.get_beats()
-    downbeats = score.get_downbeats()
+    beats = score.beats()
+    downbeats = score.downbeats()
 
     assert beats.dtype == np.float32
     np.testing.assert_allclose(beats, np.arange(0, 8, dtype=np.float32))
     np.testing.assert_allclose(downbeats, np.array([0, 4], dtype=np.float32))
 
 
-def test_get_beats_compound_meter_quarter():
-    score = make_tick_score(12, time_signatures=[(0, 6, 8)]).to("quarter")
+def test_beats_compound_meter_quarter():
+    score = make_tick_score(12, time_signatures=[(0, 6, 8)]).to(Quarter)
 
-    beats = score.get_beats()
-    downbeats = score.get_downbeats()
+    beats = score.beats()
+    downbeats = score.downbeats()
 
     np.testing.assert_allclose(
         beats,
@@ -59,21 +59,21 @@ def test_get_beats_compound_meter_quarter():
     np.testing.assert_allclose(downbeats, np.array([0, 3, 6, 9], dtype=np.float32))
 
 
-def test_get_downbeats_across_time_signature_changes():
-    score = make_tick_score(10, time_signatures=[(0, 4, 4), (4, 3, 4)]).to("quarter")
+def test_downbeats_across_time_signature_changes():
+    score = make_tick_score(10, time_signatures=[(0, 4, 4), (4, 3, 4)]).to(Quarter)
 
-    beats = score.get_beats()
-    downbeats = score.get_downbeats()
+    beats = score.beats()
+    downbeats = score.downbeats()
 
     np.testing.assert_allclose(beats, np.arange(0, 10, dtype=np.float32))
     np.testing.assert_allclose(downbeats, np.array([0, 4, 7], dtype=np.float32))
 
 
-def test_get_beats_and_downbeats_with_pickup_start_tick():
+def test_beats_and_downbeats_with_pickup_start_tick():
     score = make_tick_score(8, time_signatures=[(0, 4, 4)])
 
-    beats = score.get_beats(start_time=240)
-    downbeats = score.get_downbeats(start_time=240)
+    beats = score.beats(start=240)
+    downbeats = score.downbeats(start=240)
 
     np.testing.assert_array_equal(
         beats,
@@ -82,15 +82,15 @@ def test_get_beats_and_downbeats_with_pickup_start_tick():
     np.testing.assert_array_equal(downbeats, np.array([240, 2160], dtype=np.int32))
 
 
-def test_get_beats_and_downbeats_in_second_time():
+def test_beats_and_downbeats_in_second_time():
     score = make_tick_score(
         8,
         tempos=[(0, 120), (4, 60)],
         time_signatures=[(0, 4, 4)],
-    ).to("second")
+    ).to(Second)
 
-    beats = score.get_beats()
-    downbeats = score.get_downbeats()
+    beats = score.beats()
+    downbeats = score.downbeats()
 
     assert beats.dtype == np.float32
     np.testing.assert_allclose(

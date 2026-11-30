@@ -5,68 +5,72 @@ import pickle
 import pytest
 from symusic import (
     ControlChange,
+    EventList,
     KeySignature,
     Note,
     Pedal,
     PitchBend,
+    Quarter,
     Score,
+    Second,
     Tempo,
-    TextMeta,
+    TextEvent,
+    Tick,
     TimeSignature,
     Track,
 )
 
 
-@pytest.fixture(params=["tick", "quarter", "second"])
-def ttype(request: pytest.FixtureRequest) -> str:
+@pytest.fixture(params=[Tick, Quarter, Second])
+def ttype(request: pytest.FixtureRequest):
     return request.param
 
 
-def _time_pair(ttype: str) -> tuple[int | float, int | float]:
-    if ttype == "tick":
+def _time_pair(ttype) -> tuple[int | float, int | float]:
+    if ttype is Tick:
         return 480, 240
     return 1.25, 0.5
 
 
-def _event_cases(ttype: str) -> list[tuple[str, object]]:
+def _event_cases(ttype) -> list[tuple[str, object]]:
     time, duration = _time_pair(ttype)
     return [
-        ("note", Note(time, duration, 60, 96, ttype)),
-        ("control_change", ControlChange(time, 64, 127, ttype)),
-        ("pitch_bend", PitchBend(time, 4096, ttype)),
-        ("pedal", Pedal(time, duration, ttype)),
-        ("text_meta", TextMeta(time, "marker", ttype)),
+        ("note", Note(time, duration, 60, 96, ttype=ttype)),
+        ("control_change", ControlChange(time, 64, 127, ttype=ttype)),
+        ("pitch_bend", PitchBend(time, 4096, ttype=ttype)),
+        ("pedal", Pedal(time, duration, ttype=ttype)),
+        ("text_event", TextEvent(time, "marker", ttype=ttype)),
         ("tempo", Tempo(time, mspq=500000, ttype=ttype)),
-        ("time_signature", TimeSignature(time, 7, 8, ttype)),
-        ("key_signature", KeySignature(time, -3, 1, ttype)),
+        ("time_signature", TimeSignature(time, 7, 8, ttype=ttype)),
+        ("key_signature", KeySignature(time, -3, minor=True, ttype=ttype)),
     ]
 
 
-def _build_track(ttype: str):
+def _build_track(ttype):
     time, duration = _time_pair(ttype)
     track = Track("Pickle Track", 8, True, ttype=ttype)
-    track.notes.append(Note(time, duration, 60, 96, ttype))
-    track.notes.append(Note(time + duration, duration, 64, 88, ttype))
-    track.controls.append(ControlChange(time, 64, 127, ttype))
-    track.pitch_bends.append(PitchBend(time + duration, 2048, ttype))
-    track.pedals.append(Pedal(time, duration * 2, ttype))
-    track.lyrics.append(TextMeta(time + duration, "lyric", ttype))
+    track.notes.append(Note(time, duration, 60, 96, ttype=ttype))
+    track.notes.append(Note(time + duration, duration, 64, 88, ttype=ttype))
+    track.controls.append(ControlChange(time, 64, 127, ttype=ttype))
+    track.controls.append(ControlChange(time + duration * 2, 64, 0, ttype=ttype))
+    track.pitch_bends.append(PitchBend(time + duration, 2048, ttype=ttype))
+    track.lyrics.append(TextEvent(time + duration, "lyric", ttype=ttype))
     return track
 
 
-def _build_score(ttype: str):
-    score = Score(960, ttype=ttype)
+def _build_score(ttype):
+    score = Score(tpq=960, ttype=ttype)
     score.tracks.append(_build_track(ttype))
 
     other_track = Track("Backing", 32, False, ttype=ttype)
     time, duration = _time_pair(ttype)
-    other_track.notes.append(Note(time * 2, duration, 67, 72, ttype))
+    other_track.notes.append(Note(time * 2, duration, 67, 72, ttype=ttype))
     score.tracks.append(other_track)
 
     score.tempos.append(Tempo(time, mspq=500000, ttype=ttype))
-    score.time_signatures.append(TimeSignature(time, 7, 8, ttype))
-    score.key_signatures.append(KeySignature(time, -3, 1, ttype))
-    score.markers.append(TextMeta(time + duration, "section-a", ttype))
+    score.time_signatures.append(TimeSignature(time, 7, 8, ttype=ttype))
+    score.key_signatures.append(KeySignature(time, -3, minor=True, ttype=ttype))
+    score.markers.append(TextEvent(time + duration, "section-a", ttype=ttype))
     return score
 
 
@@ -79,71 +83,73 @@ def _assert_pickle_roundtrip(obj: object) -> object:
     return restored
 
 
-@pytest.mark.parametrize(("label", "event"), _event_cases("tick"))
+@pytest.mark.parametrize(("label", "event"), _event_cases(Tick))
 def test_pickle_event_roundtrip_tick(label: str, event: object):
     del label
     restored = _assert_pickle_roundtrip(event)
     assert restored == event
-    assert restored.ttype == event.ttype
+    assert restored.ttype is event.ttype
 
 
-@pytest.mark.parametrize("ttype", ["quarter", "second"])
-def test_pickle_event_roundtrip_float_ttypes(ttype: str):
+@pytest.mark.parametrize("ttype", [Quarter, Second])
+def test_pickle_event_roundtrip_float_ttypes(ttype):
     for _, event in _event_cases(ttype):
         restored = _assert_pickle_roundtrip(event)
         assert restored == event
-        assert restored.ttype == event.ttype
+        assert restored.ttype is event.ttype
 
 
-def test_pickle_event_lists_roundtrip(ttype: str):
+def test_pickle_event_lists_roundtrip(ttype):
     track = _build_track(ttype)
+    time, duration = _time_pair(ttype)
+    pedal_list = EventList(Pedal, [Pedal(time, duration, ttype=ttype)], ttype=ttype)
     event_lists = [
         track.notes,
         track.controls,
         track.pitch_bends,
-        track.pedals,
+        pedal_list,
         track.lyrics,
     ]
 
     for event_list in event_lists:
         restored = _assert_pickle_roundtrip(event_list)
         assert restored == event_list
-        assert restored.ttype == event_list.ttype
+        assert restored.ttype is event_list.ttype
 
 
-def test_pickle_track_roundtrip(ttype: str):
+def test_pickle_track_roundtrip(ttype):
     track = _build_track(ttype)
     restored = _assert_pickle_roundtrip(track)
 
     assert restored == track
-    assert restored.ttype == track.ttype
+    assert restored.ttype is track.ttype
     assert restored.notes == track.notes
     assert restored.controls == track.controls
     assert restored.pitch_bends == track.pitch_bends
-    assert restored.pedals == track.pedals
+    assert restored.pedals() == track.pedals()
     assert restored.lyrics == track.lyrics
 
 
-def test_pickle_track_list_roundtrip(ttype: str):
+def test_pickle_track_list_roundtrip(ttype):
     track_a = _build_track(ttype)
     track_b = Track("Harmony", 24, False, ttype=ttype)
     time, duration = _time_pair(ttype)
-    track_b.notes.append(Note(time + duration, duration, 69, 80, ttype))
+    track_b.notes.append(Note(time + duration, duration, 69, 80, ttype=ttype))
 
-    score = Score(960, ttype=ttype)
+    score = Score(tpq=960, ttype=ttype)
     score.tracks.extend([track_a, track_b])
 
     restored = _assert_pickle_roundtrip(score.tracks)
     assert restored == score.tracks
-    assert restored.ttype == score.tracks.ttype
+    assert restored.ttype is score.tracks.ttype
 
 
-def test_pickle_score_roundtrip(ttype: str):
+def test_pickle_score_roundtrip(ttype):
     score = _build_score(ttype)
     restored = _assert_pickle_roundtrip(score)
 
     assert restored == score
-    assert restored.ttype == score.ttype
+    assert restored.ttype is score.ttype
     assert restored.tracks == score.tracks
     assert restored.tempos == score.tempos
     assert restored.time_signatures == score.time_signatures

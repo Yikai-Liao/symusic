@@ -8,24 +8,38 @@ from symusic import Score
 from tests.utils import MIDI_PATHS_ALL
 
 
+def _normalize_for_midi_roundtrip(score: Score) -> Score:
+    """Match 0.7 MIDI export semantics: drop silent notes, empty texts, empty tracks."""
+    norm = score.copy()
+    norm.markers = norm.markers.filtered(lambda m: bool(m.text))
+    for track in norm.tracks:
+        track.notes = track.notes.filtered(lambda n: not n.is_silent())
+        track.lyrics = track.lyrics.filtered(lambda ly: bool(ly.text))
+    norm.tracks = norm.tracks.filtered(
+        lambda t: bool(t.notes or t.controls or t.pitch_bends or t.lyrics)
+    )
+    return norm
+
+
 @pytest.mark.parametrize("midi_path", MIDI_PATHS_ALL, ids=attrgetter("name"))
 def test_load_dump(midi_path: Path, tmp_path: Path):
-    """Test that a MIDI loaded and saved unchanged is indeed the save as before."""
-    midi1 = Score(midi_path)
+    """Test that a MIDI loaded and saved unchanged round-trips identically."""
+    midi1 = Score.read_midi(midi_path)
     dump_path = tmp_path / midi_path.name
-    midi1.dump_midi(dump_path)  # Writing it unchanged
-    midi2 = Score(dump_path)  # Loading it back
+    midi1.write_midi(dump_path)
+    midi2 = Score.read_midi(dump_path)
 
-    # Sorting MIDI and tracks events, as after dump the order might have changed
-    midi1.tempos.sort(key=lambda x: (x.time, x.tempo))
-    midi2.tempos.sort(key=lambda x: (x.time, x.tempo))
+    midi1 = _normalize_for_midi_roundtrip(midi1)
+
+    midi1.tempos.sort(key=lambda x: (x.time, x.qpm))
+    midi2.tempos.sort(key=lambda x: (x.time, x.qpm))
     midi1.markers.sort(key=lambda x: (x.time, x.text))
     midi2.markers.sort(key=lambda x: (x.time, x.text))
     for track1, track2 in zip(midi1.tracks, midi2.tracks, strict=True):
-        times = track1.notes.numpy()["time"]
+        times = track1.notes.to_numpy()["time"]
         assert bool(np.all(np.diff(times) >= 0))
-        track1.notes.sort(key=lambda x: (x.start, x.pitch, x.end, x.velocity))
-        track2.notes.sort(key=lambda x: (x.start, x.pitch, x.end, x.velocity))
+        track1.notes.sort(key=lambda x: (x.time, x.pitch, x.end, x.velocity))
+        track2.notes.sort(key=lambda x: (x.time, x.pitch, x.end, x.velocity))
         track1.controls.sort(key=lambda x: (x.time, x.number, x.value))
         track2.controls.sort(key=lambda x: (x.time, x.number, x.value))
         track1.pitch_bends.sort(key=lambda x: (x.time, x.value))
@@ -33,33 +47,6 @@ def test_load_dump(midi_path: Path, tmp_path: Path):
         track1.lyrics.sort(key=lambda x: (x.time, x.text))
         track2.lyrics.sort(key=lambda x: (x.time, x.text))
 
-    # Check the objects are equal
-    midi_equals = midi1 == midi2
-
-    # If not, look for what's different and prints it
-    if not midi_equals:
-        track_attrs = ["notes", "controls", "pitch_bends", "pedals", "lyrics"]
-        for track1, track2 in zip(midi1.tracks, midi2.tracks, strict=True):
-            for track_attr in track_attrs:
-                if getattr(track1, track_attr) != getattr(track2, track_attr):
-                    # For debug
-                    """for i, (obj1, obj2) in enumerate(zip(
-                            getattr(track1, track_attr), getattr(track2, track_attr))
-                    ):
-                        if obj1 != obj2:
-                            list1 = getattr(track1, track_attr)[i-2:i+2]
-                            list2 = getattr(track2, track_attr)[i-2:i+2]
-                            break"""
-                    print(f"{track_attr} are not equal for {track1.name}")
-        midi_attrs = [
-            "tempos",
-            "time_signatures",
-            "key_signatures",
-            "markers",
-            "ticks_per_quarter",
-        ]
-        for midi_attr in midi_attrs:
-            if getattr(midi1, midi_attr) != getattr(midi2, midi_attr):
-                print(f"{midi_attr} are not equals")
-
-    assert midi_equals
+    assert midi1 == midi2
+    for track1, track2 in zip(midi1.tracks, midi2.tracks, strict=True):
+        assert track1.pedals() == track2.pedals()

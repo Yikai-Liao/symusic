@@ -15,13 +15,11 @@ from symusic import Score
     ],
 )
 def test_multilang_file_read(filepath):
-    """
-    Test reading MIDI files with multilingual filenames to verify UTF-8 path support in Python bindings.
-    """
+    """Test reading MIDI files with multilingual filenames."""
     abs_path = Path(filepath).resolve()
     safe_path = ascii(str(abs_path))
     try:
-        score = Score(abs_path)
-        assert score.note_num() > 0 or len(score.tracks) > 0
+        score = Score.read_midi(abs_path)
+        assert score.note_count() > 0 or len(score.tracks) > 0
     except Exception as exc:
         pytest.fail(f"Failed to read file {safe_path}: {exc}")

@@ -1,32 +1,35 @@
 """Containers reject `None` and foreign objects as elements with ``TypeError``."""
 
 import pytest
-from symusic import Note, Track
-from symusic.core import NoteTickList, TrackTickList
+from symusic import EventList, Note, Tick, Track, TrackList
 
 BAD_ITEMS = [None, 1, "note"]
 
 
 @pytest.fixture
 def notes():
-    return NoteTickList([Note(0, 1, 60, 100, "tick"), Note(1, 1, 62, 100, "tick")])
+    return EventList(
+        Note,
+        [Note(0, 1, 60, 100, ttype=Tick), Note(1, 1, 62, 100, ttype=Tick)],
+        ttype=Tick,
+    )
 
 
 @pytest.fixture
 def tracks():
-    return TrackTickList([Track("a", 0, False, ttype="tick")])
+    return TrackList([Track("a", 0, False, ttype=Tick)], ttype=Tick)
 
 
 @pytest.mark.parametrize("bad", BAD_ITEMS)
 def test_note_list_ctor_rejects(bad):
     with pytest.raises(TypeError):
-        NoteTickList([Note(0, 1, 60, 100, "tick"), bad])
+        EventList(Note, [Note(0, 1, 60, 100, ttype=Tick), bad], ttype=Tick)
 
 
 @pytest.mark.parametrize("bad", BAD_ITEMS)
 def test_track_list_ctor_rejects(bad):
     with pytest.raises(TypeError):
-        TrackTickList([Track("a", 0, False, ttype="tick"), bad])
+        TrackList([Track("a", 0, False, ttype=Tick), bad], ttype=Tick)
 
 
 @pytest.mark.parametrize("bad", BAD_ITEMS)
@@ -61,14 +64,13 @@ def test_track_list_mutators_reject(tracks, bad):
 
 
 @pytest.mark.parametrize("bad", BAD_ITEMS)
-def test_lookup_rejects_or_misses(notes, tracks, bad):
-    # Membership tests never raise and never match.
+def test_lookup_misses_foreign_values(notes, tracks, bad):
+    # MutableSequence membership and count/remove handle foreign items without matching.
     assert bad not in notes
     assert bad not in tracks
     for container in (notes, tracks):
-        with pytest.raises(TypeError):
-            container.count(bad)
-        with pytest.raises(TypeError):
+        assert container.count(bad) == 0
+        with pytest.raises((TypeError, ValueError)):
             container.remove(bad)
 
 
@@ -82,9 +84,9 @@ def test_list_equality_unequal(notes, tracks, bad):
 
 
 def test_track_assignment_rejects():
-    track = Track("a", 0, False, ttype="tick")
+    track = Track("a", 0, False, ttype=Tick)
     with pytest.raises(TypeError):
         track.notes = [None]
     with pytest.raises(TypeError):
-        track.pedals = [None]
+        track.controls = [None]
     assert len(track.notes) == 0
