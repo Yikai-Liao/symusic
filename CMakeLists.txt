@@ -3,7 +3,11 @@ if(POLICY CMP0137)
     cmake_policy(SET CMP0137 NEW)
 endif()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum supported macOS version")
-project(symusic VERSION 0.7.0 LANGUAGES CXX)
+# The Python package owns the version; pyproject.toml reads the same line.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/bindings/python/python/symusic/__init__.py" _symusic_version
+    REGEX "^__version__ = \"[^\"]+\"$")
+string(REGEX REPLACE "^__version__ = \"([^\"]+)\"$" "\\1" _symusic_version "${_symusic_version}")
+project(symusic VERSION ${_symusic_version} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -2,10 +2,10 @@
 ^symusic\._core\.__prefix__$:
     \from collections.abc import Callable, Iterable, Iterator, MutableSequence
     \from os import PathLike
-    \from typing import Any, BinaryIO, ClassVar, Generic, Literal, NoReturn, TypeVar, overload
+    \from typing import Any, BinaryIO, ClassVar, Generic, Literal, NoReturn, TextIO, TypeVar, overload
     \import numpy as np
     \from numpy.typing import ArrayLike, NDArray
-    \from typing_extensions import Self
+    \from typing_extensions import Self, deprecated
 
     _Unit = TypeVar("_Unit", "Tick", "Quarter", "Second")
     _Target = TypeVar("_Target", "Tick", "Quarter", "Second")
@@ -16,6 +16,7 @@
     _Item = TypeVar("_Item")
     _Items = TypeVar("_Items")
     _Path = str | bytes | PathLike[str] | PathLike[bytes]
+    _AudioEncoding = Literal["pcm16", "float32"]
     _ClipMode = Literal["drop", "cut", "keep"]
     _OverflowMode = Literal["raise", "clamp"]
     _PianorollMode = Literal["onset", "frame", "offset"]
@@ -78,6 +79,28 @@
         def __get__(self, obj: None, owner: type, /) -> _ReadOnlyTimeField: ...
         def __set__(self, obj: object, value: NoReturn, /) -> NoReturn: ...
 
+    class _DeprecatedStartField:
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __get__(self, obj: Note[Tick] | Pedal[Tick], owner: type | None = None, /) -> int: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __get__(self, obj: Note[Quarter] | Pedal[Quarter], owner: type | None = None, /) -> float: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __get__(self, obj: Note[Second] | Pedal[Second], owner: type | None = None, /) -> float: ...
+        @overload
+        def __get__(self, obj: None, owner: type, /) -> _DeprecatedStartField: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __set__(self, obj: Note[Tick] | Pedal[Tick], value: int, /) -> None: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __set__(self, obj: Note[Quarter] | Pedal[Quarter], value: float, /) -> None: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __set__(self, obj: Note[Second] | Pedal[Second], value: float, /) -> None: ...
+
     class _ListField(Generic[_Item, _Items]):
         def __get__(self, obj: object, owner: type | None = None, /) -> _Items: ...
         def __set__(self, obj: object, value: _Items | Iterable[_Item], /) -> None: ...
@@ -98,6 +121,9 @@
 
 ^symusic\._core\.(Note|Pedal)\.end$:
     end: _ReadOnlyTimeField
+
+^symusic\._core\.(Note|Pedal)\.start$:
+    start: _DeprecatedStartField
 
 # Unit marker properties.
 ^symusic\._core\.(Score|Track|Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent|TrackList)\.ttype$:
@@ -217,6 +243,12 @@
     def __init__(self: Score[Tick], *, ttype: type[Tick] = Tick, tpq: int = 960, tracks: Iterable[Track[Tick]] | None = None, time_signatures: Iterable[TimeSignature[Tick]] | None = None, key_signatures: Iterable[KeySignature[Tick]] | None = None, tempos: Iterable[Tempo[Tick]] | None = None, markers: Iterable[TextEvent[Tick]] | None = None) -> None: ...
     @overload
     def __init__(self: Score[_Unit], *, ttype: type[_Unit], tpq: int = 960, tracks: Iterable[Track[_Unit]] | None = None, time_signatures: Iterable[TimeSignature[_Unit]] | None = None, key_signatures: Iterable[KeySignature[_Unit]] | None = None, tempos: Iterable[Tempo[_Unit]] | None = None, markers: Iterable[TextEvent[_Unit]] | None = None) -> None: ...
+    @overload
+    @deprecated("Score(path) is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
+    def __init__(self: Score[Tick], path: _Path, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    @deprecated("Score(path, ttype) is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
+    def __init__(self: Score[_Unit], path: _Path, ttype: type[_Unit]) -> None: ...
 
 # EventList constructor & sequence protocol.
 ^symusic\._core\.EventList\.__init__$:
@@ -527,6 +559,16 @@
 ^symusic\._core\.Score\.resample$:
     def resample(self, tpq: int, min_duration: int = 0) -> Score[Tick]: ...
 
+^symusic\._core\.Score\.from_file$:
+    @overload
+    @staticmethod
+    @deprecated("Score.from_file() is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
+    def from_file(path: _Path, *, ttype: type[Tick] = Tick) -> Score[Tick]: ...
+    @overload
+    @staticmethod
+    @deprecated("Score.from_file() is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
+    def from_file(path: _Path, *, ttype: type[_Target]) -> Score[_Target]: ...
+
 ^symusic\._core\.Score\.from_midi$:
     @overload
     @staticmethod
@@ -545,6 +587,54 @@
 
 ^symusic\._core\.Score\.write_midi$:
     def write_midi(self, path: _Path | BinaryIO) -> None: ...
+
+^symusic\._core\.Score\.dump_midi$:
+    @deprecated("Score.dump_midi() is deprecated and will be removed in 0.8; use Score.write_midi() instead.")
+    def dump_midi(self, path: _Path) -> None: ...
+
+^symusic\._core\.Score\.from_abc$:
+    @overload
+    @staticmethod
+    def from_abc(text: str, *, ttype: type[Tick] = Tick, tune: int | None = None) -> Score[Tick]: ...
+    @overload
+    @staticmethod
+    def from_abc(text: str, *, ttype: type[_Target], tune: int | None = None) -> Score[_Target]: ...
+
+^symusic\._core\.Score\.read_abc$:
+    @overload
+    @staticmethod
+    def read_abc(path: _Path | TextIO, *, ttype: type[Tick] = Tick, tune: int | None = None) -> Score[Tick]: ...
+    @overload
+    @staticmethod
+    def read_abc(path: _Path | TextIO, *, ttype: type[_Target], tune: int | None = None) -> Score[_Target]: ...
+
+^symusic\._core\.Score\.to_abc$:
+    def to_abc(self) -> str: ...
+
+^symusic\._core\.Score\.write_abc$:
+    def write_abc(self, path: _Path | TextIO) -> None: ...
+
+^symusic\._core\.Score\.dump_abc$:
+    @deprecated("Score.dump_abc() is deprecated and will be removed in 0.8; use Score.write_abc() instead.")
+    def dump_abc(self, path: _Path) -> None: ...
+
+^symusic\._core\.Score\.ticks_per_quarter$:
+    @property
+    @deprecated("Score.ticks_per_quarter is deprecated and will be removed in 0.8; use Score.tpq instead.")
+    def ticks_per_quarter(self) -> int: ...
+
+^symusic\._core\.Score\.__symusic_c_score__$:
+    def __symusic_c_score__(self) -> object: ...
+
+^symusic\._core\.Score\.from_c_score$:
+    @staticmethod
+    def from_c_score(obj: object) -> Score[Any]: ...
+
+^symusic\._core\.to_wav$:
+    def to_wav(audio: ArrayLike, sample_rate: int, *, encoding: _AudioEncoding = "pcm16") -> bytes: ...
+
+^symusic\._core\.write_wav$:
+    def write_wav(path: _Path, audio: ArrayLike, sample_rate: int, *, encoding: _AudioEncoding = "pcm16") -> None: ...
 
 # Copy protocols on Score, Track, and Events.
 ^symusic\._core\.(Score|Track|Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent)\.(copy|__copy__)$:

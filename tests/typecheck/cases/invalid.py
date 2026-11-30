@@ -1,5 +1,14 @@
 # pyright: strict
-from symusic import ControlChange, EventList, Note, Score, Second, TextEvent, Tick
+from symusic import (
+    ControlChange,
+    EventList,
+    Note,
+    Score,
+    Second,
+    TextEvent,
+    Tick,
+    download_soundfont,
+)
 
 score = Score()
 seconds = Score(ttype=Second)
@@ -17,6 +26,8 @@ score.clip(0, 960, head="unknown")  # rejected
 score.clip(0.5, 1.5)  # rejected
 score.beats(0.5)  # rejected
 Score.from_midi(b"", overflow="bad")  # rejected
+download_soundfont("custom")  # rejected
+download_soundfont(timeout=60)  # rejected
 
 notes = score.tracks[0].notes
 notes += [second_note]  # rejected

@@ -324,6 +324,15 @@ inline nb::bytes python_bytes(const std::span<const u8> bytes) {
     return nb::bytes(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 }
 
+inline void emit_future_warning(const char* const message) {
+    if (PyErr_WarnEx(PyExc_FutureWarning, message, 1) < 0) { nb::raise_python_error(); }
+}
+
+[[nodiscard]] inline bool is_path_like(nb::handle obj) {
+    return nb::isinstance<nb::str>(obj) || nb::isinstance<nb::bytes>(obj)
+           || nb::hasattr(obj, "__fspath__");
+}
+
 template<class Owner>
 auto owned_array(std::unique_ptr<Owner> owner, auto make_array) {
     nb::capsule capsule(owner.get(), [](void* ptr) noexcept { delete static_cast<Owner*>(ptr); });

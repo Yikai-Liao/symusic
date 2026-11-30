@@ -86,11 +86,17 @@ def download_soundfont(
         msg = f"SoundFont preset name must be a str, got {type(name).__name__}"
         raise TypeError(msg)
     if name not in presets:
-        msg = f"Unknown SoundFont preset {name!r}; expected one of: {', '.join(presets)}"
+        msg = (
+            f"Unknown SoundFont preset {name!r}; expected one of: {', '.join(presets)}"
+        )
         raise ValueError(msg)
     preset = presets[name]
     filename, url, expected = (preset[field] for field in ("filename", "url", "sha384"))
-    root = Path(cache_dir).expanduser() if cache_dir is not None else user_data_path("soundfont", "symusic")
+    root = (
+        Path(cache_dir).expanduser()
+        if cache_dir is not None
+        else user_data_path("soundfont", "symusic")
+    )
     dest = root / filename
     if not force and _verify_soundfont(dest, expected):
         return dest

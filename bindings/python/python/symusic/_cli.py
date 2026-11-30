@@ -27,7 +27,9 @@ EXIT_USAGE = 2
 EXIT_IO = 4
 
 
-_TARGETS = {agent: Path(f".{agent}/skills") for agent in ("agents", "claude", "codex", "cursor")}
+_TARGETS = {
+    agent: Path(f".{agent}/skills") for agent in ("agents", "claude", "codex", "cursor")
+}
 _TARGETS["project"] = Path("skills")
 
 
