@@ -31,6 +31,8 @@ import cross_wheels
         (["skills/symusic/references/files.md"], {"python", "docs", "wheels"}),
         (["src/score.cpp"], {"python", "cpp"}),
         (["CMakeLists.txt"], set(ci_changes.LANES)),
+        (["CMakePresets.json"], set(ci_changes.LANES)),
+        (["tests/cpp/consumers/main.cpp"], {"cpp"}),
         (["3rdparty/minimidi"], set(ci_changes.LANES)),
         ([".github/workflows/ci.yml"], set(ci_changes.LANES)),
         ([".github/pull_request_template.md"], set()),

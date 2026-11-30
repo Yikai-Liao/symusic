@@ -1,6 +1,10 @@
-#include "symusic.h"
-#include "cassert"
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
 #include "argparse.h"
+#include "symusic.h"
+
 using namespace symusic;
 
 int main(int argc, char* argv[]) {
@@ -9,23 +13,20 @@ int main(int argc, char* argv[]) {
     try {
         program.parse_args(argc, argv);
     } catch (const std::exception& err) {
-        std::cerr << err.what() << std::endl;
-        std::cout << program;
-        std::exit(1);
+        std::cerr << err.what() << '\n' << program;
+        return EXIT_FAILURE;
     }
 
     const auto filename = program.get<std::string>("midi_path");
     try {
-        auto s = Score<Tick>::parse<DataFormat::MIDI>(read_file(filename));
-        std::cout << "Score1: " << s.to_string() << std::endl;
-        // dump to midi bytes
-        auto midi_bytes = s.dumps<DataFormat::MIDI>();
-        // reload from midi bytes
-        auto s2 = Score<Tick>::parse<DataFormat::MIDI>(midi_bytes);
-        std::cout << "Score2: " << s2.to_string() << std::endl;
-    } catch (const char* e) {
-        std::cout << e << std::endl;
-        exit(EXIT_FAILURE);
-    };
+        const auto s1         = Score<Tick>::read_midi(filename);
+        const auto midi_bytes = s1.to_midi();
+        const auto s2         = Score<Tick>::from_midi(midi_bytes);
+        std::cout << "Score1: " << s1.to_string() << '\n';
+        std::cout << "Score2: " << s2.to_string() << '\n';
+    } catch (const std::exception& err) {
+        std::cerr << err.what() << '\n';
+        return EXIT_FAILURE;
+    }
     return 0;
 }
