@@ -18,6 +18,7 @@ include(cmake/Dependencies.cmake)
 
 add_library(symusic STATIC
     src/audio.cpp
+    src/c_score.cpp
     src/conversion.cpp
     src/event.cpp
     src/io/common.cpp
