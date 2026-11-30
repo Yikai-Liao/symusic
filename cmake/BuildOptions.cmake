@@ -5,8 +5,7 @@ foreach(_symusic_alias IN ITEMS
         BUILD_SYMUSIC_EXAMPLE:SYMUSIC_BUILD_EXAMPLES
         BUILD_SYMUSIC_TEST:SYMUSIC_BUILD_TESTS
         ENABLE_LTO:SYMUSIC_ENABLE_LTO
-        ENABLE_COVERAGE:SYMUSIC_ENABLE_COVERAGE
-        MEM_LEAK_WARNING:SYMUSIC_WARN_ON_LEAKS)
+        ENABLE_COVERAGE:SYMUSIC_ENABLE_COVERAGE)
     string(REPLACE ":" ";" _symusic_alias "${_symusic_alias}")
     list(GET _symusic_alias 0 _symusic_old)
     list(GET _symusic_alias 1 _symusic_new)
@@ -16,12 +15,11 @@ foreach(_symusic_alias IN ITEMS
     endif()
 endforeach()
 
-option(SYMUSIC_BUILD_PYTHON "Build the Python extension and bundled ABC tools" OFF)
+option(SYMUSIC_BUILD_PYTHON "Build the Python extension" OFF)
 option(SYMUSIC_BUILD_EXAMPLES "Build the C++ examples" OFF)
 option(SYMUSIC_BUILD_TESTS "Build the C++ tests" OFF)
 option(SYMUSIC_ENABLE_LTO "Enable LTO in the C++ core, without LTO in Python bindings" OFF)
 option(SYMUSIC_FAST_BUILD "Use O1 and disable LTO for local iteration" OFF)
-option(SYMUSIC_WARN_ON_LEAKS "Enable nanobind leak reports at Python shutdown" OFF)
 option(SYMUSIC_ENABLE_COVERAGE "Enable C++ code coverage" OFF)
 option(SYMUSIC_TIME_BUILD_RULES "Time individual compile and link rules" OFF)
 set(SYMUSIC_SANITIZE "" CACHE STRING "Semicolon-separated sanitizers, for example address;undefined")

@@ -46,7 +46,7 @@ if(SYMUSIC_CORE_LTO)
 endif()
 
 if(SYMUSIC_BUILD_PYTHON)
-    add_subdirectory(py_src)
+    add_subdirectory(bindings/python)
 endif()
 if(SYMUSIC_BUILD_EXAMPLES)
     add_subdirectory(examples/cpp)
