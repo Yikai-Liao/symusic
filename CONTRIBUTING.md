@@ -7,12 +7,15 @@ Bug reports with a failing file or snippet, fixes and new features are welcome. 
 Clone with submodules and work inside a virtual environment, never the system Python. The project uses [uv](https://docs.astral.sh/uv/) for environments and tools; plain `pip` inside a venv works too.
 
 ```sh
-git clone --recursive https://github.com/Yikai-Liao/symusic
-cd symusic                      # or: git submodule update --init --recursive --depth 1
+git clone https://github.com/Yikai-Liao/symusic
+cd symusic
+python3 scripts/update_submodules.py   # pinned submodules, one snapshot each
 uv venv -p 3.12 && source .venv/bin/activate
 uv pip install ".[test]" -r docs/requirements.txt
 uv tool install prek && prek install   # git hooks from prek.toml
 ```
+
+`scripts/update_submodules.py` checks out each submodule at its pinned commit without history. Run it again after pulling a change to a pin. In a linked worktree it reuses the main checkout's submodule clones that have full history, so those need no download; the worktree then depends on the clones under the main checkout's `.git/modules/` staying in place. [Paseo](https://paseo.sh) runs the script in every new worktree through `worktree.setup` in the committed `paseo.json`. Paseo reads that file from the new worktree, so worktrees created from branches without it skip the setup.
 
 The hooks format C++ with [clice](https://github.com/clice-io/clice), which must be on `PATH`: download a release, or on Linux x86_64 run `.github/scripts/install_clice.sh` and add the directory it prints to `PATH`.
 
