@@ -1,15 +1,11 @@
 ## Summary
 
 <!-- Title: Conventional Commits, e.g. `fix(io): reject truncated meta events`. See CONTRIBUTING.md. -->
-<!-- What changes and why. Link the issue it addresses. -->
+<!-- Explain the change and why it is needed. Link related issues and describe any user-visible changes. -->
 
 ## Validation
 
-<!-- Commands you ran and their results; what you left to CI. -->
-
-- [ ] Reinstalled with `pip install .` and ran `pytest -n auto tests`
-- [ ] Core changes: C++ tests (`ctest`)
-- [ ] Contract, design or workflow changes: owning document updated (`docs/design/`, `CONTRIBUTING.md`, `AGENTS.md`, `ROADMAP.md`)
+<!-- List the commands you ran and their results. Mention relevant checks you left to CI. See CONTRIBUTING.md for validation commands. -->
 
 ## AI assistance
 
