@@ -50,7 +50,6 @@ dependencies = [
     "numpy",
     "click",
     "platformdirs",
-    "typing-extensions",
 ]
 
 [project.scripts]
@@ -98,7 +97,15 @@ CMAKE_INTERPROCEDURAL_OPTIMIZATION = "ON"
 fluidsynth = ["symusic-fluidsynth>=0.1,<0.2"]
 abc = ["symusic-abc>=0.1,<0.2"]
 all = ["symusic[fluidsynth,abc]"]
-test = ["pytest", "pytest-cov", "pytest-xdist[psutil]", "mypy", "pyright", "pretty_midi"]
+test = [
+    "pytest",
+    "pytest-cov",
+    "pytest-xdist[psutil]",
+    "mypy",
+    "pyright",
+    "pretty_midi",
+    "typing-extensions",
+]
 
 [tool.pytest.ini_options]
 minversion = "6.0"

@@ -47,6 +47,7 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     ("CMakeLists.txt", ALL),
     ("CMakePresets.json", ALL),
     (".gitmodules", ALL),
+    ("conformance/*", frozenset({"python", "cpp", "docs"})),
     ("tests/cpp/*", frozenset({"cpp"})),
     ("examples/*", frozenset({"cpp"})),
     ("bench/*", frozenset({"cpp"})),
@@ -54,13 +55,10 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     ("bindings/python/CMakeLists.txt", frozenset({"python", "wheels"})),
     ("bindings/python/core_stubgen.pattern", frozenset({"python", "wheels"})),
     ("bindings/*", frozenset({"python"})),
-    ("py_src/CMakeLists.txt", frozenset({"python", "wheels"})),
-    ("py_src/*", frozenset({"python"})),
     ("pyproject.toml", frozenset({"python", "wheels"})),
     ("MANIFEST.in", frozenset({"wheels"})),
     ("scripts/update_submodules.py", frozenset()),
     ("scripts/*", frozenset({"python", "wheels"})),
-    ("python/*", frozenset({"python"})),
     # pytest runs the guide pages' examples, the site includes them and the
     # wheel bundles them. This rule must precede "*.md", which would otherwise
     # match them.
