@@ -36,7 +36,7 @@ target_include_directories(symusic
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
-target_link_libraries(symusic PRIVATE fmt::fmt-header-only minimidi)
+target_link_libraries(symusic PRIVATE fmt::fmt-header-only minimidi::minimidi)
 set_property(TARGET symusic PROPERTY INTERPROCEDURAL_OPTIMIZATION ${SYMUSIC_CORE_LTO})
 if(SYMUSIC_CORE_LTO)
     if(MSVC)
