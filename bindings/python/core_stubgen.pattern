@@ -1,0 +1,669 @@
+# Unit-dependent types and Python-level protocols for symusic._core (0.7).
+^symusic\._core\.__prefix__$:
+    \from collections.abc import Callable, Iterable, Iterator, MutableSequence
+    \from os import PathLike
+    \from typing import Any, BinaryIO, ClassVar, Generic, Literal, NoReturn, TextIO, TypeVar, overload
+    \import numpy as np
+    \from numpy.typing import ArrayLike, NDArray
+    \from typing_extensions import Self, deprecated
+
+    _Unit = TypeVar("_Unit", "Tick", "Quarter", "Second")
+    _Target = TypeVar("_Target", "Tick", "Quarter", "Second")
+    _Event = TypeVar(
+        "_Event",
+        bound="Note[Any] | Pedal[Any] | ControlChange[Any] | PitchBend[Any] | TimeSignature[Any] | KeySignature[Any] | Tempo[Any] | TextEvent[Any]",
+    )
+    _Item = TypeVar("_Item")
+    _Items = TypeVar("_Items")
+    _Path = str | bytes | PathLike[str] | PathLike[bytes]
+    _AudioEncoding = Literal["pcm16", "float32"]
+    _ClipMode = Literal["drop", "cut", "keep"]
+    _OverflowMode = Literal["raise", "clamp"]
+    _PianorollMode = Literal["onset", "frame", "offset"]
+
+    _TickEvent = (
+        Note[Tick]
+        | Pedal[Tick]
+        | ControlChange[Tick]
+        | PitchBend[Tick]
+        | TimeSignature[Tick]
+        | KeySignature[Tick]
+        | Tempo[Tick]
+        | TextEvent[Tick]
+    )
+    _QuarterEvent = (
+        Note[Quarter]
+        | Pedal[Quarter]
+        | ControlChange[Quarter]
+        | PitchBend[Quarter]
+        | TimeSignature[Quarter]
+        | KeySignature[Quarter]
+        | Tempo[Quarter]
+        | TextEvent[Quarter]
+    )
+    _SecondEvent = (
+        Note[Second]
+        | Pedal[Second]
+        | ControlChange[Second]
+        | PitchBend[Second]
+        | TimeSignature[Second]
+        | KeySignature[Second]
+        | Tempo[Second]
+        | TextEvent[Second]
+    )
+
+    class _TimeField:
+        @overload
+        def __get__(self, obj: _TickEvent, owner: type | None = None, /) -> int: ...
+        @overload
+        def __get__(self, obj: _QuarterEvent, owner: type | None = None, /) -> float: ...
+        @overload
+        def __get__(self, obj: _SecondEvent, owner: type | None = None, /) -> float: ...
+        @overload
+        def __get__(self, obj: None, owner: type, /) -> _TimeField: ...
+        @overload
+        def __set__(self, obj: _TickEvent, value: int, /) -> None: ...
+        @overload
+        def __set__(self, obj: _QuarterEvent, value: float, /) -> None: ...
+        @overload
+        def __set__(self, obj: _SecondEvent, value: float, /) -> None: ...
+
+    class _ReadOnlyTimeField:
+        @overload
+        def __get__(self, obj: Note[Tick] | Pedal[Tick], owner: type | None = None, /) -> int: ...
+        @overload
+        def __get__(self, obj: Note[Quarter] | Pedal[Quarter], owner: type | None = None, /) -> float: ...
+        @overload
+        def __get__(self, obj: Note[Second] | Pedal[Second], owner: type | None = None, /) -> float: ...
+        @overload
+        def __get__(self, obj: None, owner: type, /) -> _ReadOnlyTimeField: ...
+        def __set__(self, obj: object, value: NoReturn, /) -> NoReturn: ...
+
+    class _DeprecatedStartField:
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __get__(self, obj: Note[Tick] | Pedal[Tick], owner: type | None = None, /) -> int: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __get__(self, obj: Note[Quarter] | Pedal[Quarter], owner: type | None = None, /) -> float: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __get__(self, obj: Note[Second] | Pedal[Second], owner: type | None = None, /) -> float: ...
+        @overload
+        def __get__(self, obj: None, owner: type, /) -> _DeprecatedStartField: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __set__(self, obj: Note[Tick] | Pedal[Tick], value: int, /) -> None: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __set__(self, obj: Note[Quarter] | Pedal[Quarter], value: float, /) -> None: ...
+        @overload
+        @deprecated("Note.start / Pedal.start is deprecated and will be removed in 0.8; use .time instead.")
+        def __set__(self, obj: Note[Second] | Pedal[Second], value: float, /) -> None: ...
+
+    class _ListField(Generic[_Item, _Items]):
+        def __get__(self, obj: object, owner: type | None = None, /) -> _Items: ...
+        def __set__(self, obj: object, value: _Items | Iterable[_Item], /) -> None: ...
+
+# Hide internal helper classes and runtime generic alias hook from stubs.
+^symusic\._core\._GenericAlias$:
+
+^symusic\._core\.(EventList|TrackList)\._Iterator$:
+
+^symusic\._core\.(Score|Track|Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent|EventList|TrackList)\.__class_getitem__$:
+
+^symusic\._core\.(Score|Track|Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent|EventList|TrackList)\.__hash__$:
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+# Event time, duration, and read-only end descriptors.
+^symusic\._core\.(Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent)\.(time|duration)$:
+    \2: _TimeField
+
+^symusic\._core\.(Note|Pedal)\.end$:
+    end: _ReadOnlyTimeField
+
+^symusic\._core\.(Note|Pedal)\.start$:
+    start: _DeprecatedStartField
+
+# Unit marker properties.
+^symusic\._core\.(Score|Track|Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent|TrackList)\.ttype$:
+    @property
+    def ttype(self) -> type[_Unit]: ...
+
+^symusic\._core\.EventList\.ttype$:
+    @property
+    def ttype(self) -> type[Tick] | type[Quarter] | type[Second]: ...
+
+^symusic\._core\.EventList\.event_type$:
+    @property
+    def event_type(self) -> type[_Event]: ...
+
+# Score and Track container fields.
+^symusic\._core\.Score\.tracks$:
+    tracks: _ListField[Track[_Unit], TrackList[_Unit]]
+
+^symusic\._core\.Score\.time_signatures$:
+    time_signatures: _ListField[TimeSignature[_Unit], EventList[TimeSignature[_Unit]]]
+
+^symusic\._core\.Score\.key_signatures$:
+    key_signatures: _ListField[KeySignature[_Unit], EventList[KeySignature[_Unit]]]
+
+^symusic\._core\.Score\.tempos$:
+    tempos: _ListField[Tempo[_Unit], EventList[Tempo[_Unit]]]
+
+^symusic\._core\.Score\.markers$:
+    markers: _ListField[TextEvent[_Unit], EventList[TextEvent[_Unit]]]
+
+^symusic\._core\.Track\.notes$:
+    notes: _ListField[Note[_Unit], EventList[Note[_Unit]]]
+
+^symusic\._core\.Track\.controls$:
+    controls: _ListField[ControlChange[_Unit], EventList[ControlChange[_Unit]]]
+
+^symusic\._core\.Track\.pitch_bends$:
+    pitch_bends: _ListField[PitchBend[_Unit], EventList[PitchBend[_Unit]]]
+
+^symusic\._core\.Track\.lyrics$:
+    lyrics: _ListField[TextEvent[_Unit], EventList[TextEvent[_Unit]]]
+
+# Event constructors.
+^symusic\._core\.Note\.__init__$:
+    @overload
+    def __init__(self: Note[Tick], time: int, duration: int, pitch: int, velocity: int = 64, *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: Note[Quarter], time: float, duration: float, pitch: int, velocity: int = 64, *, ttype: type[Quarter]) -> None: ...
+    @overload
+    def __init__(self: Note[Second], time: float, duration: float, pitch: int, velocity: int = 64, *, ttype: type[Second]) -> None: ...
+
+^symusic\._core\.Pedal\.__init__$:
+    @overload
+    def __init__(self: Pedal[Tick], time: int, duration: int, *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: Pedal[Quarter], time: float, duration: float, *, ttype: type[Quarter]) -> None: ...
+    @overload
+    def __init__(self: Pedal[Second], time: float, duration: float, *, ttype: type[Second]) -> None: ...
+
+^symusic\._core\.ControlChange\.__init__$:
+    @overload
+    def __init__(self: ControlChange[Tick], time: int, number: int, value: int, *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: ControlChange[Quarter], time: float, number: int, value: int, *, ttype: type[Quarter]) -> None: ...
+    @overload
+    def __init__(self: ControlChange[Second], time: float, number: int, value: int, *, ttype: type[Second]) -> None: ...
+
+^symusic\._core\.PitchBend\.__init__$:
+    @overload
+    def __init__(self: PitchBend[Tick], time: int, value: int, *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: PitchBend[Quarter], time: float, value: int, *, ttype: type[Quarter]) -> None: ...
+    @overload
+    def __init__(self: PitchBend[Second], time: float, value: int, *, ttype: type[Second]) -> None: ...
+
+^symusic\._core\.TimeSignature\.__init__$:
+    @overload
+    def __init__(self: TimeSignature[Tick], time: int, numerator: int, denominator: int, *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: TimeSignature[Quarter], time: float, numerator: int, denominator: int, *, ttype: type[Quarter]) -> None: ...
+    @overload
+    def __init__(self: TimeSignature[Second], time: float, numerator: int, denominator: int, *, ttype: type[Second]) -> None: ...
+
+^symusic\._core\.KeySignature\.__init__$:
+    @overload
+    def __init__(self: KeySignature[Tick], time: int, fifths: int, minor: bool = False, *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: KeySignature[Quarter], time: float, fifths: int, minor: bool = False, *, ttype: type[Quarter]) -> None: ...
+    @overload
+    def __init__(self: KeySignature[Second], time: float, fifths: int, minor: bool = False, *, ttype: type[Second]) -> None: ...
+
+^symusic\._core\.Tempo\.__init__$:
+    @overload
+    def __init__(self: Tempo[Tick], time: int, qpm: float | None = None, *, mspq: int | None = None, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: Tempo[Quarter], time: float, qpm: float | None = None, *, mspq: int | None = None, ttype: type[Quarter]) -> None: ...
+    @overload
+    def __init__(self: Tempo[Second], time: float, qpm: float | None = None, *, mspq: int | None = None, ttype: type[Second]) -> None: ...
+
+^symusic\._core\.TextEvent\.__init__$:
+    @overload
+    def __init__(self: TextEvent[Tick], time: int, text: str, *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: TextEvent[Quarter], time: float, text: str, *, ttype: type[Quarter]) -> None: ...
+    @overload
+    def __init__(self: TextEvent[Second], time: float, text: str, *, ttype: type[Second]) -> None: ...
+
+# Track and Score constructors.
+^symusic\._core\.Track\.__init__$:
+    @overload
+    def __init__(self: Track[Tick], name: str = "", program: int = 0, is_drum: bool = False, notes: Iterable[Note[Tick]] | None = None, controls: Iterable[ControlChange[Tick]] | None = None, pitch_bends: Iterable[PitchBend[Tick]] | None = None, lyrics: Iterable[TextEvent[Tick]] | None = None, *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: Track[_Unit], name: str = "", program: int = 0, is_drum: bool = False, notes: Iterable[Note[_Unit]] | None = None, controls: Iterable[ControlChange[_Unit]] | None = None, pitch_bends: Iterable[PitchBend[_Unit]] | None = None, lyrics: Iterable[TextEvent[_Unit]] | None = None, *, ttype: type[_Unit]) -> None: ...
+
+^symusic\._core\.Score\.__init__$:
+    @overload
+    def __init__(self: Score[Tick], *, ttype: type[Tick] = Tick, tpq: int = 960, tracks: Iterable[Track[Tick]] | None = None, time_signatures: Iterable[TimeSignature[Tick]] | None = None, key_signatures: Iterable[KeySignature[Tick]] | None = None, tempos: Iterable[Tempo[Tick]] | None = None, markers: Iterable[TextEvent[Tick]] | None = None) -> None: ...
+    @overload
+    def __init__(self: Score[_Unit], *, ttype: type[_Unit], tpq: int = 960, tracks: Iterable[Track[_Unit]] | None = None, time_signatures: Iterable[TimeSignature[_Unit]] | None = None, key_signatures: Iterable[KeySignature[_Unit]] | None = None, tempos: Iterable[Tempo[_Unit]] | None = None, markers: Iterable[TextEvent[_Unit]] | None = None) -> None: ...
+    @overload
+    @deprecated("Score(path) is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
+    def __init__(self: Score[Tick], path: _Path, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    @deprecated("Score(path, ttype) is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
+    def __init__(self: Score[_Unit], path: _Path, ttype: type[_Unit]) -> None: ...
+
+# EventList constructor & sequence protocol.
+^symusic\._core\.EventList\.__init__$:
+    @overload
+    def __init__(self: EventList[Note[Tick]], event_type: type[Note[Any]], items: Iterable[Note[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: EventList[Note[_Unit]], event_type: type[Note[Any]], items: Iterable[Note[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+    @overload
+    def __init__(self: EventList[Pedal[Tick]], event_type: type[Pedal[Any]], items: Iterable[Pedal[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: EventList[Pedal[_Unit]], event_type: type[Pedal[Any]], items: Iterable[Pedal[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+    @overload
+    def __init__(self: EventList[ControlChange[Tick]], event_type: type[ControlChange[Any]], items: Iterable[ControlChange[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: EventList[ControlChange[_Unit]], event_type: type[ControlChange[Any]], items: Iterable[ControlChange[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+    @overload
+    def __init__(self: EventList[PitchBend[Tick]], event_type: type[PitchBend[Any]], items: Iterable[PitchBend[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: EventList[PitchBend[_Unit]], event_type: type[PitchBend[Any]], items: Iterable[PitchBend[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+    @overload
+    def __init__(self: EventList[TimeSignature[Tick]], event_type: type[TimeSignature[Any]], items: Iterable[TimeSignature[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: EventList[TimeSignature[_Unit]], event_type: type[TimeSignature[Any]], items: Iterable[TimeSignature[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+    @overload
+    def __init__(self: EventList[KeySignature[Tick]], event_type: type[KeySignature[Any]], items: Iterable[KeySignature[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: EventList[KeySignature[_Unit]], event_type: type[KeySignature[Any]], items: Iterable[KeySignature[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+    @overload
+    def __init__(self: EventList[Tempo[Tick]], event_type: type[Tempo[Any]], items: Iterable[Tempo[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: EventList[Tempo[_Unit]], event_type: type[Tempo[Any]], items: Iterable[Tempo[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+    @overload
+    def __init__(self: EventList[TextEvent[Tick]], event_type: type[TextEvent[Any]], items: Iterable[TextEvent[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: EventList[TextEvent[_Unit]], event_type: type[TextEvent[Any]], items: Iterable[TextEvent[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+
+^symusic\._core\.EventList\.__iter__$:
+    def __iter__(self) -> Iterator[_Event]: ...
+
+^symusic\._core\.EventList\.__reversed__$:
+    def __reversed__(self) -> Iterator[_Event]: ...
+
+^symusic\._core\.EventList\.__getitem__$:
+    @overload
+    def __getitem__(self, index: int) -> _Event: ...
+    @overload
+    def __getitem__(self, index: slice) -> EventList[_Event]: ...
+
+^symusic\._core\.EventList\.__setitem__$:
+    @overload
+    def __setitem__(self, index: int, item: _Event) -> None: ...
+    @overload
+    def __setitem__(self, index: slice, items: Iterable[_Event]) -> None: ...
+
+^symusic\._core\.EventList\.(append|remove)$:
+    def \1(self, item: _Event) -> None: ...
+
+^symusic\._core\.EventList\.insert$:
+    def insert(self, index: int, item: _Event) -> None: ...
+
+^symusic\._core\.EventList\.extend$:
+    def extend(self, items: Iterable[_Event]) -> None: ...
+
+^symusic\._core\.EventList\.__iadd__$:
+    def __iadd__(self, items: Iterable[_Event], /) -> Self: ...
+
+^symusic\._core\.EventList\.pop$:
+    def pop(self, index: int = -1) -> _Event: ...
+
+^symusic\._core\.EventList\.filtered$:
+    def filtered(self, predicate: Callable[[_Event], object]) -> EventList[_Event]: ...
+
+^symusic\._core\.EventList\.sort$:
+    def sort(self, key: Callable[[_Event], Any] | None = None, reverse: bool = False) -> None: ...
+
+^symusic\._core\.EventList\.is_sorted$:
+    def is_sorted(self, key: Callable[[_Event], Any] | None = None, reverse: bool = False) -> bool: ...
+
+^symusic\._core\.EventList\.(copy|__copy__)$:
+    def \1(self) -> EventList[_Event]: ...
+
+^symusic\._core\.EventList\.__deepcopy__$:
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> EventList[_Event]: ...
+
+^symusic\._core\.EventList\.shift_time$:
+    @overload
+    def shift_time(self: EventList[Note[Tick]] | EventList[Pedal[Tick]] | EventList[ControlChange[Tick]] | EventList[PitchBend[Tick]] | EventList[TimeSignature[Tick]] | EventList[KeySignature[Tick]] | EventList[Tempo[Tick]] | EventList[TextEvent[Tick]], offset: int) -> None: ...
+    @overload
+    def shift_time(self: EventList[Note[Quarter]] | EventList[Pedal[Quarter]] | EventList[ControlChange[Quarter]] | EventList[PitchBend[Quarter]] | EventList[TimeSignature[Quarter]] | EventList[KeySignature[Quarter]] | EventList[Tempo[Quarter]] | EventList[TextEvent[Quarter]], offset: float) -> None: ...
+    @overload
+    def shift_time(self: EventList[Note[Second]] | EventList[Pedal[Second]] | EventList[ControlChange[Second]] | EventList[PitchBend[Second]] | EventList[TimeSignature[Second]] | EventList[KeySignature[Second]] | EventList[Tempo[Second]] | EventList[TextEvent[Second]], offset: float) -> None: ...
+
+^symusic\._core\.EventList\.(shift_pitch|shift_velocity)$:
+    def \1(self: EventList[Note[_Unit]], offset: int) -> None: ...
+
+^symusic\._core\.EventList\.adjust_time$:
+    @overload
+    def adjust_time(self: EventList[Note[Tick]], original: Iterable[int], target: Iterable[int]) -> EventList[Note[Tick]]: ...
+    @overload
+    def adjust_time(self: EventList[Pedal[Tick]], original: Iterable[int], target: Iterable[int]) -> EventList[Pedal[Tick]]: ...
+    @overload
+    def adjust_time(self: EventList[ControlChange[Tick]], original: Iterable[int], target: Iterable[int]) -> EventList[ControlChange[Tick]]: ...
+    @overload
+    def adjust_time(self: EventList[PitchBend[Tick]], original: Iterable[int], target: Iterable[int]) -> EventList[PitchBend[Tick]]: ...
+    @overload
+    def adjust_time(self: EventList[TimeSignature[Tick]], original: Iterable[int], target: Iterable[int]) -> EventList[TimeSignature[Tick]]: ...
+    @overload
+    def adjust_time(self: EventList[KeySignature[Tick]], original: Iterable[int], target: Iterable[int]) -> EventList[KeySignature[Tick]]: ...
+    @overload
+    def adjust_time(self: EventList[Tempo[Tick]], original: Iterable[int], target: Iterable[int]) -> EventList[Tempo[Tick]]: ...
+    @overload
+    def adjust_time(self: EventList[TextEvent[Tick]], original: Iterable[int], target: Iterable[int]) -> EventList[TextEvent[Tick]]: ...
+    @overload
+    def adjust_time(self: EventList[Note[Quarter]], original: Iterable[float], target: Iterable[float]) -> EventList[Note[Quarter]]: ...
+    @overload
+    def adjust_time(self: EventList[Pedal[Quarter]], original: Iterable[float], target: Iterable[float]) -> EventList[Pedal[Quarter]]: ...
+    @overload
+    def adjust_time(self: EventList[ControlChange[Quarter]], original: Iterable[float], target: Iterable[float]) -> EventList[ControlChange[Quarter]]: ...
+    @overload
+    def adjust_time(self: EventList[PitchBend[Quarter]], original: Iterable[float], target: Iterable[float]) -> EventList[PitchBend[Quarter]]: ...
+    @overload
+    def adjust_time(self: EventList[TimeSignature[Quarter]], original: Iterable[float], target: Iterable[float]) -> EventList[TimeSignature[Quarter]]: ...
+    @overload
+    def adjust_time(self: EventList[KeySignature[Quarter]], original: Iterable[float], target: Iterable[float]) -> EventList[KeySignature[Quarter]]: ...
+    @overload
+    def adjust_time(self: EventList[Tempo[Quarter]], original: Iterable[float], target: Iterable[float]) -> EventList[Tempo[Quarter]]: ...
+    @overload
+    def adjust_time(self: EventList[TextEvent[Quarter]], original: Iterable[float], target: Iterable[float]) -> EventList[TextEvent[Quarter]]: ...
+    @overload
+    def adjust_time(self: EventList[Note[Second]], original: Iterable[float], target: Iterable[float]) -> EventList[Note[Second]]: ...
+    @overload
+    def adjust_time(self: EventList[Pedal[Second]], original: Iterable[float], target: Iterable[float]) -> EventList[Pedal[Second]]: ...
+    @overload
+    def adjust_time(self: EventList[ControlChange[Second]], original: Iterable[float], target: Iterable[float]) -> EventList[ControlChange[Second]]: ...
+    @overload
+    def adjust_time(self: EventList[PitchBend[Second]], original: Iterable[float], target: Iterable[float]) -> EventList[PitchBend[Second]]: ...
+    @overload
+    def adjust_time(self: EventList[TimeSignature[Second]], original: Iterable[float], target: Iterable[float]) -> EventList[TimeSignature[Second]]: ...
+    @overload
+    def adjust_time(self: EventList[KeySignature[Second]], original: Iterable[float], target: Iterable[float]) -> EventList[KeySignature[Second]]: ...
+    @overload
+    def adjust_time(self: EventList[Tempo[Second]], original: Iterable[float], target: Iterable[float]) -> EventList[Tempo[Second]]: ...
+    @overload
+    def adjust_time(self: EventList[TextEvent[Second]], original: Iterable[float], target: Iterable[float]) -> EventList[TextEvent[Second]]: ...
+
+^symusic\._core\.EventList\.to_numpy$:
+    def to_numpy(self: EventList[Note[_Unit]] | EventList[Pedal[_Unit]] | EventList[ControlChange[_Unit]] | EventList[PitchBend[_Unit]] | EventList[TimeSignature[_Unit]] | EventList[KeySignature[_Unit]] | EventList[Tempo[_Unit]]) -> dict[str, NDArray[Any]]: ...
+
+^symusic\._core\.EventList\.from_numpy$:
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[Note[Any]], *, time: ArrayLike, duration: ArrayLike, pitch: ArrayLike, velocity: ArrayLike, ttype: type[Tick] = Tick) -> EventList[Note[Tick]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[Note[Any]], *, time: ArrayLike, duration: ArrayLike, pitch: ArrayLike, velocity: ArrayLike, ttype: type[_Target]) -> EventList[Note[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[Pedal[Any]], *, time: ArrayLike, duration: ArrayLike, ttype: type[Tick] = Tick) -> EventList[Pedal[Tick]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[Pedal[Any]], *, time: ArrayLike, duration: ArrayLike, ttype: type[_Target]) -> EventList[Pedal[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[ControlChange[Any]], *, time: ArrayLike, number: ArrayLike, value: ArrayLike, ttype: type[Tick] = Tick) -> EventList[ControlChange[Tick]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[ControlChange[Any]], *, time: ArrayLike, number: ArrayLike, value: ArrayLike, ttype: type[_Target]) -> EventList[ControlChange[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[PitchBend[Any]], *, time: ArrayLike, value: ArrayLike, ttype: type[Tick] = Tick) -> EventList[PitchBend[Tick]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[PitchBend[Any]], *, time: ArrayLike, value: ArrayLike, ttype: type[_Target]) -> EventList[PitchBend[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[TimeSignature[Any]], *, time: ArrayLike, numerator: ArrayLike, denominator: ArrayLike, ttype: type[Tick] = Tick) -> EventList[TimeSignature[Tick]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[TimeSignature[Any]], *, time: ArrayLike, numerator: ArrayLike, denominator: ArrayLike, ttype: type[_Target]) -> EventList[TimeSignature[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[KeySignature[Any]], *, time: ArrayLike, fifths: ArrayLike, minor: ArrayLike, ttype: type[Tick] = Tick) -> EventList[KeySignature[Tick]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[KeySignature[Any]], *, time: ArrayLike, fifths: ArrayLike, minor: ArrayLike, ttype: type[_Target]) -> EventList[KeySignature[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[Tempo[Any]], *, time: ArrayLike, mspq: ArrayLike, ttype: type[Tick] = Tick) -> EventList[Tempo[Tick]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[Tempo[Any]], *, time: ArrayLike, mspq: ArrayLike, ttype: type[_Target]) -> EventList[Tempo[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_numpy(event_type: type[TextEvent[Any]], *, ttype: type[Tick] | type[Quarter] | type[Second] = Tick, **columns: Any) -> NoReturn: ...
+
+# TrackList constructor & sequence protocol.
+^symusic\._core\.TrackList\.__init__$:
+    @overload
+    def __init__(self: TrackList[Tick], items: Iterable[Track[Tick]] = (), *, ttype: type[Tick] = Tick) -> None: ...
+    @overload
+    def __init__(self: TrackList[_Unit], items: Iterable[Track[_Unit]] = (), *, ttype: type[_Unit]) -> None: ...
+
+^symusic\._core\.TrackList\.__iter__$:
+    def __iter__(self) -> Iterator[Track[_Unit]]: ...
+
+^symusic\._core\.TrackList\.__reversed__$:
+    def __reversed__(self) -> Iterator[Track[_Unit]]: ...
+
+^symusic\._core\.TrackList\.__getitem__$:
+    @overload
+    def __getitem__(self, index: int) -> Track[_Unit]: ...
+    @overload
+    def __getitem__(self, index: slice) -> TrackList[_Unit]: ...
+
+^symusic\._core\.TrackList\.__setitem__$:
+    @overload
+    def __setitem__(self, index: int, item: Track[_Unit]) -> None: ...
+    @overload
+    def __setitem__(self, index: slice, items: Iterable[Track[_Unit]]) -> None: ...
+
+^symusic\._core\.TrackList\.(append|remove)$:
+    def \1(self, item: Track[_Unit]) -> None: ...
+
+^symusic\._core\.TrackList\.insert$:
+    def insert(self, index: int, item: Track[_Unit]) -> None: ...
+
+^symusic\._core\.TrackList\.extend$:
+    def extend(self, items: Iterable[Track[_Unit]]) -> None: ...
+
+^symusic\._core\.TrackList\.__iadd__$:
+    def __iadd__(self, items: Iterable[Track[_Unit]], /) -> Self: ...
+
+^symusic\._core\.TrackList\.pop$:
+    def pop(self, index: int = -1) -> Track[_Unit]: ...
+
+^symusic\._core\.TrackList\.filtered$:
+    def filtered(self, predicate: Callable[[Track[_Unit]], object]) -> TrackList[_Unit]: ...
+
+^symusic\._core\.TrackList\.sort$:
+    def sort(self, key: Callable[[Track[_Unit]], Any] | None = None, reverse: bool = False) -> None: ...
+
+^symusic\._core\.TrackList\.is_sorted$:
+    def is_sorted(self, key: Callable[[Track[_Unit]], Any] | None = None, reverse: bool = False) -> bool: ...
+
+^symusic\._core\.TrackList\.(copy|__copy__)$:
+    def \1(self) -> TrackList[_Unit]: ...
+
+^symusic\._core\.TrackList\.__deepcopy__$:
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> TrackList[_Unit]: ...
+
+# Unit-dependent methods on Score, Track, and Events.
+^symusic\._core\.(Score|Track|Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent)\.shift_time$:
+    @overload
+    def shift_time(self: \1[Tick], offset: int) -> None: ...
+    @overload
+    def shift_time(self: \1[Quarter], offset: float) -> None: ...
+    @overload
+    def shift_time(self: \1[Second], offset: float) -> None: ...
+
+^symusic\._core\.(Score|Track)\.clip$:
+    @overload
+    def clip(self: \1[Tick], start: int, end: int, *, head: _ClipMode = "drop", tail: _ClipMode = "keep") -> \1[Tick]: ...
+    @overload
+    def clip(self: \1[Quarter], start: float, end: float, *, head: _ClipMode = "drop", tail: _ClipMode = "keep") -> \1[Quarter]: ...
+    @overload
+    def clip(self: \1[Second], start: float, end: float, *, head: _ClipMode = "drop", tail: _ClipMode = "keep") -> \1[Second]: ...
+
+^symusic\._core\.(Score|Track)\.adjust_time$:
+    @overload
+    def adjust_time(self: \1[Tick], original: Iterable[int], target: Iterable[int]) -> \1[Tick]: ...
+    @overload
+    def adjust_time(self: \1[Quarter], original: Iterable[float], target: Iterable[float]) -> \1[Quarter]: ...
+    @overload
+    def adjust_time(self: \1[Second], original: Iterable[float], target: Iterable[float]) -> \1[Second]: ...
+
+^symusic\._core\.(Score|Track)\.(start|end)$:
+    @overload
+    def \2(self: \1[Tick]) -> int: ...
+    @overload
+    def \2(self: \1[Quarter]) -> float: ...
+    @overload
+    def \2(self: \1[Second]) -> float: ...
+
+^symusic\._core\.Track\.pedals$:
+    def pedals(self) -> tuple[Pedal[_Unit], ...]: ...
+
+^symusic\._core\.(Score|Track)\.pianoroll$:
+    def pianoroll(self: \1[Tick], modes: Iterable[_PianorollMode] = ("frame", "onset"), pitch_range: tuple[int, int] = (0, 128), encode_velocity: bool = False) -> NDArray[np.uint8]: ...
+
+^symusic\._core\.Score\.(beats|downbeats)$:
+    @overload
+    def \1(self: Score[Tick], start: int = 0) -> NDArray[np.int32]: ...
+    @overload
+    def \1(self: Score[Quarter], start: float = 0) -> NDArray[np.float32]: ...
+    @overload
+    def \1(self: Score[Second], start: float = 0) -> NDArray[np.float32]: ...
+
+^symusic\._core\.Score\.to$:
+    @overload
+    def to(self, ttype: type[Tick], min_duration: int = 0) -> Score[Tick]: ...
+    @overload
+    def to(self, ttype: type[Quarter], min_duration: float = 0) -> Score[Quarter]: ...
+    @overload
+    def to(self, ttype: type[Second], min_duration: float = 0) -> Score[Second]: ...
+    @overload
+    def to(self, ttype: type[_Target]) -> Score[_Target]: ...
+
+^symusic\._core\.Score\.resample$:
+    def resample(self, tpq: int, min_duration: int = 0) -> Score[Tick]: ...
+
+^symusic\._core\.Score\.from_file$:
+    @overload
+    @staticmethod
+    @deprecated("Score.from_file() is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
+    def from_file(path: _Path, ttype: type[Tick] = Tick) -> Score[Tick]: ...
+    @overload
+    @staticmethod
+    @deprecated("Score.from_file() is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
+    def from_file(path: _Path, ttype: type[_Target]) -> Score[_Target]: ...
+
+^symusic\._core\.Score\.from_midi$:
+    @overload
+    @staticmethod
+    def from_midi(data: bytes | bytearray | memoryview, *, ttype: type[Tick] = Tick, overflow: _OverflowMode = "raise") -> Score[Tick]: ...
+    @overload
+    @staticmethod
+    def from_midi(data: bytes | bytearray | memoryview, *, ttype: type[_Target], overflow: _OverflowMode = "raise") -> Score[_Target]: ...
+
+^symusic\._core\.Score\.read_midi$:
+    @overload
+    @staticmethod
+    def read_midi(path: _Path | BinaryIO, *, ttype: type[Tick] = Tick, overflow: _OverflowMode = "raise") -> Score[Tick]: ...
+    @overload
+    @staticmethod
+    def read_midi(path: _Path | BinaryIO, *, ttype: type[_Target], overflow: _OverflowMode = "raise") -> Score[_Target]: ...
+
+^symusic\._core\.Score\.write_midi$:
+    def write_midi(self, path: _Path | BinaryIO) -> None: ...
+
+^symusic\._core\.Score\.dump_midi$:
+    @deprecated("Score.dump_midi() is deprecated and will be removed in 0.8; use Score.write_midi() instead.")
+    def dump_midi(self, path: _Path | BinaryIO) -> None: ...
+
+^symusic\._core\.Score\.from_abc$:
+    @overload
+    @staticmethod
+    def from_abc(text: str, *, ttype: type[Tick] = Tick, tune: int | None = None) -> Score[Tick]: ...
+    @overload
+    @staticmethod
+    def from_abc(text: str, *, ttype: type[_Target], tune: int | None = None) -> Score[_Target]: ...
+
+^symusic\._core\.Score\.read_abc$:
+    @overload
+    @staticmethod
+    def read_abc(path: _Path | TextIO, *, ttype: type[Tick] = Tick, tune: int | None = None) -> Score[Tick]: ...
+    @overload
+    @staticmethod
+    def read_abc(path: _Path | TextIO, *, ttype: type[_Target], tune: int | None = None) -> Score[_Target]: ...
+
+^symusic\._core\.Score\.to_abc$:
+    def to_abc(self) -> str: ...
+
+^symusic\._core\.Score\.write_abc$:
+    def write_abc(self, path: _Path | TextIO) -> None: ...
+
+^symusic\._core\.Score\.dump_abc$:
+    @deprecated("Score.dump_abc() is deprecated and will be removed in 0.8; use Score.write_abc() instead.")
+    def dump_abc(self, path: _Path | TextIO) -> None: ...
+
+^symusic\._core\.Score\.ticks_per_quarter$:
+    @property
+    @deprecated("Score.ticks_per_quarter is deprecated and will be removed in 0.8; use Score.tpq instead.")
+    def ticks_per_quarter(self) -> int: ...
+
+^symusic\._core\.Score\.__symusic_c_score__$:
+    def __symusic_c_score__(self) -> object: ...
+
+^symusic\._core\.Score\.from_c_score$:
+    @staticmethod
+    def from_c_score(obj: object) -> Score[Any]: ...
+
+^symusic\._core\.to_wav$:
+    def to_wav(audio: ArrayLike, sample_rate: int, *, encoding: _AudioEncoding = "pcm16") -> bytes: ...
+
+^symusic\._core\.write_wav$:
+    def write_wav(path: _Path, audio: ArrayLike, sample_rate: int, *, encoding: _AudioEncoding = "pcm16") -> None: ...
+
+# Copy protocols on Score, Track, and Events.
+^symusic\._core\.(Score|Track|Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent)\.(copy|__copy__)$:
+    def \2(self) -> \1[_Unit]: ...
+
+^symusic\._core\.(Score|Track|Note|Pedal|ControlChange|PitchBend|TimeSignature|KeySignature|Tempo|TextEvent)\.__deepcopy__$:
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> \1[_Unit]: ...
+
+# Pattern-matching __match_args__.
+^symusic\._core\.Note\.__match_args__$:
+    __match_args__: ClassVar[tuple[Literal["time"], Literal["duration"], Literal["pitch"], Literal["velocity"]]] = ("time", "duration", "pitch", "velocity")
+
+^symusic\._core\.Pedal\.__match_args__$:
+    __match_args__: ClassVar[tuple[Literal["time"], Literal["duration"]]] = ("time", "duration")
+
+^symusic\._core\.ControlChange\.__match_args__$:
+    __match_args__: ClassVar[tuple[Literal["time"], Literal["number"], Literal["value"]]] = ("time", "number", "value")
+
+^symusic\._core\.PitchBend\.__match_args__$:
+    __match_args__: ClassVar[tuple[Literal["time"], Literal["value"]]] = ("time", "value")
+
+^symusic\._core\.TimeSignature\.__match_args__$:
+    __match_args__: ClassVar[tuple[Literal["time"], Literal["numerator"], Literal["denominator"]]] = ("time", "numerator", "denominator")
+
+^symusic\._core\.KeySignature\.__match_args__$:
+    __match_args__: ClassVar[tuple[Literal["time"], Literal["fifths"], Literal["minor"]]] = ("time", "fifths", "minor")
+
+^symusic\._core\.Tempo\.__match_args__$:
+    __match_args__: ClassVar[tuple[Literal["time"], Literal["qpm"]]] = ("time", "qpm")
+
+^symusic\._core\.TextEvent\.__match_args__$:
+    __match_args__: ClassVar[tuple[Literal["time"], Literal["text"]]] = ("time", "text")
