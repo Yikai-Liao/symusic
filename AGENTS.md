@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-symusic is a C++20 symbolic-music library (MIDI, ABC, piano rolls, synthesis) with a nanobind Python binding. Keep code, comments, logs and documentation in English.
+symusic is a C++20 symbolic-music library (MIDI, ABC, piano rolls, synthesis) with a nanobind Python binding. Keep code, comments and logs in English; documentation may be in English or Chinese.
 
 ## Read only for your task
 
@@ -41,11 +41,10 @@ prek run --all-files                                   # needs clice on PATH
 
 ## Always preserve
 
-- The [contracts](docs/design/architecture.md#contracts): the same semantics for `Tick`, `Quarter` and `Second`; copy and in-place pairs; stable Python references into containers; MIDI and pickle round trips; explicit errors on invalid input.
+- The [contracts](docs/design/architecture.md#contracts): the same semantics for `Tick`, `Quarter` and `Second`; stable Python references into containers; MIDI and pickle round trips; explicit errors on invalid input.
 - Algorithms live in the C++ core. The binding adapts types; `symusic.factory` only dispatches.
 - Docstrings live at the binding site in `py_src/bindings/`. Reinstall to regenerate stubs; never edit generated `core.pyi`.
 - Never edit `3rdparty/` submodules in place. Update the pinned commit, or fix upstream.
-- Every behavior change comes with a test that fails without it. Never commit placeholder tests; record missing coverage in the roadmap.
 - Comments explain invariants, units and ownership, not editing history. Delete dead code instead of commenting it out.
 - Each fact lives in one document. Update the owning topic when behavior changes, delete obsolete text, and do not add dated reports or decision records. Planned work and accepted debt go to the [roadmap](ROADMAP.md).
 - Commit titles follow [Conventional Commits](CONTRIBUTING.md#commits-and-pull-requests). Keep behavior changes, refactors and performance changes in separate commits.

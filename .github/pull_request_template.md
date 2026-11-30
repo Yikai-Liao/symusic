@@ -9,7 +9,6 @@
 
 - [ ] Reinstalled with `pip install .` and ran `pytest -n auto tests`
 - [ ] Core changes: C++ tests (`ctest`)
-- [ ] Behavior changes: a test that fails without the change
 - [ ] Contract, design or workflow changes: owning document updated (`docs/design/`, `CONTRIBUTING.md`, `AGENTS.md`, `ROADMAP.md`)
 
 ## AI assistance

@@ -94,13 +94,13 @@ Pull requests that touch hot paths in `src/` or `include/` (time conversion, par
 
 ### Tests
 
-Test public behavior, the [contracts](docs/design/architecture.md#contracts), historical bugs and malformed input. Prefer one round-trip test plus focused boundary cases over repeating the same assertion at every layer. Cover all three time units when behavior depends on the unit. A test without assertions is not a test: record missing coverage in the [roadmap](ROADMAP.md) instead of committing a placeholder. Regression files go in `tests/testcases/`, named after the issue they reproduce.
+Test public behavior, the [contracts](docs/design/architecture.md#contracts), historical bugs and malformed input. Prefer one round-trip test plus focused boundary cases over repeating the same assertion at every layer. Cover all three time units when behavior depends on the unit. A test without assertions is not a test; do not commit placeholders. Regression files go in `tests/testcases/`, named after the issue they reproduce.
 
 Keep test function names short: use `test_<subject>_<case>` and let the test file supply context. For example, `test_core_lto` or `test_rename_paths`; avoid sentence-length names that repeat setup and expected results. Put input variants in parametrization and state expected behavior in assertions.
 
 ### Code and comments
 
-Formatters own style: clice with `.clang-format` for C++, Ruff (configured in `pyproject.toml`) for Python. `.git-blame-ignore-revs` lists the bulk formatting commits; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once. Names, types, errors, macros, comments and binding patterns follow the [code conventions](docs/development/conventions.md). Write all code, comments, logs and documentation in English.
+Formatters own style: clice with `.clang-format` for C++, Ruff (configured in `pyproject.toml`) for Python. `.git-blame-ignore-revs` lists the bulk formatting commits; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once. Names, types, errors, macros, comments and binding patterns follow the [code conventions](docs/development/conventions.md). Write code, comments and logs in English; documentation may be in English or Chinese.
 
 ### Dependencies
 
