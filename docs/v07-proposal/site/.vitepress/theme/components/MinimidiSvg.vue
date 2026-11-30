@@ -46,6 +46,8 @@ const { t } = useLang()
 <style scoped>
 .mm-svg-wrap { border: 1px solid var(--vp-c-divider); border-radius: 12px; padding: 14px 16px; margin: 12px 0 20px; background: var(--vp-c-bg-soft); overflow-x: auto; }
 .mm-svg { width: 100%; max-width: 820px; margin: 0 auto; height: auto; display: block; }
+/* Below 640px the 880-unit viewBox would shrink labels under 10px; keep 720px and let the wrapper scroll. */
+@media (max-width: 640px) { .mm-svg { min-width: 720px; } }
 .b-green { fill: var(--rev-new-bg); stroke: var(--rev-new-border); stroke-width: 1.6; }
 .b-blue { fill: var(--rev-blue-bg); stroke: var(--rev-blue-border); stroke-width: 1.6; }
 .b-pill { fill: var(--vp-c-bg); stroke: var(--rev-blue-border); stroke-width: 1.4; }

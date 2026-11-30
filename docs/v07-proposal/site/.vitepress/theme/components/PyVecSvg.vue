@@ -45,7 +45,7 @@ const benches = [
       </div>
     </div>
 
-    <!-- 2. Interactive 3-State Memory Diagram (viewBox 880, min-width 850px, all text >= 15px) -->
+    <!-- 2. Interactive 3-State Memory Diagram (880-unit viewBox) -->
     <div class="av-box">
       <div class="av-head">
         <span>{{ t('One-Way 3-State Memory Layout (click state)', '三态单向升级内存图（点击切换状态）') }}</span>
@@ -60,7 +60,7 @@ const benches = [
         <!-- Flat -->
         <svg v-if="state === 'flat'" viewBox="0 0 880 198" class="mem-svg">
           <text x="18" y="34" class="t-b">Mode::Flat — std::vector&lt;T&gt;   (is_flat() == true)</text>
-          <text x="18" y="62" class="t-s">{{ t('Default after load / from_numpy / score.copy(). Contiguous memory; single memcpy for pickle & NumPy.', '加载、from_numpy、score.copy() 默认态。连续内存，pickle 与 to_numpy 单次 memcpy。') }}</text>
+          <text x="18" y="62" class="t-s">{{ t('Default after load / from_numpy / score.copy(). Contiguous memory; single memcpy for NumPy.', '加载、from_numpy、score.copy() 默认态。连续内存，to_numpy 单次 memcpy。') }}</text>
           <g transform="translate(18, 84)">
             <rect v-for="k in 8" :key="k" :x="(k - 1) * 106" y="0" width="100" height="54" rx="7" class="cell-g" />
             <text v-for="k in 8" :key="'t' + k" :x="(k - 1) * 106 + 50" y="33" text-anchor="middle" class="t-mono">Note {{ k - 1 }}</text>
@@ -177,6 +177,8 @@ const benches = [
 
 .svg-scroll { overflow-x: auto; background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider); border-radius: 9px; padding: 8px 10px; }
 .mem-svg { width: 100%; max-width: 820px; margin: 0 auto; height: auto; display: block; }
+/* Below 640px the 880-unit viewBox would shrink labels under 10px; keep 720px and let the wrapper scroll. */
+@media (max-width: 640px) { .mem-svg { min-width: 720px; } }
 .t-b { font-size: 14px; font-weight: 750; fill: var(--vp-c-text-1); }
 .t-s { font-size: 12.5px; fill: var(--vp-c-text-2); }
 .t-mono { font-size: 13px; font-weight: 700; font-family: monospace; fill: var(--vp-c-text-1); }

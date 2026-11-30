@@ -16,7 +16,7 @@ const mode = ref<'07' | '06'>('07')
       </div>
     </div>
 
-    <!-- Full-width 0.7 Target Architecture SVG (all text >= 15px in 880 viewBox -> >= 14.5px rendered everywhere) -->
+    <!-- 0.7 target architecture SVG (880-unit viewBox) -->
     <div v-if="mode === '07'" class="svg-stage">
       <svg viewBox="0 0 880 456" class="arch-svg" aria-label="symusic 0.7 target architecture">
         <defs>
@@ -202,6 +202,8 @@ const mode = ref<'07' | '06'>('07')
 
 .svg-stage { padding: 14px 16px; background: var(--vp-c-bg); overflow-x: auto; }
 .arch-svg { width: 100%; max-width: 820px; margin: 0 auto; height: auto; display: block; }
+/* Below 640px the 880-unit viewBox would shrink labels under 10px; keep 720px and let the wrapper scroll. */
+@media (max-width: 640px) { .arch-svg { min-width: 720px; } }
 
 .lg-solid { fill: var(--rev-new-bg); stroke: var(--rev-new-border); stroke-width: 1.5; }
 .lg-dash  { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-text-3); stroke-width: 1.4; stroke-dasharray: 5 3; }

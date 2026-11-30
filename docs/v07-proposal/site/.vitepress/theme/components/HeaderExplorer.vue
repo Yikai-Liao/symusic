@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vitepress'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useLang } from '../useLang'
 
 export interface ExplorerItem {
@@ -22,11 +23,14 @@ const props = defineProps<{
 }>()
 
 const { t } = useLang()
+const router = useRouter()
 
+const paneIdPrefix = 'hx-sec-'
 const allItems = computed(() => props.groups.flatMap((g) => g.items))
 const validIds = computed(() => new Set(allItems.value.map((i) => i.id)))
 const active = ref(props.initial || allItems.value[0]?.id || '')
 const showAll = ref(false)
+const paneContainer = ref<HTMLElement | null>(null)
 
 const currentItem = computed(
   () => allItems.value.find((i) => i.id === active.value) || allItems.value[0]
@@ -35,9 +39,25 @@ const currentItem = computed(
 function syncFromHash() {
   if (typeof window === 'undefined') return
   const raw = window.location.hash.replace(/^#/, '')
-  if (raw && validIds.value.has(raw)) {
+  if (!raw) return
+  if (validIds.value.has(raw)) {
     active.value = raw
+    return
   }
+
+  let headingId: string
+  try {
+    headingId = decodeURIComponent(raw)
+  } catch {
+    return
+  }
+
+  const heading = document.getElementById(headingId)
+  const pane = heading?.closest('.hx-pane')
+  if (!heading || !pane || pane.parentElement !== paneContainer.value) return
+
+  active.value = pane.id.slice(paneIdPrefix.length)
+  nextTick(() => heading.scrollIntoView({ block: 'center' }))
 }
 
 function selectItem(id: string) {
@@ -46,19 +66,31 @@ function selectItem(id: string) {
     const url = `${window.location.pathname}${window.location.search}#${id}`
     window.history.replaceState(null, '', url)
     if (showAll.value) {
-      const el = document.getElementById(`hx-sec-${id}`)
+      const el = document.getElementById(`${paneIdPrefix}${id}`)
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }
 }
 
+let previousAfterRouteChange: typeof router.onAfterRouteChange
+async function syncAfterRouteChange(to: string) {
+  await (previousAfterRouteChange ?? router.onAfterRouteChanged)?.(to)
+  syncFromHash()
+}
+
 onMounted(() => {
   syncFromHash()
   window.addEventListener('hashchange', syncFromHash)
+  // VitePress keyboard search navigates without emitting hashchange.
+  previousAfterRouteChange = router.onAfterRouteChange
+  router.onAfterRouteChange = syncAfterRouteChange
 })
 
 onUnmounted(() => {
   window.removeEventListener('hashchange', syncFromHash)
+  if (router.onAfterRouteChange === syncAfterRouteChange) {
+    router.onAfterRouteChange = previousAfterRouteChange
+  }
 })
 </script>
 
@@ -104,11 +136,11 @@ onUnmounted(() => {
     </aside>
 
     <!-- Right full-height content area (every slot stays in DOM for VitePress local search) -->
-    <div class="hx-main">
+    <div ref="paneContainer" class="hx-main">
       <template v-for="item in allItems" :key="item.id">
         <section
           v-show="showAll || active === item.id"
-          :id="`hx-sec-${item.id}`"
+          :id="`${paneIdPrefix}${item.id}`"
           class="hx-pane"
           :class="{ stacked: showAll }"
         >

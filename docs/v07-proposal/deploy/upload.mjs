@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST_DIR = path.join(ROOT, "site", ".vitepress", "dist");
-const BUCKET = process.env.SYMUSIC_R2_BUCKET || "symusic-v07-site";
-const CONCURRENCY = Number(process.env.SYMUSIC_R2_CONCURRENCY || "6");
+// Must match `bucket_name` in wrangler.jsonc, which the Worker serves from.
+const BUCKET = "symusic-v07-site";
+const CONCURRENCY = 6;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -98,9 +99,11 @@ async function pruneStaleKeys(keepKeys) {
     : Array.isArray(parsed.objects)
       ? parsed.objects
       : [];
+  // Hashed assets are never pruned: HTML cached for up to 300 s (worker.js)
+  // can still reference the previous build's assets.
   const stale = objects
     .map((o) => (typeof o === "string" ? o : o.key || o.name))
-    .filter((k) => k && !keepKeys.has(k));
+    .filter((k) => k && !keepKeys.has(k) && !k.startsWith("assets/"));
 
   if (stale.length === 0) return;
   console.log(`Pruning ${stale.length} stale R2 objects...`);

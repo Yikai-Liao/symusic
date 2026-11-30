@@ -6,7 +6,7 @@ const { t } = useLang()
 
 <template>
   <div class="rc-wrap">
-    <!-- Top: Assignment Pointer Diagram (viewBox 880, min-width 850px, all text >= 15px) -->
+    <!-- Top: Assignment Pointer Diagram (880-unit viewBox) -->
     <div class="rc-svg-box">
       <svg viewBox="0 0 880 210" class="rc-svg" aria-label="Python assignment semantics">
         <defs>
@@ -73,7 +73,7 @@ const { t } = useLang()
       <div class="rc-row">
         <code class="rc-pill green">score.copy() · track.copy() · note.copy()</code>
         <span class="rc-arr" aria-hidden="true">→</span>
-        <span class="rc-desc">{{ t('Deep copy (== deepcopy) — rebuilds contiguous Flat memory; removes deep= flag', '深拷贝（等价 deepcopy）— 重建连续 Flat 内存，移除 deep= 参数') }}</span>
+        <span class="rc-desc">{{ t('Deep copy (== deepcopy) — builds fresh storage; removes deep= flag', '深拷贝（等价 deepcopy）— 重建存储，移除 deep= 参数') }}</span>
       </div>
       <div class="rc-row">
         <code class="rc-pill purple">copy.deepcopy([score, score.tracks[0]])</code>
@@ -99,6 +99,8 @@ const { t } = useLang()
   overflow-x: auto;
 }
 .rc-svg { width: 100%; max-width: 820px; margin: 0 auto; height: auto; display: block; }
+/* Below 640px the 880-unit viewBox would shrink labels under 10px; keep 720px and let the wrapper scroll. */
+@media (max-width: 640px) { .rc-svg { min-width: 720px; } }
 .pane { fill: var(--vp-c-bg); stroke: var(--vp-c-divider); stroke-width: 1.3; }
 .n-neu { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-divider); stroke-width: 1.2; }
 .n-dim { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-divider); stroke-width: 1.1; stroke-dasharray: 4 3; opacity: 0.78; }
