@@ -13,7 +13,6 @@
 #include "repr.h"
 #include "symusic/detail/event_fields.h"
 #include "unit_value.h"
-#include "zpp_pickle.h"
 
 namespace symusic::py {
 
@@ -24,6 +23,27 @@ constexpr const char* EVENT_SHIFT_TIME_DOC
 constexpr const char* EVENT_END_DOC
     = "Read-only end time (``time + duration``) in the event's time unit.";
 constexpr const char* EVENT_COPY_DOC = "Return an independent copy of this event.";
+
+/**
+ * Return the pickle reduction of an event: `symusic._pickle._restore_event` with the event class,
+ * the time unit and the field values in `detail::event_fields` order.
+ */
+template<template<class> class Event>
+nb::tuple reduce_event(const UnitValue<Event>& self) {
+    return self.visit([](const auto& ptr) {
+        using T         = UnitOf<decltype(ptr)>;
+        using E         = Event<T>;
+        nb::object fn   = nb::module_::import_("symusic._pickle").attr("_restore_event");
+        nb::object args = [&]<std::size_t... I>(std::index_sequence<I...>) {
+            return nb::make_tuple(
+                nb::borrow<nb::type_object>(nb::type<UnitValue<Event>>()),
+                nb::borrow<nb::type_object>(nb::type<T>()),
+                nb::cast((*ptr).*std::get<I>(symusic::detail::event_fields<E>).second)...
+            );
+        }(std::make_index_sequence<symusic::detail::event_field_count<E>>{});
+        return nb::make_tuple(std::move(fn), std::move(args));
+    });
+}
 
 template<template<class> class Event>
 void bind_common_event_ops(nb::class_<UnitValue<Event>>& type) {
@@ -78,35 +98,7 @@ void bind_common_event_ops(nb::class_<UnitValue<Event>>& type) {
             },
             "other"_a.none()
         )
-        .def(
-            "__getstate__",
-            [](const Value& self) {
-                return self.visit([](const auto& ptr) {
-                    using T = UnitOf<decltype(ptr)>;
-                    return std::make_tuple(
-                        nb::borrow<nb::type_object>(nb::type<T>()),
-                        python_bytes(dump_zpp_event(*ptr))
-                    );
-                });
-            }
-        )
-        .def(
-            "__setstate__",
-            [](nb::pointer_and_handle<Value>                 self,
-               const std::tuple<nb::type_object, nb::bytes>& state) {
-                const auto& [marker, data] = state;
-                const std::span<const u8> span(
-                    reinterpret_cast<const u8*>(data.c_str()), data.size()
-                );
-                init_wrapper(
-                    self, with_unit(marker, [&](auto unit_tag) {
-                        using T = decltype(unit_tag);
-                        return Value(pyvec::make_handle<Event<T>>(load_zpp_event<Event<T>>(span)));
-                    })
-                );
-            },
-            "state"_a
-        );
+        .def("__reduce__", &reduce_event<Event>);
 }
 
 template<class E, std::size_t I>

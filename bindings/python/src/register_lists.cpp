@@ -15,8 +15,8 @@
 #include "deepcopy.h"
 #include "numpy_io.h"
 #include "repr.h"
+#include "syms_io.h"
 #include "unit_value.h"
-#include "zpp_pickle.h"
 
 namespace symusic::py {
 
@@ -729,36 +729,12 @@ void bind_event_list(nb::module_& m) {
         )
         .def(
             "__getstate__",
-            [](const EventListValue& self) {
-                return self.visit([](const auto& ptr) {
-                    using Elem    = ElementOf<decltype(ptr)>;
-                    using Wrapper = WrapperForT<Elem>;
-                    using T       = typename Elem::ttype;
-                    return std::make_tuple(
-                        nb::borrow<nb::type_object>(nb::type<Wrapper>()),
-                        nb::borrow<nb::type_object>(nb::type<T>()),
-                        python_bytes(dump_zpp_event_vec(*ptr))
-                    );
-                });
-            }
+            [](const EventListValue& self) { return encode_py_event_list_bytes(self); }
         )
         .def(
             "__setstate__",
-            [](nb::pointer_and_handle<EventListValue>                         self,
-               const std::tuple<nb::type_object, nb::type_object, nb::bytes>& state) {
-                const auto& [event_cls, unit_cls, data] = state;
-                const std::span<const u8> span(
-                    reinterpret_cast<const u8*>(data.c_str()), data.size()
-                );
-                init_wrapper(self, with_event_type(event_cls, [&](auto event_tag) {
-                                 return with_unit(unit_cls, [&](auto unit_tag) {
-                                     using T = decltype(unit_tag);
-                                     using E = typename decltype(event_tag)::template type<T>;
-                                     return EventListValue(
-                                         std::make_shared<PyVec<E>>(load_zpp_event_vec<E>(span))
-                                     );
-                                 });
-                             }));
+            [](nb::pointer_and_handle<EventListValue> self, nb::handle state) {
+                init_wrapper(self, decode_py_event_list_bytes(pickle_bytes(state)));
             },
             "state"_a
         );
@@ -820,30 +796,12 @@ void bind_track_list(nb::module_& m) {
         )
         .def(
             "__getstate__",
-            [](const TrackListValue& self) {
-                return self.visit([](const auto& ptr) {
-                    using T = UnitOf<decltype(ptr)>;
-                    return std::make_tuple(
-                        nb::borrow<nb::type_object>(nb::type<T>()),
-                        python_bytes(dump_zpp_track_vec(*ptr))
-                    );
-                });
-            }
+            [](const TrackListValue& self) { return encode_py_track_list_bytes(self); }
         )
         .def(
             "__setstate__",
-            [](nb::pointer_and_handle<TrackListValue>        self,
-               const std::tuple<nb::type_object, nb::bytes>& state) {
-                const auto& [marker, data] = state;
-                const std::span<const u8> span(
-                    reinterpret_cast<const u8*>(data.c_str()), data.size()
-                );
-                init_wrapper(self, with_unit(marker, [&](auto unit_tag) {
-                                 using T = decltype(unit_tag);
-                                 return TrackListValue(
-                                     std::make_shared<PyVec<Track<T>>>(load_zpp_track_vec<T>(span))
-                                 );
-                             }));
+            [](nb::pointer_and_handle<TrackListValue> self, nb::handle state) {
+                init_wrapper(self, decode_py_track_list_bytes(pickle_bytes(state)));
             },
             "state"_a
         );

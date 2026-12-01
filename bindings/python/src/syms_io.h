@@ -75,6 +75,13 @@ inline decltype(auto) with_buffer_bytes(nb::handle data, Fn&& fn) {
     return fn(std::span<const u8>(p, static_cast<std::size_t>(guard.view.len)));
 }
 
+inline nb::handle pickle_bytes(nb::handle state) {
+    if (nb::isinstance<nb::tuple>(state)) {
+        throw std::invalid_argument("incompatible SYMS pickle state");
+    }
+    return state;
+}
+
 [[nodiscard]] inline nb::bytes encode_py_score_bytes(const ScoreValue& self) {
     namespace sf = symusic::detail::syms;
     return self.visit([](const auto& ptr) -> nb::bytes {
@@ -103,6 +110,102 @@ inline decltype(auto) with_buffer_bytes(nb::handle data, Fn&& fn) {
                 std::make_shared<Score<TargetT>>(
                     Score<TargetT>::from_core(symusic::Score<TargetT>::from_bytes(span))
                 )
+            );
+        });
+    });
+}
+
+[[nodiscard]] inline nb::bytes encode_py_track_bytes(const TrackValue& self) {
+    namespace sf = symusic::detail::syms;
+    return self.visit([](const auto& ptr) -> nb::bytes {
+        using T           = UnitOf<decltype(ptr)>;
+        const auto layout = sf::plan_track<T>(*ptr);
+        return make_pybytes_with(layout.total_size, [&](const std::span<u8> dst) {
+            sf::write_track<T>(*ptr, layout, dst);
+        });
+    });
+}
+
+[[nodiscard]] inline TrackValue decode_py_track_bytes(nb::handle data) {
+    namespace sf = symusic::detail::syms;
+    return with_buffer_bytes(data, [&](const std::span<const u8> span) -> TrackValue {
+        const auto hdr = sf::parse_header(span, sf::RootKind::Track);
+        return sf::dispatch_wire_ttype(hdr, [&](auto unit_tag) -> TrackValue {
+            using T = decltype(unit_tag);
+            return TrackValue(
+                std::make_shared<Track<T>>(Track<T>::from_core(
+                    std::move(sf::decode_track_range_native<T>(span, hdr).front())
+                ))
+            );
+        });
+    });
+}
+
+[[nodiscard]] inline nb::bytes encode_py_track_list_bytes(const TrackListValue& self) {
+    namespace sf = symusic::detail::syms;
+    return self.visit([](const auto& ptr) -> nb::bytes {
+        using T           = UnitOf<decltype(ptr)>;
+        const auto layout = sf::plan_track_range<T>(*ptr);
+        return make_pybytes_with(layout.total_size, [&](const std::span<u8> dst) {
+            sf::write_track_range<T>(*ptr, sf::RootKind::TrackList, layout, dst);
+        });
+    });
+}
+
+[[nodiscard]] inline TrackListValue decode_py_track_list_bytes(nb::handle data) {
+    namespace sf = symusic::detail::syms;
+    return with_buffer_bytes(data, [&](const std::span<const u8> span) -> TrackListValue {
+        const auto hdr = sf::parse_header(span, sf::RootKind::TrackList);
+        return sf::dispatch_wire_ttype(hdr, [&](auto unit_tag) -> TrackListValue {
+            using T                   = decltype(unit_tag);
+            auto          core_tracks = sf::decode_track_range_native<T>(span, hdr);
+            vec<Track<T>> out;
+            out.reserve(core_tracks.size());
+            for (auto& tr : core_tracks) { out.push_back(Track<T>::from_core(std::move(tr))); }
+            return TrackListValue(make_pyvec_from_vec(std::move(out)));
+        });
+    });
+}
+
+[[nodiscard]] inline nb::bytes encode_py_event_list_bytes(const EventListValue& self) {
+    namespace sf = symusic::detail::syms;
+    return self.visit([](const auto& ptr) -> nb::bytes {
+        using E = ElementOf<decltype(ptr)>;
+        using T = typename E::ttype;
+        if constexpr (std::same_as<E, TextEvent<T>>) {
+            const auto layout = sf::plan_text_event_list<T>(*ptr);
+            return make_pybytes_with(layout.total_size, [&](const std::span<u8> dst) {
+                sf::write_text_event_list<T>(*ptr, layout, dst);
+            });
+        } else {
+            const auto layout = sf::plan_numeric_event_list<E>(*ptr);
+            return make_pybytes_with(layout.total_size, [&](const std::span<u8> dst) {
+                sf::write_numeric_event_list<E>(*ptr, layout, dst);
+            });
+        }
+    });
+}
+
+[[nodiscard]] inline EventListValue decode_py_event_list_bytes(nb::handle data) {
+    namespace sf = symusic::detail::syms;
+    return with_buffer_bytes(data, [&](const std::span<const u8> span) -> EventListValue {
+        const auto hdr = sf::parse_header(span);
+        return sf::dispatch_wire_ttype(hdr, [&](auto unit_tag) -> EventListValue {
+            using T = decltype(unit_tag);
+            if (hdr.root_kind == sf::RootKind::TextEventList) {
+                return EventListValue(
+                    make_pyvec_from_vec(sf::decode_text_event_list_native<T>(span))
+                );
+            }
+            if (hdr.root_kind != sf::RootKind::NumericEventList) {
+                throw std::invalid_argument("SYMS root_kind mismatch: expected EventList");
+            }
+            return sf::dispatch_numeric_event_list<T>(
+                sf::inspect_numeric_list_kind(span), [&]<typename E>() {
+                    return EventListValue(
+                        make_pyvec_from_vec(sf::decode_numeric_event_list_native<E>(span))
+                    );
+                }
             );
         });
     });

@@ -214,19 +214,6 @@ inline constexpr std::array<SectionKind, 2> TEXT_LIST_SECTIONS{
     return 0;
 }
 
-[[nodiscard]] constexpr bool is_numeric_event_section(const SectionKind kind) noexcept {
-    switch (kind) {
-    case SectionKind::Note:
-    case SectionKind::Control:
-    case SectionKind::PitchBend:
-    case SectionKind::Tempo:
-    case SectionKind::TimeSignature:
-    case SectionKind::KeySignature:
-    case SectionKind::Pedal: return true;
-    default: return false;
-    }
-}
-
 template<typename Int>
 [[nodiscard]] constexpr Int swap_bytes(const Int value) noexcept {
     using U     = std::make_unsigned_t<Int>;
@@ -733,14 +720,26 @@ struct ParsedDirectory {
     const std::span<const u8> bytes, const std::span<const SectionKind> expected_kinds
 );
 
-[[nodiscard]] inline SectionKind inspect_numeric_list_kind(const std::span<const u8> bytes) {
-    (void)parse_header(bytes, RootKind::NumericEventList);
-    const u16  raw_kind = load_le<u16>(bytes.data() + HEADER_SIZE);
-    const auto kind     = static_cast<SectionKind>(raw_kind);
-    if (!is_numeric_event_section(kind)) [[unlikely]] {
+[[nodiscard]] inline SectionKind inspect_numeric_list_kind(std::span<const u8> bytes) {
+    const auto kind = static_cast<SectionKind>(load_le<u16>(bytes.data() + HEADER_SIZE));
+    if (kind < SectionKind::Note || kind > SectionKind::Pedal) {
         throw std::invalid_argument("SYMS NumericEventList section kind is invalid");
     }
     return kind;
+}
+
+template<TType T, typename Fn>
+decltype(auto) dispatch_numeric_event_list(SectionKind kind, Fn&& fn) {
+    switch (kind) {
+    case SectionKind::Note: return fn.template operator()<Note<T>>();
+    case SectionKind::Control: return fn.template operator()<ControlChange<T>>();
+    case SectionKind::PitchBend: return fn.template operator()<PitchBend<T>>();
+    case SectionKind::Tempo: return fn.template operator()<Tempo<T>>();
+    case SectionKind::TimeSignature: return fn.template operator()<TimeSignature<T>>();
+    case SectionKind::KeySignature: return fn.template operator()<KeySignature<T>>();
+    case SectionKind::Pedal: return fn.template operator()<Pedal<T>>();
+    default: throw std::invalid_argument("SYMS NumericEventList section kind is invalid");
+    }
 }
 
 u64 consume_canonical_range(
@@ -1130,18 +1129,14 @@ template<TType TargetT>
 }
 
 template<TType T>
-[[nodiscard]] inline vec<Track<T>> decode_track_range_exact(
-    const std::span<const u8> bytes, const RootKind expected_root
+[[nodiscard]] inline vec<Track<T>> decode_track_range_native(
+    std::span<const u8> bytes, const ParsedHeader& header
 ) {
-    const auto hdr = parse_header(bytes, expected_root);
-    if (hdr.ttype != WIRE_TTYPE<T>) [[unlikely]] {
-        throw std::invalid_argument("SYMS ttype mismatch");
-    }
     const auto      dir  = parse_directory(bytes, TRACK_SECTIONS);
     const u8* const base = bytes.data();
 
     const auto sections = track_sections(dir.entries, TRACK_SECTIONS.size());
-    if (expected_root == RootKind::Track && sections.track.count != 1) [[unlikely]] {
+    if (header.root_kind == RootKind::Track && sections.track.count != 1) [[unlikely]] {
         throw std::invalid_argument(
             "SYMS SEC_TRACK count must be 1 for Track root, got "
             + std::to_string(sections.track.count)
@@ -1157,36 +1152,33 @@ template<TType T>
 
 template<TType T>
 [[nodiscard]] inline Track<T> decode_track_exact(const std::span<const u8> bytes) {
-    auto tracks = decode_track_range_exact<T>(bytes, RootKind::Track);
+    auto tracks
+        = decode_track_range_native<T>(bytes, parse_exact_header<T>(bytes, RootKind::Track));
     return std::move(tracks[0]);
 }
 
 template<TType T>
 [[nodiscard]] inline vec<Track<T>> decode_track_list_exact(const std::span<const u8> bytes) {
-    return decode_track_range_exact<T>(bytes, RootKind::TrackList);
+    return decode_track_range_native<T>(bytes, parse_exact_header<T>(bytes, RootKind::TrackList));
 }
 
 template<TimeEvent E>
     requires(!std::same_as<E, TextEvent<typename E::ttype>>)
-[[nodiscard]] inline vec<E> decode_numeric_event_list_exact(const std::span<const u8> bytes) {
-    using T        = typename E::ttype;
-    const auto hdr = parse_header(bytes, RootKind::NumericEventList);
-    if (hdr.ttype != WIRE_TTYPE<T>) [[unlikely]] {
-        throw std::invalid_argument("SYMS ttype mismatch");
-    }
+[[nodiscard]] inline vec<E> decode_numeric_event_list_native(std::span<const u8> bytes) {
     const std::array<SectionKind, 1> expected{EVENT_SECTION_KIND<E>};
     const auto                       dir = parse_directory(bytes, expected);
     return decode_numeric_slice<E>(bytes.data(), dir.entries[0], 0, dir.entries[0].count);
 }
 
+template<TimeEvent E>
+    requires(!std::same_as<E, TextEvent<typename E::ttype>>)
+[[nodiscard]] inline vec<E> decode_numeric_event_list_exact(std::span<const u8> bytes) {
+    (void)parse_exact_header<typename E::ttype>(bytes, RootKind::NumericEventList);
+    return decode_numeric_event_list_native<E>(bytes);
+}
+
 template<TType T>
-[[nodiscard]] inline vec<TextEvent<T>> decode_text_event_list_exact(
-    const std::span<const u8> bytes
-) {
-    const auto hdr = parse_header(bytes, RootKind::TextEventList);
-    if (hdr.ttype != WIRE_TTYPE<T>) [[unlikely]] {
-        throw std::invalid_argument("SYMS ttype mismatch");
-    }
+[[nodiscard]] inline vec<TextEvent<T>> decode_text_event_list_native(std::span<const u8> bytes) {
     const auto      dir       = parse_directory(bytes, TEXT_LIST_SECTIONS);
     const u8* const base      = bytes.data();
     const auto&     sec_text  = dir.entries[0];
@@ -1200,6 +1192,12 @@ template<TType T>
         throw std::invalid_argument("SYMS string references do not cover SEC_STRING_BLOB");
     }
     return decode_text_slice<T>(base, sec_text, blob_data, 0, sec_text.count);
+}
+
+template<TType T>
+[[nodiscard]] inline vec<TextEvent<T>> decode_text_event_list_exact(std::span<const u8> bytes) {
+    (void)parse_exact_header<T>(bytes, RootKind::TextEventList);
+    return decode_text_event_list_native<T>(bytes);
 }
 
 }   // namespace symusic::detail::syms

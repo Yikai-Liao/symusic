@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import pickle
+import struct
 
+import numpy as np
 import pytest
+import symusic
 from symusic import (
     ControlChange,
     EventList,
@@ -75,11 +78,11 @@ def _build_score(ttype):
 
 
 def _assert_pickle_roundtrip(obj: object) -> object:
-    restored = pickle.loads(
-        pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL),
-    )
+    data = pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
+    restored = pickle.loads(data)
     assert type(restored) is type(obj)
     assert restored == obj
+    assert pickle.dumps(restored, protocol=pickle.HIGHEST_PROTOCOL) == data
     return restored
 
 
@@ -89,6 +92,9 @@ def test_pickle_event_roundtrip_tick(label: str, event: object):
     restored = _assert_pickle_roundtrip(event)
     assert restored == event
     assert restored.ttype is event.ttype
+    assert not hasattr(symusic._core, "_restore_event")
+    assert not hasattr(symusic, "_restore_event")
+    assert "_restore_event" not in symusic.__all__
 
 
 @pytest.mark.parametrize("ttype", [Quarter, Second])
@@ -100,7 +106,8 @@ def test_pickle_event_roundtrip_float_ttypes(ttype):
 
 
 def test_pickle_event_lists_roundtrip(ttype):
-    track = _build_track(ttype)
+    score = _build_score(ttype)
+    track = score.tracks[0]
     time, duration = _time_pair(ttype)
     pedal_list = EventList(Pedal, [Pedal(time, duration, ttype=ttype)], ttype=ttype)
     event_lists = [
@@ -108,10 +115,18 @@ def test_pickle_event_lists_roundtrip(ttype):
         track.controls,
         track.pitch_bends,
         pedal_list,
+        score.tempos,
+        score.time_signatures,
+        score.key_signatures,
         track.lyrics,
+        EventList(Note, ttype=ttype),
+        EventList(TextEvent, ttype=ttype),
     ]
 
     for event_list in event_lists:
+        state = event_list.__getstate__()
+        assert isinstance(state, bytes)
+        assert state[:4] == b"SYMS"
         restored = _assert_pickle_roundtrip(event_list)
         assert restored == event_list
         assert restored.ttype is event_list.ttype
@@ -119,6 +134,9 @@ def test_pickle_event_lists_roundtrip(ttype):
 
 def test_pickle_track_roundtrip(ttype):
     track = _build_track(ttype)
+    state = track.__getstate__()
+    assert isinstance(state, bytes)
+    assert state[:4] == b"SYMS"
     restored = _assert_pickle_roundtrip(track)
 
     assert restored == track
@@ -139,6 +157,9 @@ def test_pickle_track_list_roundtrip(ttype):
     score = Score(tpq=960, ttype=ttype)
     score.tracks.extend([track_a, track_b])
 
+    state = score.tracks.__getstate__()
+    assert isinstance(state, bytes)
+    assert state[:4] == b"SYMS"
     restored = _assert_pickle_roundtrip(score.tracks)
     assert restored == score.tracks
     assert restored.ttype is score.tracks.ttype
@@ -146,6 +167,8 @@ def test_pickle_track_list_roundtrip(ttype):
 
 def test_pickle_score_roundtrip(ttype):
     score = _build_score(ttype)
+    state = score.__getstate__()
+    assert state == score.to_bytes()
     restored = _assert_pickle_roundtrip(score)
 
     assert restored == score
@@ -155,3 +178,67 @@ def test_pickle_score_roundtrip(ttype):
     assert restored.time_signatures == score.time_signatures
     assert restored.key_signatures == score.key_signatures
     assert restored.markers == score.markers
+
+
+def test_pickle_promoted_lists(ttype):
+    score = _build_score(ttype)
+    time, duration = _time_pair(ttype)
+    score.tracks[0].name = "Café\x00♪"
+    score.markers.extend(
+        [
+            TextEvent(time, "", ttype=ttype),
+            TextEvent(time + duration, "Café\x00♪", ttype=ttype),
+        ]
+    )
+    flat_score_bytes = pickle.dumps(score)
+    score = pickle.loads(flat_score_bytes)
+    flat_track_list_bytes = pickle.dumps(score.tracks)
+    flat_track_bytes = pickle.dumps(score.tracks[0])
+
+    track = score.tracks[0]
+    notes = track.notes
+    flat_note_list_bytes = pickle.dumps(notes)
+    flat_marker_list_bytes = pickle.dumps(score.markers)
+    note = notes[0]
+    marker = score.markers[-1]
+    reversed_notes = notes[::-1]
+
+    assert pickle.dumps(notes) == flat_note_list_bytes
+    assert pickle.dumps(score.markers) == flat_marker_list_bytes
+    assert pickle.dumps(track) == flat_track_bytes
+    assert pickle.dumps(score.tracks) == flat_track_list_bytes
+    assert pickle.dumps(score) == flat_score_bytes
+    restored = _assert_pickle_roundtrip(reversed_notes)
+    assert restored[-1] == note
+    assert marker.text == "Café\x00♪"
+
+
+def test_pickle_rejects_wrong_version_and_legacy_symz() -> None:
+    score = _build_score(Tick)
+    wire = bytearray(score.__getstate__())
+    struct.pack_into("<I", wire, 4, 7)
+
+    with pytest.raises(ValueError, match=r"1.*7"):
+        Score.__new__(Score).__setstate__(bytes(wire))
+
+    with pytest.raises(ValueError, match="magic"):
+        Score.__new__(Score).__setstate__(b"SYMZ\x02\x00\x00\x00" + b"\x00" * 32)
+
+    old_state = (Tick, b"SYMZ\x02\x00\x00\x00" + b"\x00" * 32)
+    with pytest.raises(ValueError, match="pickle state"):
+        Score.__new__(Score).__setstate__(old_state)
+
+
+def test_pickle_large_score() -> None:
+    count = 50_000
+    notes = EventList.from_numpy(
+        Note,
+        time=np.arange(count, dtype=np.int32),
+        duration=np.ones(count, dtype=np.int32),
+        pitch=np.full(count, 60, dtype=np.int8),
+        velocity=np.full(count, 96, dtype=np.int8),
+    )
+    score = Score(tracks=[Track(notes=notes)])
+    restored = pickle.loads(pickle.dumps(score, protocol=pickle.HIGHEST_PROTOCOL))
+    assert restored == score
+    assert len(restored.tracks[0].notes) == count
