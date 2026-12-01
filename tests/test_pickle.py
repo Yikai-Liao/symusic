@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import pickle
+from time import perf_counter
 
+import numpy as np
 import pytest
 from symusic import (
     ControlChange,
@@ -75,11 +77,11 @@ def _build_score(ttype):
 
 
 def _assert_pickle_roundtrip(obj: object) -> object:
-    restored = pickle.loads(
-        pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL),
-    )
+    data = pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
+    restored = pickle.loads(data)
     assert type(restored) is type(obj)
     assert restored == obj
+    assert pickle.dumps(restored, protocol=pickle.HIGHEST_PROTOCOL) == data
     return restored
 
 
@@ -155,3 +157,54 @@ def test_pickle_score_roundtrip(ttype):
     assert restored.time_signatures == score.time_signatures
     assert restored.key_signatures == score.key_signatures
     assert restored.markers == score.markers
+
+
+def test_pickle_promoted_lists(ttype):
+    score = _build_score(ttype)
+    time, duration = _time_pair(ttype)
+    score.tracks[0].name = "Café\x00♪"
+    score.markers.extend(
+        [
+            TextEvent(time, "", ttype=ttype),
+            TextEvent(time + duration, "Café\x00♪", ttype=ttype),
+        ]
+    )
+    flat_score_bytes = pickle.dumps(score)
+    score = pickle.loads(flat_score_bytes)
+    flat_track_list_bytes = pickle.dumps(score.tracks)
+    flat_track_bytes = pickle.dumps(score.tracks[0])
+
+    track = score.tracks[0]
+    notes = track.notes
+    flat_note_list_bytes = pickle.dumps(notes)
+    flat_marker_list_bytes = pickle.dumps(score.markers)
+    note = notes[0]
+    marker = score.markers[-1]
+    reversed_notes = notes[::-1]
+
+    assert pickle.dumps(notes) == flat_note_list_bytes
+    assert pickle.dumps(score.markers) == flat_marker_list_bytes
+    assert pickle.dumps(track) == flat_track_bytes
+    assert pickle.dumps(score.tracks) == flat_track_list_bytes
+    assert pickle.dumps(score) == flat_score_bytes
+    restored = _assert_pickle_roundtrip(reversed_notes)
+    assert restored[-1] == note
+    assert marker.text == "Café\x00♪"
+
+
+def test_pickle_large_score():
+    count = 50_000
+    notes = EventList.from_numpy(
+        Note,
+        time=np.arange(count, dtype=np.int32),
+        duration=np.ones(count, dtype=np.int32),
+        pitch=np.full(count, 60, dtype=np.int8),
+        velocity=np.full(count, 96, dtype=np.int8),
+    )
+    score = Score(tracks=[Track(notes=notes)])
+
+    start = perf_counter()
+    restored = pickle.loads(pickle.dumps(score, protocol=pickle.HIGHEST_PROTOCOL))
+    assert perf_counter() - start < 1.0
+    assert restored == score
+    assert len(restored.tracks[0].notes) == count

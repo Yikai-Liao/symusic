@@ -3,6 +3,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -21,6 +23,9 @@ struct SymzHeader {
     std::array<u8, 4> magic   = SYMZ_MAGIC;
     u32               version = SYMZ_SCHEMA_VERSION;
 };
+
+constexpr std::size_t SYMZ_HEADER_WIRE_SIZE  = SYMZ_MAGIC.size() + sizeof(SymzHeader::version);
+constexpr std::size_t TRACK_HEADER_WIRE_SIZE = sizeof(u32) + 2 * sizeof(u8);
 
 // The wire uses one byte for bool so malformed bool representations are checked before assignment.
 template<typename Archive, typename E>
@@ -92,7 +97,52 @@ constexpr std::size_t event_wire_minimum() {
 }
 
 // An empty track still has its name length, program, drum flag and four event counts.
-constexpr std::size_t TRACK_WIRE_MINIMUM = sizeof(u32) + 2 * sizeof(u8) + 4 * sizeof(u64);
+constexpr std::size_t TRACK_WIRE_MINIMUM = TRACK_HEADER_WIRE_SIZE + 4 * sizeof(u64);
+
+[[nodiscard]] std::size_t wire_size_sum(std::initializer_list<std::size_t> sizes) {
+    constexpr auto MAX_SIZE = std::numeric_limits<std::size_t>::max();
+    std::size_t    total    = 0;
+    for (const auto size : sizes) {
+        if (size > MAX_SIZE - total) { return MAX_SIZE; }
+        total += size;
+    }
+    return total;
+}
+
+template<TimeEvent E>
+[[nodiscard]] std::size_t event_list_wire_size(const PyVec<E>& events) {
+    constexpr auto ITEM_SIZE = event_wire_minimum<E>();
+    constexpr auto MAX_SIZE  = std::numeric_limits<std::size_t>::max();
+    const auto     count     = events.size();
+    if (count > (MAX_SIZE - sizeof(u64)) / ITEM_SIZE) { return MAX_SIZE; }
+
+    auto size = sizeof(u64) + count * ITEM_SIZE;
+    if constexpr (std::same_as<E, TextEvent<typename E::ttype>>) {
+        events.for_each([&](const E& event) { size = wire_size_sum({size, event.text.size()}); });
+    }
+    return size;
+}
+
+template<TType T>
+[[nodiscard]] std::size_t track_wire_size(const Track<T>& track) {
+    return wire_size_sum({
+        TRACK_HEADER_WIRE_SIZE,
+        track.name.size(),
+        event_list_wire_size(*track.notes),
+        event_list_wire_size(*track.controls),
+        event_list_wire_size(*track.pitch_bends),
+        event_list_wire_size(*track.lyrics),
+    });
+}
+
+template<TType T>
+[[nodiscard]] std::size_t track_list_wire_size(const PyVec<Track<T>>& tracks) {
+    std::size_t size = sizeof(u64);
+    tracks.for_each([&](const Track<T>& track) {
+        size = wire_size_sum({size, track_wire_size(track)});
+    });
+    return size;
+}
 
 template<class Archive, class E>
 auto read_items(Archive& in, vec<E>& items, std::size_t minimum_size, auto&& decode) {
@@ -111,14 +161,15 @@ auto read_items(Archive& in, vec<E>& items, std::size_t minimum_size, auto&& dec
     return zpp::bits::errc{};
 }
 
-template<class Archive, class Range>
-auto write_items(Archive& out, const Range& items, auto&& encode) {
+template<class Archive, class E>
+auto write_items(Archive& out, const PyVec<E>& items, auto&& encode) {
     const u64 count = static_cast<u64>(items.size());
     if (auto rc = out(count); zpp::bits::failure(rc)) { return rc; }
-    for (const auto& item : items) {
-        if (auto rc = encode(out, item); zpp::bits::failure(rc)) { return rc; }
-    }
-    return zpp::bits::errc{};
+    zpp::bits::errc rc{};
+    items.for_each([&](const E& item) {
+        if (!zpp::bits::failure(rc)) { rc = encode(out, item); }
+    });
+    return rc;
 }
 
 template<typename Archive, TimeEvent E>
@@ -178,14 +229,18 @@ auto read_track(Archive& ar, Track<T>& out) {
 }
 
 template<typename WriteFn>
-[[nodiscard]] vec<u8> encode_symz(WriteFn&& write_body) {
-    vec<u8>    out_bytes;
-    auto       out = zpp::bits::out(out_bytes);
+[[nodiscard]] vec<u8> encode_symz(WriteFn&& write_body, std::size_t reserve_bytes = 0) {
+    vec<u8> out_bytes;
+    if (reserve_bytes > 0 && reserve_bytes < std::numeric_limits<std::size_t>::max()) {
+        out_bytes.resize(reserve_bytes);
+    }
+    auto       out = zpp::bits::out(out_bytes, zpp::bits::no_fit_size{});
     SymzHeader header{};
     if (zpp::bits::failure(out(header.magic, header.version))
         || zpp::bits::failure(write_body(out))) {
         throw std::runtime_error("Failed to encode SYMZ v2 pickle payload");
     }
+    out_bytes.resize(out.position());
     return out_bytes;
 }
 
@@ -226,7 +281,8 @@ E load_zpp_event(const std::span<const u8> bytes) {
 template<TimeEvent E>
 vec<u8> dump_zpp_event_vec(PyVec<E>& events) {
     static_cast<void>(events.try_flatten());
-    return encode_symz([&](auto& out) { return write_event_list(out, events); });
+    const auto reserve_bytes = wire_size_sum({SYMZ_HEADER_WIRE_SIZE, event_list_wire_size(events)});
+    return encode_symz([&](auto& out) { return write_event_list(out, events); }, reserve_bytes);
 }
 
 template<TimeEvent E>
@@ -239,7 +295,8 @@ PyVec<E> load_zpp_event_vec(const std::span<const u8> bytes) {
 template<TType T>
 vec<u8> dump_zpp_track(const Track<T>& track) {
     track.try_flatten();
-    return encode_symz([&](auto& out) { return write_track(out, track); });
+    const auto reserve_bytes = wire_size_sum({SYMZ_HEADER_WIRE_SIZE, track_wire_size(track)});
+    return encode_symz([&](auto& out) { return write_track(out, track); }, reserve_bytes);
 }
 
 template<TType T>
@@ -252,12 +309,16 @@ Track<T> load_zpp_track(const std::span<const u8> bytes) {
 template<TType T>
 vec<u8> dump_zpp_track_vec(PyVec<Track<T>>& tracks) {
     static_cast<void>(tracks.try_flatten());
-    for (const auto& track : std::as_const(tracks)) { track.try_flatten(); }
-    return encode_symz([&](auto& out) {
-        return write_items(out, tracks, [](auto& ar, const auto& track) {
-            return write_track(ar, track);
-        });
-    });
+    std::as_const(tracks).for_each([](const Track<T>& track) { track.try_flatten(); });
+    const auto reserve_bytes = wire_size_sum({SYMZ_HEADER_WIRE_SIZE, track_list_wire_size(tracks)});
+    return encode_symz(
+        [&](auto& out) {
+            return write_items(out, tracks, [](auto& ar, const auto& track) {
+                return write_track(ar, track);
+            });
+        },
+        reserve_bytes
+    );
 }
 
 template<TType T>
@@ -274,7 +335,17 @@ PyVec<Track<T>> load_zpp_track_vec(const std::span<const u8> bytes) {
 template<TType T>
 vec<u8> dump_zpp_score(const Score<T>& score) {
     score.try_flatten();
-    return encode_symz([&](auto& out) {
+    const auto reserve_bytes = wire_size_sum({
+        SYMZ_HEADER_WIRE_SIZE,
+        sizeof(score.tpq),
+        track_list_wire_size(*score.tracks),
+        event_list_wire_size(*score.time_signatures),
+        event_list_wire_size(*score.key_signatures),
+        event_list_wire_size(*score.tempos),
+        event_list_wire_size(*score.markers),
+    });
+
+    const auto write_score = [&](auto& out) {
         if (auto rc = out(score.tpq); zpp::bits::failure(rc)) { return rc; }
         if (auto rc = write_items(
                 out,
@@ -292,7 +363,8 @@ vec<u8> dump_zpp_score(const Score<T>& score) {
         }
         if (auto rc = write_event_list(out, *score.tempos); zpp::bits::failure(rc)) { return rc; }
         return write_event_list(out, *score.markers);
-    });
+    };
+    return encode_symz(write_score, reserve_bytes);
 }
 
 template<TType T>
