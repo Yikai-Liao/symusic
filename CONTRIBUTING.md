@@ -47,8 +47,6 @@ Project CMake settings use the `SYMUSIC_` prefix:
 
 Sanitizers, coverage and release LTO are standard CMake settings, collected as presets in `CMakePresets.json`: `dev`, `debug`, `asan-ubsan`, `coverage`, `release` and `wasm`. Each builds in `build/<preset>`.
 
-Configuration prints a target summary; dependency status messages are available with `cmake --log-level=VERBOSE`. Warnings and errors remain visible. Makefile builds report completed targets; pass `-DCMAKE_RULE_MESSAGES=ON` at configure time for individual compile/link progress, or use `cmake --build <dir> --verbose` for full commands.
-
 ## Validate
 
 Run the checks for every area you touched:

@@ -7,19 +7,11 @@
 include(FetchContent)
 
 macro(_symusic_add_submodule subdir)
-    set(_symusic_restore_log_level FALSE)
-    if(NOT DEFINED CMAKE_MESSAGE_LOG_LEVEL)
-        set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
-        set(_symusic_restore_log_level TRUE)
-    endif()
     add_subdirectory(
         "${PROJECT_SOURCE_DIR}/3rdparty/${subdir}"
         "${PROJECT_BINARY_DIR}/3rdparty/${subdir}"
         EXCLUDE_FROM_ALL
     )
-    if(_symusic_restore_log_level)
-        unset(CMAKE_MESSAGE_LOG_LEVEL)
-    endif()
 endmacro()
 
 # --- fmt (header-only PRIVATE dep inside src/repr.cpp) ---
