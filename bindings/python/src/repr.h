@@ -40,9 +40,9 @@ template<class Field>
 
 template<TimeEvent E>
 [[nodiscard]] inline std::string event_repr(const E& event) {
-    std::string out(detail::event_name<E>);
+    std::string out(symusic::detail::event_name<E>);
     out += '(';
-    detail::for_event_field<E>([&](std::string_view name, auto member) {
+    symusic::detail::for_event_field<E>([&](std::string_view name, auto member) {
         out += name;
         out += '=';
         out += field_repr(event.*member);
@@ -100,8 +100,8 @@ template<TType T>
 
 template<TimeEvent E>
 [[nodiscard]] inline std::string event_list_repr(const PyVec<E>& list) {
-    return "EventList(" + std::string(detail::event_name<E>) + ", " + event_sequence_repr(list)
-           + ", ttype=" + unit_name<typename E::ttype>() + ')';
+    return "EventList(" + std::string(symusic::detail::event_name<E>) + ", "
+           + event_sequence_repr(list) + ", ttype=" + unit_name<typename E::ttype>() + ')';
 }
 
 template<TType T>

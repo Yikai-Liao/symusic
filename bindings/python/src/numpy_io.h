@@ -29,14 +29,14 @@ namespace symusic::py {
             throw nb::type_error("TextEvent lists do not support to_numpy()");
         } else {
             static_cast<void>(ptr->try_flatten());
-            auto     cols = detail::extract_event_columns<E>(std::as_const(*ptr));
+            auto     cols = symusic::detail::extract_event_columns<E>(std::as_const(*ptr));
             nb::dict out;
             [&]<std::size_t... I>(std::index_sequence<I...>) {
                 const auto emit = [&]<std::size_t J>() {
-                    const auto name = std::get<J>(detail::event_fields<E>).first;
+                    const auto name = std::get<J>(symusic::detail::event_fields<E>).first;
                     nb::str    key(name.data(), name.size());
                     auto       array = nb::cast(to_numpy_array(std::move(std::get<J>(cols))));
-                    if constexpr (std::same_as<detail::EventField<E, J>, bool>) {
+                    if constexpr (std::same_as<symusic::detail::EventField<E, J>, bool>) {
                         auto np  = nb::module_::import_("numpy");
                         out[key] = array.attr("view")(np.attr("bool_"));
                     } else {
@@ -44,13 +44,13 @@ namespace symusic::py {
                     }
                 };
                 (emit.template operator()<I>(), ...);
-            }(std::make_index_sequence<detail::event_field_count<E>>{});
+            }(std::make_index_sequence<symusic::detail::event_field_count<E>>{});
             return out;
         }
     });
 }
 
-namespace detail_np {
+namespace detail {
 
 // Normalize any 1-D ArrayLike into a NumPy ndarray and validate dimensionality.
 inline nb::object as_1d_ndarray(nb::handle input, const std::string_view col_name) {
@@ -69,11 +69,6 @@ inline nb::object as_1d_ndarray(nb::handle input, const std::string_view col_nam
     return arr;
 }
 
-inline char dtype_kind(nb::handle arr) {
-    const auto kind = nb::cast<std::string>(arr.attr("dtype").attr("kind"));
-    return kind.empty() ? '?' : kind[0];
-}
-
 template<class T>
 auto contiguous_column(nb::handle np, nb::handle arr, const char* dtype) {
     auto contiguous = np.attr("ascontiguousarray")(arr, "dtype"_a = np.attr(dtype));
@@ -83,14 +78,15 @@ auto contiguous_column(nb::handle np, nb::handle arr, const char* dtype) {
 // Extract and validate a single column into vec<ColumnValue<E, I>> per semantics.md#numeric-input.
 // Handles contiguous, strided, and non-native dtypes cleanly without silent narrowing.
 template<ColumnEvent E, std::size_t I>
-[[nodiscard]] inline vec<detail::ColumnValue<E, I>> extract_validated_column(
+[[nodiscard]] inline vec<symusic::detail::ColumnValue<E, I>> extract_validated_column(
     nb::handle raw_input, nb::handle arr_obj, const std::string_view col_name
 ) {
-    using Field            = detail::EventField<E, I>;
-    using ColVal           = detail::ColumnValue<E, I>;
-    const char        kind = dtype_kind(arr_obj);
-    const std::size_t n    = nb::cast<std::size_t>(arr_obj.attr("shape")[0]);
-    nb::object        np   = nb::module_::import_("numpy");
+    using Field                  = symusic::detail::EventField<E, I>;
+    using ColVal                 = symusic::detail::ColumnValue<E, I>;
+    const auto        dtype_kind = nb::cast<std::string>(arr_obj.attr("dtype").attr("kind"));
+    const char        kind       = dtype_kind.empty() ? '?' : dtype_kind[0];
+    const std::size_t n          = nb::cast<std::size_t>(arr_obj.attr("shape")[0]);
+    nb::object        np         = nb::module_::import_("numpy");
 
     // Plain empty Python sequences (e.g. `[]`) default to float64 in np.asarray; allow them
     // for any column type while still rejecting explicitly typed wrong-dtype empty ndarrays.
@@ -133,7 +129,9 @@ template<ColumnEvent E, std::size_t I>
             const auto view = contiguous_column<i64>(np, arr_obj, "int64");
             const i64* data = view.data();
             for (std::size_t r = 0; r < n; ++r) {
-                out.push_back(static_cast<ColVal>(detail::checked_event_field<E, I>(data[r])));
+                out.push_back(
+                    static_cast<ColVal>(symusic::detail::checked_event_field<E, I>(data[r]))
+                );
             }
             return out;
         }
@@ -151,7 +149,7 @@ template<ColumnEvent E, std::size_t I>
                 }
                 out.push_back(
                     static_cast<ColVal>(
-                        detail::checked_event_field<E, I>(static_cast<i64>(data[r]))
+                        symusic::detail::checked_event_field<E, I>(static_cast<i64>(data[r]))
                     )
                 );
             }
@@ -177,7 +175,7 @@ template<ColumnEvent E, std::size_t I>
                     }
                 }
                 const i64 v = read_integer(item, name_str.c_str());
-                out.push_back(static_cast<ColVal>(detail::checked_event_field<E, I>(v)));
+                out.push_back(static_cast<ColVal>(symusic::detail::checked_event_field<E, I>(v)));
             }
             return out;
         }
@@ -195,7 +193,9 @@ template<ColumnEvent E, std::size_t I>
             const auto view = contiguous_column<f64>(np, arr_obj, "float64");
             const f64* data = view.data();
             for (std::size_t r = 0; r < n; ++r) {
-                out.push_back(static_cast<ColVal>(detail::checked_event_field<E, I>(data[r])));
+                out.push_back(
+                    static_cast<ColVal>(symusic::detail::checked_event_field<E, I>(data[r]))
+                );
             }
             return out;
         }
@@ -207,7 +207,7 @@ template<ColumnEvent E, std::size_t I>
                     throw nb::type_error("Expected number, got bool");
                 }
                 const f64 v = read_f64(item, name_str.c_str());
-                out.push_back(static_cast<ColVal>(detail::checked_event_field<E, I>(v)));
+                out.push_back(static_cast<ColVal>(symusic::detail::checked_event_field<E, I>(v)));
             }
             return out;
         }
@@ -219,7 +219,7 @@ template<ColumnEvent E, std::size_t I>
 
 template<ColumnEvent E>
 [[nodiscard]] inline EventListValue build_event_list_from_numpy(const nb::kwargs& columns) {
-    constexpr std::size_t FIELDS = detail::event_field_count<E>;
+    constexpr std::size_t FIELDS = symusic::detail::event_field_count<E>;
 
     // Validate exact set of required column keyword arguments (no missing, no extra).
     std::array<nb::object, FIELDS> raw_inputs;
@@ -227,11 +227,11 @@ template<ColumnEvent E>
     [&]<std::size_t... I>(std::index_sequence<I...>) {
         (
             [&]() {
-                const std::string_view name = std::get<I>(detail::event_fields<E>).first;
+                const std::string_view name = std::get<I>(symusic::detail::event_fields<E>).first;
                 nb::str                key(name.data(), name.size());
                 if (!columns.contains(key)) {
                     throw nb::type_error(
-                        ("EventList.from_numpy(" + std::string(detail::event_name<E>)
+                        ("EventList.from_numpy(" + std::string(symusic::detail::event_name<E>)
                          + ") missing required keyword argument '" + std::string(name) + "'")
                             .c_str()
                     );
@@ -243,7 +243,7 @@ template<ColumnEvent E>
     }(std::make_index_sequence<FIELDS>{});
 
     if (columns.size() != FIELDS) {
-        throw nb::type_error(("EventList.from_numpy(" + std::string(detail::event_name<E>)
+        throw nb::type_error(("EventList.from_numpy(" + std::string(symusic::detail::event_name<E>)
                               + ") received unexpected keyword argument(s)")
                                  .c_str());
     }
@@ -261,7 +261,7 @@ template<ColumnEvent E>
     auto validated = [&]<std::size_t... I>(std::index_sequence<I...>) {
         return std::make_tuple(
             extract_validated_column<E, I>(
-                raw_inputs[I], arrays[I], std::get<I>(detail::event_fields<E>).first
+                raw_inputs[I], arrays[I], std::get<I>(symusic::detail::event_fields<E>).first
             )...
         );
     }(std::make_index_sequence<FIELDS>{});
@@ -276,7 +276,7 @@ template<ColumnEvent E>
     );
 }
 
-}   // namespace detail_np
+}   // namespace detail
 
 [[nodiscard]] inline EventListValue event_list_from_numpy(
     nb::handle event_cls, nb::handle ttype, const nb::kwargs& columns
@@ -288,7 +288,7 @@ template<ColumnEvent E>
             if constexpr (!ColumnEvent<E>) {
                 throw nb::type_error("TextEvent does not support EventList.from_numpy()");
             } else {
-                return detail_np::build_event_list_from_numpy<E>(columns);
+                return detail::build_event_list_from_numpy<E>(columns);
             }
         });
     });
