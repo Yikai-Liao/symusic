@@ -1,0 +1,15 @@
+{
+  "name": "symusic-v07-proposal-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev site --host 127.0.0.1 --port 8765",
+    "build": "vitepress build site",
+    "preview": "vitepress preview site --host 127.0.0.1 --port 8765 --strictPort",
+    "upload:r2": "bun deploy/upload.mjs",
+    "deploy": "bun run build && bun run upload:r2 && rr deploy"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}
