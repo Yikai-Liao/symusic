@@ -30,7 +30,6 @@ from symusic import (
     Tempo,
     Tick,
     Track,
-    get_include,
     to_wav,
     write_wav,
 )
@@ -94,7 +93,7 @@ class _ShortTextWriter:
         self.closed = True
 
 
-def test_public_all_and_get_include() -> None:
+def test_public_all() -> None:
     expected = {
         "Score",
         "Track",
@@ -117,7 +116,6 @@ def test_public_all_and_get_include() -> None:
         "to_wav",
         "write_wav",
         "download_soundfont",
-        "get_include",
         "skill",
         "__version__",
     }
@@ -126,10 +124,7 @@ def test_public_all_and_get_include() -> None:
     assert symusic.__version__ == importlib.metadata.version("symusic")
     assert issubclass(ABCConversionWarning, UserWarning)
 
-    include_dir = Path(get_include())
-    abi_header = include_dir / "symusic" / "c_score_abi.h"
-    assert abi_header.is_file()
-    assert "SYMUSIC_C_ABI_VERSION" in abi_header.read_text(encoding="utf-8")
+    assert not hasattr(symusic, "get_include")
 
     # Unknown attributes raise AttributeError (PEP 562).
     with pytest.raises(AttributeError):
@@ -278,30 +273,10 @@ def test_to_wav_and_write_wav(tmp_path: Path) -> None:
         to_wav(stereo, 0)
 
 
-def test_c_score_capsule_roundtrip_and_single_consumption() -> None:
-    for score in (
-        _sample_score(),
-        _sample_score().to(Quarter),
-        _sample_score().to(Second),
-    ):
-        capsule = score.__symusic_c_score__()
-        # Exporting is a copying snapshot: mutating source does not affect import.
-        cloned_before = score.copy()
-        score.tracks[0].notes[0].pitch = 72
-        imported = Score.from_c_score(capsule)
-        assert imported.ttype is cloned_before.ttype
-        assert imported == cloned_before
-
-        # Single-use capsule rejects double consumption with ValueError.
-        with pytest.raises(ValueError, match="consumed"):
-            Score.from_c_score(capsule)
-
-        # Direct object handoff calls __symusic_c_score__() automatically.
-        direct = Score.from_c_score(score)
-        assert direct == score
-
-    with pytest.raises(TypeError):
-        Score.from_c_score(123)
+def test_c_score_capsule_methods_removed() -> None:
+    score = _sample_score()
+    assert not hasattr(Score, "from_c_score")
+    assert not hasattr(score, "__symusic_c_score__")
 
 
 @pytest.mark.skipif(HAS_FLUIDSYNTH, reason="symusic-fluidsynth is installed")
@@ -368,10 +343,10 @@ def test_cli_entry_points() -> None:
     payload = json.loads(ver_proc.stdout)
     assert payload["schemaVersion"] == 1
     assert payload["version"] == "0.7.0"
-    assert payload["cAbiVersion"] == 1
+    assert payload["symsVersion"] == 1
     assert payload["backends"]["abc"] is HAS_ABC
     assert payload["backends"]["fluidsynth"] is HAS_FLUIDSYNTH
-    assert (Path(payload["includeDir"]) / "symusic" / "c_score_abi.h").is_file()
+    assert "includeDir" not in payload
 
     skill_proc = subprocess.run(
         [console_script, "skill", "path"],

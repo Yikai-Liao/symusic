@@ -6,9 +6,9 @@ symusic is a C++20 library for note-level symbolic music with a nanobind Python 
 
 | Layer | Location | Owns |
 |---|---|---|
-| Core library | `include/symusic/`, `src/` | Data model, transformations, time conversion, MIDI I/O, the SYMS binary format, piano rolls, WAV encoding, the C score ABI |
+| Core library | `include/symusic/`, `src/` | Data model, transformations, time conversion, MIDI I/O, the SYMS binary format, piano rolls, WAV encoding |
 | Binding | `bindings/python/src/` | The `symusic._core` extension: one Python class per type that holds any time unit, docstrings, NumPy and pickle bridges |
-| Python package | `bindings/python/python/symusic/` | Re-exports, the `Synthesizer` protocol, `get_include()`, SoundFont downloads (`_soundfont.py`), the `symusic` command (`_cli.py`), the bundled skill (`skill.py`), and the delegation to the optional `symusic-abc` and `symusic-fluidsynth` packages |
+| Python package | `bindings/python/python/symusic/` | Re-exports, the `Synthesizer` protocol, SoundFont downloads (`_soundfont.py`), the `symusic` command (`_cli.py`), the bundled skill (`skill.py`), and the delegation to the optional `symusic-abc` and `symusic-fluidsynth` packages |
 | Type stubs | `bindings/python/CMakeLists.txt`, `bindings/python/core_stubgen.pattern`, `symusic/__init__.pyi` | `symusic/_core.pyi`, generated at install time; `__init__.pyi` is written by hand |
 
 Dependencies point downward only: the Python package calls the binding, the binding calls the core, and the core knows nothing about Python. Algorithms belong in the core so that C++ users and every time unit share them. They are templates over ranges in `src/*_impl.h`: the core instantiates them on `std::vector`, the binding on its `pyvec` lists, so both run the same code. The binding adapts types and arguments, and the Python layer only re-exports and delegates.
@@ -27,7 +27,7 @@ Events derive from `TimeStamp<T>` (`include/symusic/event.h`): `Note`, `ControlC
 
 Each container exists in two representations:
 
-- **Core** (`symusic::Track`, `symusic::Score`): plain values with `std::vector` fields. Parsers, the C ABI and C++ users work on these.
+- **Core** (`symusic::Track`, `symusic::Score`): plain values with `std::vector` fields. Parsers, the SYMS codec and C++ users work on these.
 - **Binding** (`symusic::py::Track`, `symusic::py::Score` in `bindings/python/src/py_model.h`): every list is a `shared_ptr` to a `pyvec` list. This is what Python sees. MIDI reading builds a core value and converts it once; writing converts back.
 
 `pyvec` (submodule `3rdparty/pyvec`) keeps a list in one contiguous buffer until Python takes a reference to an element, and from then on keeps that element at a fixed address. A Python reference to an event therefore stays valid after the list is appended to, sorted or has the element removed. The binding caches the Python wrapper per element (`wrapper_cache.h`), so reading the same element twice returns the same object. Which operations share elements and which copy them is specified under [copies and references](semantics.md#copies-and-references).
@@ -62,7 +62,6 @@ ABC already works this way: `abc2midi` renders ABC to MIDI, which enters through
 | NumPy | Structure-of-arrays types in `include/symusic/soa.h`; `to_numpy`/`from_numpy` in the list bindings (`register_lists.cpp`) |
 | Piano roll | `src/pianoroll.cpp`, exposed as `Track.pianoroll` and `Score.pianoroll` |
 | Synthesis | The core has no synthesizer. `symusic.FluidSynth` resolves to the optional `symusic-fluidsynth` package, and any object matching the `Synthesizer` protocol renders a score to a float32 array. `to_wav`/`write_wav` encode such arrays (`src/audio.cpp`); `download_soundfont` fetches SoundFonts |
-| C score ABI | `include/symusic/c_score_abi.h` (C99) and `src/c_score.cpp`. `Score.from_c_score` reads any object with `__symusic_c_score__()`; `symusic.get_include()` returns the header directory |
 
 ## Python typing
 

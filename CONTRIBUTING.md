@@ -39,7 +39,7 @@ Project CMake settings use the `SYMUSIC_` prefix:
 | Option | Default | Purpose |
 |---|---|---|
 | `SYMUSIC_BUILD_PYTHON` | OFF (ON through pip) | The `_core` extension and its stubs |
-| `SYMUSIC_BUILD_TESTS` | OFF | C++ tests, the C ABI test and the header audit |
+| `SYMUSIC_BUILD_TESTS` | OFF | C++ tests and the header audit |
 | `SYMUSIC_BUILD_BENCHMARKS` | OFF | C++ microbenchmarks in `bench/` |
 | `SYMUSIC_BUILD_EXAMPLES` | OFF | C++ examples |
 | `SYMUSIC_INSTALL` | ON when top level (OFF through pip) | Install rules and `symusicConfig.cmake` |

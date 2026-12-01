@@ -45,7 +45,7 @@ restored = pickle.loads(pickle.dumps(score))  # same-version round trip
 - **Analysis:** beat and downbeat grids, structure-of-arrays NumPy export and import, and piano rolls.
 - **Synthesis:** SoundFont rendering through the optional `symusic-fluidsynth` package, SoundFont downloads with `download_soundfont`, and WAV output with `write_wav`.
 - **Typing:** generated stubs with generic types, so type checkers distinguish `Score[Tick]` from `Score[Second]`.
-- **Interchange:** a C99 score ABI, `symusic/c_score_abi.h`, for passing scores to and from other native libraries.
+- **Interchange:** `Score.to_bytes` and `Score.from_bytes` pass scores to and from other native libraries as SYMS bytes, a versioned binary format.
 
 ## Documentation
 

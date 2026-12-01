@@ -62,8 +62,6 @@ set_target_properties(_core PROPERTIES
 )
 
 install(TARGETS _core LIBRARY DESTINATION symusic)
-install(FILES "${PROJECT_SOURCE_DIR}/include/symusic/c_score_abi.h"
-    DESTINATION symusic/include/symusic)
 install(FILES "${PROJECT_SOURCE_DIR}/assets/soundfonts.json"
     DESTINATION symusic/assets)
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/skills/symusic"
