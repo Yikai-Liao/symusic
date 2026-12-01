@@ -350,7 +350,10 @@ Score<T> clip_score(
 
     for (const auto& track : stored_range(source.tracks)) {
         Track<T> clipped = detail::clip_track<T>(track, s, e, opts);
-        std::tie(t0, t1) = detail::clip_note_envelope<T>(clipped.notes, t0, t1);
+        for (const auto& note : clipped.notes) {
+            t0 = std::min(t0, note.time);
+            t1 = std::max(t1, detail::wide_end(note));
+        }
         result.tracks.push_back(std::move(clipped));
     }
 

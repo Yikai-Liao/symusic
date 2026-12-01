@@ -301,7 +301,11 @@ void bind_track_type(nb::module_& m) {
         )
         .def(
             "copy",
-            [](const TrackValue& self) { return wrap(deep_copy_track(self)); },
+            [](const TrackValue& self) {
+                return wrap(deep_copy_model(self, [](const auto& ptr, nb::dict& memo) {
+                    return deepcopy_track_handle(ptr, memo);
+                }));
+            },
             "Return a deep, alias-preserving copy of this track."
         )
         .def(

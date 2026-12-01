@@ -75,21 +75,16 @@ void write_midi_impl(const ScoreValue& self, nb::handle path_or_io) {
     self.visit([&](const auto& ptr) { ptr->to_core().write_midi(path); });
 }
 
-[[nodiscard]] std::string lowercase_extension(const std::filesystem::path& path) {
-    std::string ext = path.extension().string();
-    std::ranges::transform(ext, ext.begin(), [](const unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
-    return ext;
-}
-
 [[nodiscard]] ScoreValue read_score_by_extension(
     nb::handle path_obj, nb::handle ttype, const std::string_view caller
 ) {
     // Validate marker class before touching the filesystem or emitting warnings.
     with_unit(ttype, [](auto) {});
-    const auto        path = read_path(path_obj);
-    const std::string ext  = lowercase_extension(path);
+    const auto  path = read_path(path_obj);
+    std::string ext  = path.extension().string();
+    std::ranges::transform(ext, ext.begin(), [](const unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
     if (ext == ".abc") {
         const std::string msg = std::string(caller)
                                 + " is deprecated and will be removed in 0.8; use Score.read_abc()"
@@ -816,7 +811,11 @@ void bind_score_type(nb::module_& m) {
         )
         .def(
             "copy",
-            [](const ScoreValue& self) { return wrap(deep_copy_score(self)); },
+            [](const ScoreValue& self) {
+                return wrap(deep_copy_model(self, [](const auto& ptr, nb::dict& memo) {
+                    return deepcopy_score_handle(ptr, memo);
+                }));
+            },
             "Return a deep, alias-preserving copy of this score."
         )
         .def(

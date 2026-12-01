@@ -168,15 +168,11 @@ void collect_handles_from_iterable(
 }
 
 template<class E>
-const shared<E>* find_item_handle(nb::handle item) {
-    using Wrapper = WrapperForT<E>;
-    if (!nb::isinstance<Wrapper>(item)) { return nullptr; }
-    return nb::cast<const Wrapper&>(item).template find<typename E::ttype>();
-}
-
-template<class E>
 auto matches_item(nb::handle item) {
-    const auto* handle = find_item_handle<E>(item);
+    using Wrapper      = WrapperForT<E>;
+    const auto* handle = nb::isinstance<Wrapper>(item) ?
+                             nb::cast<const Wrapper&>(item).template find<typename E::ttype>() :
+                             nullptr;
     const E*    target = handle ? handle->get() : nullptr;
     return [target](const E& element) {
         return target && (std::addressof(element) == target || element == *target);
@@ -611,7 +607,12 @@ void bind_event_list(nb::module_& m) {
         .def(
             "__repr__",
             [](const EventListValue& self) {
-                return self.visit([](const auto& ptr) { return event_list_repr(*ptr); });
+                return self.visit([](const auto& ptr) {
+                    using E = ElementOf<decltype(ptr)>;
+                    return "EventList(" + std::string(symusic::detail::event_name<E>) + ", "
+                           + event_sequence_repr(*ptr)
+                           + ", ttype=" + unit_name<UnitOf<decltype(ptr)>>() + ')';
+                });
             }
         )
         .def(
@@ -808,7 +809,10 @@ void bind_track_list(nb::module_& m) {
         .def(
             "__repr__",
             [](const TrackListValue& self) {
-                return self.visit([](const auto& ptr) { return track_list_repr(*ptr); });
+                return self.visit([](const auto& ptr) {
+                    return "TrackList(" + track_sequence_repr(*ptr)
+                           + ", ttype=" + unit_name<UnitOf<decltype(ptr)>>() + ')';
+                });
             }
         )
         .def(

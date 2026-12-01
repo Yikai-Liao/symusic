@@ -15,16 +15,6 @@ namespace symusic::py {
 // Lists stay flat unless an element is actually shared within the copied graph or referenced via
 // `memo`.
 
-inline nb::dict ensure_memo(nb::handle memo) {
-    if (memo.is_valid() && !memo.is_none()) {
-        if (!nb::isinstance<nb::dict>(memo)) {
-            throw nb::type_error("memo must be a dict or None");
-        }
-        return nb::borrow<nb::dict>(memo);
-    }
-    return nb::dict();
-}
-
 inline nb::tuple memo_key(const char* tag, const void* ptr) {
     return nb::make_tuple(
         nb::str(tag), static_cast<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(ptr))
@@ -35,7 +25,11 @@ template<class Value>
 nb::object deepcopy_obj(
     nb::handle py_self, const Value& self, nb::handle memo_in, const char* tag, auto copy_handle
 ) {
-    nb::dict memo = ensure_memo(memo_in);
+    const bool has_memo = memo_in.is_valid() && !memo_in.is_none();
+    if (has_memo && !nb::isinstance<nb::dict>(memo_in)) {
+        throw nb::type_error("memo must be a dict or None");
+    }
+    nb::dict memo = has_memo ? nb::borrow<nb::dict>(memo_in) : nb::dict();
     return self.visit([&](const auto& ptr) {
         const auto key = memo_key(tag, ptr.get());
         if (!memo.contains(key)) { static_cast<void>(copy_handle(ptr, memo)); }
@@ -228,18 +222,6 @@ Value deep_copy_model(const Value& self, auto copy_handle) {
         }();
         copied->try_flatten();
         return Value(std::move(copied));
-    });
-}
-
-[[nodiscard]] inline TrackValue deep_copy_track(const TrackValue& self) {
-    return deep_copy_model(self, [](const auto& ptr, nb::dict& memo) {
-        return deepcopy_track_handle(ptr, memo);
-    });
-}
-
-[[nodiscard]] inline ScoreValue deep_copy_score(const ScoreValue& self) {
-    return deep_copy_model(self, [](const auto& ptr, nb::dict& memo) {
-        return deepcopy_score_handle(ptr, memo);
     });
 }
 

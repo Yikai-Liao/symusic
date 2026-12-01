@@ -98,15 +98,4 @@ template<TType T>
     return out + ')';
 }
 
-template<TimeEvent E>
-[[nodiscard]] inline std::string event_list_repr(const PyVec<E>& list) {
-    return "EventList(" + std::string(symusic::detail::event_name<E>) + ", "
-           + event_sequence_repr(list) + ", ttype=" + unit_name<typename E::ttype>() + ')';
-}
-
-template<TType T>
-[[nodiscard]] inline std::string track_list_repr(const PyVec<Track<T>>& list) {
-    return "TrackList(" + track_sequence_repr(list) + ", ttype=" + unit_name<T>() + ')';
-}
-
 }   // namespace symusic::py

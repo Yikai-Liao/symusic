@@ -32,18 +32,19 @@ namespace symusic::py {
             auto     cols = symusic::detail::extract_event_columns<E>(std::as_const(*ptr));
             nb::dict out;
             [&]<std::size_t... I>(std::index_sequence<I...>) {
-                const auto emit = [&]<std::size_t J>() {
-                    const auto name = std::get<J>(symusic::detail::event_fields<E>).first;
-                    nb::str    key(name.data(), name.size());
-                    auto       array = nb::cast(to_numpy_array(std::move(std::get<J>(cols))));
-                    if constexpr (std::same_as<symusic::detail::EventField<E, J>, bool>) {
-                        auto np  = nb::module_::import_("numpy");
-                        out[key] = array.attr("view")(np.attr("bool_"));
-                    } else {
-                        out[key] = std::move(array);
-                    }
-                };
-                (emit.template operator()<I>(), ...);
+                (
+                    [&]() {
+                        const auto name = std::get<I>(symusic::detail::event_fields<E>).first;
+                        nb::str    key(name.data(), name.size());
+                        auto       array = nb::cast(to_numpy_array(std::move(std::get<I>(cols))));
+                        if constexpr (std::same_as<symusic::detail::EventField<E, I>, bool>) {
+                            auto np  = nb::module_::import_("numpy");
+                            out[key] = array.attr("view")(np.attr("bool_"));
+                        } else {
+                            out[key] = std::move(array);
+                        }
+                    }(),
+                    ...);
             }(std::make_index_sequence<symusic::detail::event_field_count<E>>{});
             return out;
         }

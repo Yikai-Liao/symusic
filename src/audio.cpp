@@ -43,14 +43,6 @@ inline std::int16_t encode_pcm16_sample(const float sample) noexcept {
     return static_cast<std::int16_t>(std::round(scaled));
 }
 
-AudioChannels validate_channel_count(const std::size_t channels) {
-    if (channels == 1) { return AudioChannels::Mono; }
-    if (channels == 2) { return AudioChannels::Stereo; }
-    throw std::invalid_argument(
-        "channels must be 1 (Mono) or 2 (Stereo), got " + std::to_string(channels)
-    );
-}
-
 }   // namespace
 
 std::size_t AudioBuffer::sample_frames() const noexcept {
@@ -59,7 +51,13 @@ std::size_t AudioBuffer::sample_frames() const noexcept {
 }
 
 std::vector<std::uint8_t> AudioBuffer::to_wav(const AudioEncoding encoding) const {
-    return symusic::to_wav(samples, sample_rate, validate_channel_count(channels), encoding);
+    if (channels != 1 && channels != 2) {
+        throw std::invalid_argument(
+            "channels must be 1 (Mono) or 2 (Stereo), got " + std::to_string(channels)
+        );
+    }
+    const auto audio_channels = channels == 1 ? AudioChannels::Mono : AudioChannels::Stereo;
+    return symusic::to_wav(samples, sample_rate, audio_channels, encoding);
 }
 
 std::vector<std::uint8_t> to_wav(
