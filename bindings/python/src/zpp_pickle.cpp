@@ -331,29 +331,27 @@ Score<T> load_zpp_score(const std::span<const u8> bytes) {
     return out;
 }
 
-// Explicit instantiations for all 8 events x 3 units, plus Track and Score x 3 units.
-#define SYMUSIC_INST_ZPP_EVENT(E, T)                                \
-    template vec<u8>     dump_zpp_event<E<T>>(const E<T>&);         \
-    template E<T>        load_zpp_event<E<T>>(std::span<const u8>); \
-    template vec<u8>     dump_zpp_event_vec<E<T>>(PyVec<E<T>>&);    \
-    template PyVec<E<T>> load_zpp_event_vec<E<T>>(std::span<const u8>);
+// Event type
+#define SYMUSIC_ZPP_EVENTS(X, T) \
+    X(Note<T>)                   \
+    X(Pedal<T>)                  \
+    X(ControlChange<T>)          \
+    X(PitchBend<T>)              \
+    X(TimeSignature<T>)          \
+    X(KeySignature<T>)           \
+    X(Tempo<T>)                  \
+    X(TextEvent<T>)
 
-#define SYMUSIC_INST_ZPP_UNITS(E)      \
-    SYMUSIC_INST_ZPP_EVENT(E, Tick)    \
-    SYMUSIC_INST_ZPP_EVENT(E, Quarter) \
-    SYMUSIC_INST_ZPP_EVENT(E, Second)
-
-SYMUSIC_INST_ZPP_UNITS(Note)
-SYMUSIC_INST_ZPP_UNITS(Pedal)
-SYMUSIC_INST_ZPP_UNITS(ControlChange)
-SYMUSIC_INST_ZPP_UNITS(PitchBend)
-SYMUSIC_INST_ZPP_UNITS(TimeSignature)
-SYMUSIC_INST_ZPP_UNITS(KeySignature)
-SYMUSIC_INST_ZPP_UNITS(Tempo)
-SYMUSIC_INST_ZPP_UNITS(TextEvent)
-
-#undef SYMUSIC_INST_ZPP_UNITS
-#undef SYMUSIC_INST_ZPP_EVENT
+#define SYMUSIC_ZPP_INSTANTIATE(E)                            \
+    template vec<u8>  dump_zpp_event<E>(const E&);            \
+    template E        load_zpp_event<E>(std::span<const u8>); \
+    template vec<u8>  dump_zpp_event_vec<E>(PyVec<E>&);       \
+    template PyVec<E> load_zpp_event_vec<E>(std::span<const u8>);
+SYMUSIC_ZPP_EVENTS(SYMUSIC_ZPP_INSTANTIATE, Tick)
+SYMUSIC_ZPP_EVENTS(SYMUSIC_ZPP_INSTANTIATE, Quarter)
+SYMUSIC_ZPP_EVENTS(SYMUSIC_ZPP_INSTANTIATE, Second)
+#undef SYMUSIC_ZPP_INSTANTIATE
+#undef SYMUSIC_ZPP_EVENTS
 
 template vec<u8>               dump_zpp_track<Tick>(const Track<Tick>&);
 template vec<u8>               dump_zpp_track<Quarter>(const Track<Quarter>&);
