@@ -139,7 +139,7 @@ Because `ControlChange` sorts stably by `time` alone (neither `number` nor `valu
 | `filtered(pred)` (Python) / `filter(pred)` (JS) | Returns a **new container sharing the selected element handles**. |
 | `copy.deepcopy(x)`, `score.copy()`, `track.copy()` (Python) | **Detached from source, preserving internal aliases** (`[n, n]` copies to `[m, m]`) and honoring caller `memo`. |
 | Returning transforms (`clip`, `adjust_time`, `to`, `resample`) | **Detached from source with fresh independent elements** (no internal alias sharing in the returned value, even when nothing changes). |
-| `pickle` (`SYMZ v2`, Python) | **Same-version value snapshot** (private `zpp_bits` codec inside `bindings/python/`; intentionally drops alias identity and raises `ValueError` on version mismatch; no cross-version compatibility promise). |
+| `pickle` (Python) | **Same-version value snapshot** (containers as SYMS bytes, single events as constructor arguments; intentionally drops alias identity; a container from another SYMS version raises `ValueError`; no cross-version compatibility promise). |
 
 - In a binding that hands out references into lists (Python via `pyvec`, and JS/TS via native JS object references), a reference keeps pointing at the same element through sorting, insertion and deletion of other elements, and an element removed from its list stays valid and keeps its values. Value-semantic bindings (C++, Go, C ABI) copy elements by value and never hand out a reference that silently moves to another element.
 

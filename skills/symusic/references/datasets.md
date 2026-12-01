@@ -4,7 +4,7 @@ This page shows the parts of a dataset pipeline: parallel loading, handling bad 
 
 ## Parallel loading
 
-Run one worker per core and return only what you need. Scores pickle quickly via `SYMZ v2`, and returning features or arrays keeps inter-process transfers small.
+Run one worker per core and return only what you need. Scores pickle quickly through the SYMS format, and returning features or arrays keeps inter-process transfers small.
 
 ```python
 from concurrent.futures import ProcessPoolExecutor

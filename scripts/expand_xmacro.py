@@ -8,7 +8,7 @@ the build directory (`-p`, default `build`): the file's own entry, or for a
 header the first entry. Flags after `--` are added. The result is formatted
 with clang-format when it is on PATH.
 
-    scripts/expand_xmacro.py bindings/python/src/zpp_pickle.cpp --lines 300:340 -p ../symusic-build
+    scripts/expand_xmacro.py src/io/syms.cpp --lines 1:40 -p ../symusic-build
 """
 
 import argparse

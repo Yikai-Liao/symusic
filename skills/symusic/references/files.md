@@ -70,7 +70,7 @@ score.write_abc("out.abc")
 
 ## Pickle
 
-Scores, tracks, events and lists support `pickle` using a versioned same-version binary codec (`SYMZ v2`) with full validation on unpickling. Pickles are fast for multiprocessing and local caches within the same symusic version; unpickling a payload from another schema version raises `ValueError`, and alias identity is not preserved. Use MIDI for cross-version storage.
+Scores, tracks, events and lists support `pickle`. Containers pickle as SYMS bytes, which unpickling validates in full; a single event pickles as its constructor arguments. Pickles are fast for multiprocessing and local caches within one symusic minor release; unpickling a container from another SYMS version raises `ValueError`, and alias identity is not preserved. Use MIDI for cross-version storage.
 
 ```python
 import pickle

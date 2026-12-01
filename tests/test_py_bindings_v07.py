@@ -376,22 +376,23 @@ def test_sort_key_reentrancy_guard_and_filtered() -> None:
     assert n1.pitch == 71
 
 
-def test_symz_v2_header_and_validation() -> None:
+def test_pickle_syms_header_and_validation() -> None:
     s = Score(tracks=[Track(notes=[Note(0, 480, 60, 80)])])
-    unit_cls, payload = s.__getstate__()
-    assert payload[:4] == b"SYMZ"
-    assert int.from_bytes(payload[4:8], "little") == 2
-    bad_ver = b"SYMZ" + (1).to_bytes(4, "little") + payload[8:]
+    payload = s.__getstate__()
+    assert isinstance(payload, bytes)
+    assert payload[:4] == b"SYMS"
+    assert int.from_bytes(payload[4:8], "little") == 1
+    bad_ver = b"SYMS" + (2).to_bytes(4, "little") + payload[8:]
     with pytest.raises(ValueError, match="version"):
-        Score.__new__(Score).__setstate__((unit_cls, bad_ver))
+        Score.__new__(Score).__setstate__(bad_ver)
 
     # Truncated / trailing / bad magic rejected with ValueError.
-    with pytest.raises(ValueError, match="SYMZ"):
-        Score.__new__(Score).__setstate__((unit_cls, b"BAD!" + payload[4:]))
-    with pytest.raises(ValueError, match="SYMZ"):
-        Score.__new__(Score).__setstate__((unit_cls, payload[:-1]))
-    with pytest.raises(ValueError, match="SYMZ"):
-        Score.__new__(Score).__setstate__((unit_cls, payload + b"\x00"))
+    with pytest.raises(ValueError, match="magic"):
+        Score.__new__(Score).__setstate__(b"BAD!" + payload[4:])
+    with pytest.raises(ValueError, match="total_size"):
+        Score.__new__(Score).__setstate__(payload[:-1])
+    with pytest.raises(ValueError, match="total_size"):
+        Score.__new__(Score).__setstate__(payload + b"\x00")
 
 
 def test_numpy_roundtrip_and_strict_validation() -> None:
@@ -587,12 +588,12 @@ def test_sort_key_cannot_mutate_parent_scope() -> None:
         assert score == before
 
 
-def test_symz_rejects_container_count_larger_than_payload() -> None:
+def test_pickle_rejects_event_count_larger_than_payload() -> None:
     notes = EventList(Note)
-    event_type, unit, payload = notes.__getstate__()
-    excessive_count = payload[:8] + (1024).to_bytes(8, "little")
-    with pytest.raises(ValueError, match="count exceeds remaining data"):
-        EventList.__new__(EventList).__setstate__((event_type, unit, excessive_count))
+    payload = bytearray(notes.__getstate__())
+    payload[24:32] = (1024).to_bytes(8, "little")
+    with pytest.raises(ValueError, match=r"events count .* does not fit"):
+        EventList.__new__(EventList).__setstate__(bytes(payload))
 
 
 def test_from_numpy_rejects_bool_in_mixed_numeric_sequence() -> None:
