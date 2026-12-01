@@ -15,7 +15,13 @@
 
 namespace symusic::detail {
 
-// Single-authority event field descriptors. Order matches EventColumns / NumPy columns.
+/**
+ * Single-authority `(name, member_ptr)` descriptors for each `TimeEvent`.
+ *
+ * Notes
+ * -----
+ * Field order defines the column layout of `EventColumns`, `events_from_columns`, and NumPy views.
+ */
 template<TimeEvent E>
 inline constexpr auto event_fields = std::tuple{};
 
@@ -84,6 +90,7 @@ inline constexpr auto event_fields<TextEvent<T>> = std::tuple{
     std::pair<std::string_view, decltype(&TextEvent<T>::text)>{"text", &TextEvent<T>::text},
 };
 
+/** Unqualified type name of `E` (e.g., `"Note"`), used for formatting and diagnostics. */
 template<TimeEvent E>
 inline constexpr std::string_view event_name{};
 
@@ -111,12 +118,12 @@ template<TimeEvent E, std::size_t I>
 using EventField
     = std::remove_cvref_t<decltype(std::declval<E>().*std::get<I>(event_fields<E>).second)>;
 
-// Column storage type for EventColumns<E>: stores KeySignature::minor as u8 so std::vector<bool>
-// never appears in columnar APIs.
+/** Column storage type for `EventColumns<E>` (`KeySignature::minor` is `u8`, not `bool`). */
 template<TimeEvent E, std::size_t I>
 using ColumnValue = std::
     conditional_t<std::same_as<E, KeySignature<typename E::ttype>> && I == 2, u8, EventField<E, I>>;
 
+/** Invoke `visit(field_name, member_ptr)` for each field of `E` in descriptor order. */
 template<TimeEvent E>
 constexpr void for_event_field(auto&& visit) {
     std::apply(
@@ -124,6 +131,7 @@ constexpr void for_event_field(auto&& visit) {
     );
 }
 
+/** Narrow `value` to `f32`; throws `invalid_argument` (non-finite) or `overflow_error`. */
 [[nodiscard]] inline f32 checked_f32(const f64 value, const char* field_name) {
     if (!std::isfinite(value)) {
         throw std::invalid_argument(std::string(field_name) + " must be finite");
@@ -137,6 +145,8 @@ constexpr void for_event_field(auto&& visit) {
     return static_cast<f32>(value);
 }
 
+/** Narrow wide time input to `T::unit`; throws `invalid_argument` (non-finite) or `overflow_error`.
+ */
 template<TType T>
 [[nodiscard]] inline typename T::unit checked_time_input(
     const time_input_t<T> value, const char* const field_name
@@ -154,6 +164,7 @@ template<TType T>
     }
 }
 
+/** Validate `value >= 0` and narrow to `T::unit`; throws `invalid_argument` or `overflow_error`. */
 template<TType T>
 [[nodiscard]] inline typename T::unit checked_duration_input(const time_input_t<T> value) {
     if (value < 0) {
@@ -162,6 +173,7 @@ template<TType T>
     return checked_time_input<T>(value, "duration");
 }
 
+/** Validate integer `value` in `[low, high]` and `Target` range; throws `invalid_argument`. */
 template<typename Target, typename Input>
 [[nodiscard]] inline Target checked_int_range(
     const Input value, const i64 low, const i64 high, const char* const field_name
@@ -183,6 +195,8 @@ template<typename Target, typename Input>
     return static_cast<Target>(wide);
 }
 
+/** Validate MIDI time-signature denominator (power of 2 in `[1, 128]`); throws `invalid_argument`.
+ */
 [[nodiscard]] inline u8 checked_time_signature_denominator(const i64 value) {
     if (value < 1 || value > 128 || (value & (value - 1)) != 0) {
         throw std::invalid_argument(
@@ -192,7 +206,18 @@ template<typename Target, typename Input>
     return static_cast<u8>(value);
 }
 
-// Single-authority field validator for event constructors and EventColumns / events_from_columns.
+/**
+ * Single-authority validator for field `I` of event `E`.
+ *
+ * Shared by event constructors and `events_from_columns`.
+ *
+ * Throws
+ * ------
+ * std::invalid_argument
+ *     If `value` violates the field's domain constraint or is non-finite.
+ * std::overflow_error
+ *     If a time or duration input leaves the range of `E::unit`.
+ */
 template<TimeEvent E, std::size_t I, typename Input>
 [[nodiscard]] inline EventField<E, I> checked_event_field(const Input value) {
     using T = typename E::ttype;
@@ -240,6 +265,7 @@ template<TimeEvent E, std::size_t I, typename Input>
     }
 }
 
+/** Construct `E` from validated field values, routing `Tempo` through `Tempo::from_mspq`. */
 template<TimeEvent E>
 [[nodiscard]] inline E make_event_from_validated(auto&&... args) {
     using T = typename E::ttype;
