@@ -17,7 +17,7 @@
 
 namespace symusic::detail {
 
-constexpr i32 kDefaultMspq = 500000;   // 120 qpm
+constexpr i32 DEFAULT_MSPQ = 500000;   // 120 qpm
 
 // Piecewise-linear f64 tempo map integrating outward from time 0 in both directions.
 // Works over any input range of Tempo<From> (std::vector or pyvec::PyVec).
@@ -73,7 +73,7 @@ public:
         const auto origin = static_cast<std::size_t>(zero_it - sorted.begin());
         if (zero_it == sorted.end() || zero_it->time != from_unit{0}) {
             const i32 active_mspq
-                = (zero_it == sorted.begin()) ? kDefaultMspq : std::prev(zero_it)->mspq;
+                = (zero_it == sorted.begin()) ? DEFAULT_MSPQ : std::prev(zero_it)->mspq;
             Tempo<From> anchor;
             anchor.time = from_unit{0};
             anchor.mspq = active_mspq;
@@ -141,7 +141,7 @@ public:
             return time;
         } else {
             if (time < from_times_.front()) {
-                const f64 q_per_sec = 1000000.0 / static_cast<f64>(kDefaultMspq);
+                const f64 q_per_sec = 1000000.0 / static_cast<f64>(DEFAULT_MSPQ);
                 return quarter_times_.front() + q_per_sec * (time - from_times_.front());
             }
             const std::size_t idx       = from_segment(time);
@@ -157,8 +157,8 @@ public:
         } else {
             if (time < from_times_.front()) {
                 const f64 factor = std::same_as<From, Tick> ?
-                                       static_cast<f64>(kDefaultMspq) / (1000000.0 * tpq_) :
-                                       static_cast<f64>(kDefaultMspq) / 1000000.0;
+                                       static_cast<f64>(DEFAULT_MSPQ) / (1000000.0 * tpq_) :
+                                       static_cast<f64>(DEFAULT_MSPQ) / 1000000.0;
                 return sec_times_.front() + factor * (time - from_times_.front());
             }
             const std::size_t idx    = from_segment(time);
@@ -172,7 +172,7 @@ public:
     [[nodiscard]] f64 quarters_to_seconds_f64(const f64 quarter) const {
         if (!std::isfinite(quarter)) { throw_non_finite("quarter"); }
         if (quarter < quarter_times_.front()) {
-            const f64 sec_per_q = static_cast<f64>(kDefaultMspq) / 1000000.0;
+            const f64 sec_per_q = static_cast<f64>(DEFAULT_MSPQ) / 1000000.0;
             return sec_times_.front() + sec_per_q * (quarter - quarter_times_.front());
         }
         const auto pos  = std::upper_bound(quarter_times_.begin(), quarter_times_.end(), quarter)

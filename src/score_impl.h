@@ -40,7 +40,7 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
     const unit start_u = checked_time_input<T>(start_input, "start");
     if (score_is_empty || start_u >= score_end) { return {}; }
 
-    constexpr f64 kTol = std::same_as<T, Tick> ? 0.0 : 1e-4;
+    constexpr f64 TOL = std::same_as<T, Tick> ? 0.0 : 1e-4;
 
     // Build tempo map only when Second unit needs tempo-map integration; for Tick/Quarter,
     // quarters are linear in tpq (avoiding unnecessary tempo validation if untouched).
@@ -69,7 +69,7 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
 
     const f64 start_q = to_q_f64(start_u);
     const f64 end_q   = to_q_f64(score_end);
-    if (!(start_q < end_q - kTol)) { return {}; }
+    if (!(start_q < end_q - TOL)) { return {}; }
 
     struct TsPoint {
         f64         time_q;
@@ -101,7 +101,7 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
         const f64 group_start = ts_sorted[idx].time_q;
         TsPoint   active      = ts_sorted[idx++];
         f64       group_end   = group_start;
-        while (idx < ts_sorted.size() && ts_sorted[idx].time_q - group_start <= kTol) {
+        while (idx < ts_sorted.size() && ts_sorted[idx].time_q - group_start <= TOL) {
             const auto& point = ts_sorted[idx++];
             if (point.list_index > active.list_index) { active = point; }
             group_end = point.time_q;
@@ -120,7 +120,7 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
 
     auto [beat_step, beats_per_bar] = meter_params(4, 4);
     std::size_t next_ts             = 0;
-    while (next_ts < groups.size() && groups[next_ts].time_q <= start_q + kTol) {
+    while (next_ts < groups.size() && groups[next_ts].time_q <= start_q + TOL) {
         std::tie(beat_step, beats_per_bar)
             = meter_params(groups[next_ts].numerator, groups[next_ts].denominator);
         ++next_ts;
@@ -129,13 +129,13 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
     vec<unit>   result;
     f64         cur         = start_q;
     std::size_t beat_in_bar = 0;
-    while (cur < end_q - kTol) {
+    while (cur < end_q - TOL) {
         if (!downbeats_only || (beat_in_bar % beats_per_bar == 0)) {
             result.push_back(from_q_f64(cur));
         }
         f64 next = cur + beat_step;
         ++beat_in_bar;
-        if (next_ts < groups.size() && next >= groups[next_ts].time_q - kTol) {
+        if (next_ts < groups.size() && next >= groups[next_ts].time_q - TOL) {
             next = groups[next_ts].time_q;
             std::tie(beat_step, beats_per_bar)
                 = meter_params(groups[next_ts].numerator, groups[next_ts].denominator);

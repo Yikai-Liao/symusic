@@ -15,11 +15,11 @@ namespace symusic::py {
 
 namespace {
 
-constexpr std::array<u8, 4> kSymzMagic = {'S', 'Y', 'M', 'Z'};
+constexpr std::array<u8, 4> SYMZ_MAGIC = {'S', 'Y', 'M', 'Z'};
 
 struct SymzHeader {
-    std::array<u8, 4> magic   = kSymzMagic;
-    u32               version = kSymzSchemaVersion;
+    std::array<u8, 4> magic   = SYMZ_MAGIC;
+    u32               version = SYMZ_SCHEMA_VERSION;
 };
 
 // The wire uses one byte for bool so malformed bool representations are checked before assignment.
@@ -89,7 +89,7 @@ constexpr std::size_t event_wire_minimum() {
 }
 
 // An empty track still has its name length, program, drum flag and four event counts.
-constexpr std::size_t kTrackWireMinimum = sizeof(u32) + 2 * sizeof(u8) + 4 * sizeof(u64);
+constexpr std::size_t TRACK_WIRE_MINIMUM = sizeof(u32) + 2 * sizeof(u8) + 4 * sizeof(u64);
 
 template<class Archive, class E>
 auto read_items(Archive& in, vec<E>& items, std::size_t minimum_size, auto&& decode) {
@@ -189,13 +189,13 @@ template<typename ReadFn>
 void decode_symz(const std::span<const u8> bytes, ReadFn&& read_body) {
     auto       in = zpp::bits::in(bytes);
     SymzHeader header{};
-    if (zpp::bits::failure(in(header.magic, header.version)) || header.magic != kSymzMagic) {
+    if (zpp::bits::failure(in(header.magic, header.version)) || header.magic != SYMZ_MAGIC) {
         throw std::invalid_argument("Invalid SYMZ pickle payload: missing SYMZ header");
     }
-    if (header.version != kSymzSchemaVersion) {
+    if (header.version != SYMZ_SCHEMA_VERSION) {
         throw std::invalid_argument(
             "Incompatible SYMZ pickle schema version: expected "
-            + std::to_string(kSymzSchemaVersion) + ", got " + std::to_string(header.version)
+            + std::to_string(SYMZ_SCHEMA_VERSION) + ", got " + std::to_string(header.version)
         );
     }
     if (zpp::bits::failure(read_body(in)) || in.position() != bytes.size()) {
@@ -259,7 +259,7 @@ template<TType T>
 PyVec<Track<T>> load_zpp_track_vec(const std::span<const u8> bytes) {
     vec<Track<T>> items;
     decode_symz(bytes, [&](auto& in) {
-        return read_items(in, items, kTrackWireMinimum, [](auto& ar, Track<T>& track) {
+        return read_items(in, items, TRACK_WIRE_MINIMUM, [](auto& ar, Track<T>& track) {
             return read_track(ar, track);
         });
     });
@@ -302,7 +302,7 @@ Score<T> load_zpp_score(const std::span<const u8> bytes) {
         if (auto rc = read_items(
                 in,
                 tracks,
-                kTrackWireMinimum,
+                TRACK_WIRE_MINIMUM,
                 [](auto& ar, Track<T>& track) { return read_track(ar, track); }
             );
             zpp::bits::failure(rc)) {

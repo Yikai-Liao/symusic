@@ -219,11 +219,11 @@ template<ColumnEvent E, std::size_t I>
 
 template<ColumnEvent E>
 [[nodiscard]] inline EventListValue build_event_list_from_numpy(const nb::kwargs& columns) {
-    constexpr std::size_t kFields = detail::event_field_count<E>;
+    constexpr std::size_t FIELDS = detail::event_field_count<E>;
 
     // Validate exact set of required column keyword arguments (no missing, no extra).
-    std::array<nb::object, kFields> raw_inputs;
-    std::array<nb::object, kFields> arrays;
+    std::array<nb::object, FIELDS> raw_inputs;
+    std::array<nb::object, FIELDS> arrays;
     [&]<std::size_t... I>(std::index_sequence<I...>) {
         (
             [&]() {
@@ -240,9 +240,9 @@ template<ColumnEvent E>
                 arrays[I]     = as_1d_ndarray(raw_inputs[I], name);
             }(),
             ...);
-    }(std::make_index_sequence<kFields>{});
+    }(std::make_index_sequence<FIELDS>{});
 
-    if (columns.size() != kFields) {
+    if (columns.size() != FIELDS) {
         throw nb::type_error(("EventList.from_numpy(" + std::string(detail::event_name<E>)
                               + ") received unexpected keyword argument(s)")
                                  .c_str());
@@ -250,7 +250,7 @@ template<ColumnEvent E>
 
     // Validate equal length across all columns before extracting/validating rows.
     const std::size_t count = nb::cast<std::size_t>(arrays[0].attr("shape")[0]);
-    for (std::size_t i = 1; i < kFields; ++i) {
+    for (std::size_t i = 1; i < FIELDS; ++i) {
         if (nb::cast<std::size_t>(arrays[i].attr("shape")[0]) != count) {
             throw std::invalid_argument("from_numpy: all columns must have the same length");
         }
@@ -264,7 +264,7 @@ template<ColumnEvent E>
                 raw_inputs[I], arrays[I], std::get<I>(detail::event_fields<E>).first
             )...
         );
-    }(std::make_index_sequence<kFields>{});
+    }(std::make_index_sequence<FIELDS>{});
 
     return std::apply(
         [](const auto&... column) {

@@ -19,11 +19,11 @@ namespace symusic::py {
 
 namespace {
 
-constexpr const char* kEventShiftTimeDoc
+constexpr const char* EVENT_SHIFT_TIME_DOC
     = "Add *offset* to ``time`` in place. Raises ``OverflowError`` or ``ValueError`` if invalid.";
-constexpr const char* kEventEndDoc
+constexpr const char* EVENT_END_DOC
     = "Read-only end time (``time + duration``) in the event's time unit.";
-constexpr const char* kEventCopyDoc = "Return an independent copy of this event.";
+constexpr const char* EVENT_COPY_DOC = "Return an independent copy of this event.";
 
 template<template<class> class Event>
 void bind_common_event_ops(nb::class_<UnitValue<Event>>& type) {
@@ -47,9 +47,9 @@ void bind_common_event_ops(nb::class_<UnitValue<Event>>& type) {
             },
             "offset"_a,
             nb::sig("def shift_time(self, offset: int | float) -> None"),
-            kEventShiftTimeDoc
+            EVENT_SHIFT_TIME_DOC
     )
-        .def("copy", copy_event, kEventCopyDoc)
+        .def("copy", copy_event, EVENT_COPY_DOC)
         .def("__copy__", copy_event)
         .def(
             "__deepcopy__",
@@ -187,7 +187,7 @@ void bind_duration_and_end(nb::class_<UnitValue<Event>>& type) {
         [](const UnitValue<Event>& self) {
             return self.visit([](const auto& ptr) { return TimeNumber(ptr->end()); });
         },
-        kEventEndDoc
+        EVENT_END_DOC
     );
 }
 

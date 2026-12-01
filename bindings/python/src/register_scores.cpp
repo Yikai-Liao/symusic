@@ -124,21 +124,22 @@ void write_midi_impl(const ScoreValue& self, nb::handle path_or_io) {
 }
 
 #ifdef SYMUSIC_HAS_C_SCORE
-constexpr const char* kCScoreCapsuleName     = "symusic_c_score";
-constexpr const char* kUsedCScoreCapsuleName = "used_symusic_c_score";
+constexpr const char* C_SCORE_CAPSULE_NAME      = "symusic_c_score";
+constexpr const char* USED_C_SCORE_CAPSULE_NAME = "used_symusic_c_score";
 
 void c_score_capsule_destructor(PyObject* capsule) noexcept {
-    if (PyCapsule_IsValid(capsule, kCScoreCapsuleName)) {
-        auto* raw = static_cast<SymusicCScore*>(PyCapsule_GetPointer(capsule, kCScoreCapsuleName));
+    if (PyCapsule_IsValid(capsule, C_SCORE_CAPSULE_NAME)) {
+        auto* raw
+            = static_cast<SymusicCScore*>(PyCapsule_GetPointer(capsule, C_SCORE_CAPSULE_NAME));
         if (raw != nullptr) {
             if (raw->release != nullptr) { raw->release(raw); }
             delete raw;
         }
         return;
     }
-    if (PyCapsule_IsValid(capsule, kUsedCScoreCapsuleName)) {
+    if (PyCapsule_IsValid(capsule, USED_C_SCORE_CAPSULE_NAME)) {
         auto* raw
-            = static_cast<SymusicCScore*>(PyCapsule_GetPointer(capsule, kUsedCScoreCapsuleName));
+            = static_cast<SymusicCScore*>(PyCapsule_GetPointer(capsule, USED_C_SCORE_CAPSULE_NAME));
         delete raw;
     }
 }
@@ -146,7 +147,7 @@ void c_score_capsule_destructor(PyObject* capsule) noexcept {
 nb::object export_c_score_capsule(const ScoreValue& self) {
     OwnedCScore owned = self.visit([](const auto& ptr) { return to_c_score(ptr->to_core()); });
     auto*       shell = new SymusicCScore(std::move(owned).release_ownership());
-    PyObject*   cap   = PyCapsule_New(shell, kCScoreCapsuleName, &c_score_capsule_destructor);
+    PyObject*   cap   = PyCapsule_New(shell, C_SCORE_CAPSULE_NAME, &c_score_capsule_destructor);
     if (cap == nullptr) {
         if (shell->release != nullptr) { shell->release(shell); }
         delete shell;
@@ -168,21 +169,21 @@ ScoreValue import_c_score_capsule(nb::handle obj) {
             "PyCapsule('symusic_c_score')"
         );
     }
-    if (PyCapsule_IsValid(capsule.ptr(), kUsedCScoreCapsuleName)) {
+    if (PyCapsule_IsValid(capsule.ptr(), USED_C_SCORE_CAPSULE_NAME)) {
         throw std::invalid_argument("symusic_c_score capsule has already been consumed");
     }
-    if (!PyCapsule_IsValid(capsule.ptr(), kCScoreCapsuleName)) {
+    if (!PyCapsule_IsValid(capsule.ptr(), C_SCORE_CAPSULE_NAME)) {
         throw std::invalid_argument("Invalid PyCapsule: expected name 'symusic_c_score'");
     }
     auto* ptr
-        = static_cast<SymusicCScore*>(PyCapsule_GetPointer(capsule.ptr(), kCScoreCapsuleName));
+        = static_cast<SymusicCScore*>(PyCapsule_GetPointer(capsule.ptr(), C_SCORE_CAPSULE_NAME));
     if (ptr == nullptr || ptr->struct_size != sizeof(SymusicCScore)
         || ptr->abi_version != SYMUSIC_C_ABI_VERSION || ptr->release == nullptr) {
         throw std::invalid_argument("Invalid SymusicCScore capsule header");
     }
     SymusicCScore local{};
     symusic_c_score_move(&local, ptr);
-    if (PyCapsule_SetName(capsule.ptr(), kUsedCScoreCapsuleName) != 0) {
+    if (PyCapsule_SetName(capsule.ptr(), USED_C_SCORE_CAPSULE_NAME) != 0) {
         if (local.release != nullptr) { local.release(&local); }
         nb::raise_python_error();
     }

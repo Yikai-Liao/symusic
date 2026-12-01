@@ -22,7 +22,7 @@
 
 namespace symusic::detail {
 
-constexpr i32 kMaxMidiTpq = 32767;
+constexpr i32 MAX_MIDI_TPQ = 32767;
 
 struct MidiTrackKey {
     u8 channel = 0;
