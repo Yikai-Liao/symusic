@@ -68,12 +68,15 @@ if(SYMUSIC_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests/cpp)
 endif()
+if(SYMUSIC_BUILD_FUZZERS)
+    add_subdirectory(tests/fuzz)
+endif()
 if(SYMUSIC_INSTALL)
     include(cmake/InstallCore.cmake)
 endif()
 
 message(STATUS
     "symusic ${PROJECT_VERSION}: Python=${SYMUSIC_BUILD_PYTHON}, tests=${SYMUSIC_BUILD_TESTS}, "
-    "benchmarks=${SYMUSIC_BUILD_BENCHMARKS}, examples=${SYMUSIC_BUILD_EXAMPLES}, "
-    "install=${SYMUSIC_INSTALL}"
+    "fuzzers=${SYMUSIC_BUILD_FUZZERS}, benchmarks=${SYMUSIC_BUILD_BENCHMARKS}, "
+    "examples=${SYMUSIC_BUILD_EXAMPLES}, install=${SYMUSIC_INSTALL}"
 )
