@@ -92,15 +92,18 @@ void bind_common_event_ops(nb::class_<UnitValue<Event>>& type) {
         )
         .def(
             "__setstate__",
-            [](nb::pointer_and_handle<Value> self, const std::tuple<nb::type_object, nb::bytes>& state) {
+            [](nb::pointer_and_handle<Value>                 self,
+               const std::tuple<nb::type_object, nb::bytes>& state) {
                 const auto& [marker, data] = state;
                 const std::span<const u8> span(
                     reinterpret_cast<const u8*>(data.c_str()), data.size()
                 );
-                init_wrapper(self, with_unit(marker, [&](auto unit_tag) {
-                    using T = decltype(unit_tag);
-                    return Value(pyvec::make_handle<Event<T>>(load_zpp_event<Event<T>>(span)));
-                }));
+                init_wrapper(
+                    self, with_unit(marker, [&](auto unit_tag) {
+                        using T = decltype(unit_tag);
+                        return Value(pyvec::make_handle<Event<T>>(load_zpp_event<Event<T>>(span)));
+                    })
+                );
             },
             "state"_a
         );
@@ -108,8 +111,8 @@ void bind_common_event_ops(nb::class_<UnitValue<Event>>& type) {
 
 template<class E, std::size_t I>
 auto read_event_field(nb::handle input) {
-    using T = typename E::ttype;
-    using Field = detail::EventField<E, I>;
+    using T             = typename E::ttype;
+    using Field         = detail::EventField<E, I>;
     constexpr auto name = std::get<I>(detail::event_fields<E>).first;
     if constexpr (I == 0 || name == "duration") {
         return read_time_input<T>(input, name.data());
@@ -126,38 +129,44 @@ auto read_event_field(nb::handle input) {
 template<template<class> class Event, class... Args>
 void construct_event(nb::pointer_and_handle<UnitValue<Event>> self, nb::handle unit, Args... args) {
     init_wrapper(self, with_unit(unit, [&](auto tag) {
-        using E = Event<decltype(tag)>;
-        return [&]<std::size_t... I>(std::index_sequence<I...>) {
-            const auto fields = std::tuple{read_event_field<E, I>(args)...};
-            return UnitValue<Event>(std::apply([](const auto&... values) {
-                return pyvec::make_handle<E>(values...);
-            }, fields));
-        }(std::index_sequence_for<Args...>{});
-    }));
+                     using E = Event<decltype(tag)>;
+                     return [&]<std::size_t... I>(std::index_sequence<I...>) {
+                         const auto fields = std::tuple{read_event_field<E, I>(args)...};
+                         return UnitValue<Event>(std::apply(
+                             [](const auto&... values) { return pyvec::make_handle<E>(values...); },
+                             fields
+                         ));
+                     }(std::index_sequence_for<Args...>{});
+                 }));
 }
 
 template<std::size_t I, template<class> class Event>
-void bind_event_field(nb::class_<UnitValue<Event>>& type, const char* doc,
-                      const char* alias = nullptr, const char* warning = nullptr) {
-    using Value = UnitValue<Event>;
+void bind_event_field(
+    nb::class_<UnitValue<Event>>& type,
+    const char*                   doc,
+    const char*                   alias   = nullptr,
+    const char*                   warning = nullptr
+) {
+    using Value         = UnitValue<Event>;
     constexpr auto name = std::get<I>(detail::event_fields<Event<Tick>>).first;
     type.def_prop_rw(
         alias ? alias : name.data(),
         [warning](const Value& self) {
             if (warning) { emit_future_warning(warning); }
             return self.visit([](const auto& ptr) {
-                using E = typename std::remove_cvref_t<decltype(ptr)>::element_type;
+                using E           = typename std::remove_cvref_t<decltype(ptr)>::element_type;
                 const auto& value = (*ptr).*std::get<I>(detail::event_fields<E>).second;
                 if constexpr (I == 0 || std::get<I>(detail::event_fields<E>).first == "duration") {
                     return TimeNumber(value);
+                } else {
+                    return value;
                 }
-                else { return value; }
             });
         },
         [warning](const Value& self, nb::handle input) {
             if (warning) { emit_future_warning(warning); }
             self.visit([&](const auto& ptr) {
-                using E = typename std::remove_cvref_t<decltype(ptr)>::element_type;
+                using E     = typename std::remove_cvref_t<decltype(ptr)>::element_type;
                 auto& value = (*ptr).*std::get<I>(detail::event_fields<E>).second;
                 if constexpr (std::same_as<detail::EventField<E, I>, std::string>) {
                     value = read_event_field<E, I>(input);
@@ -190,9 +199,12 @@ void bind_note(nb::module_& m) {
     );
     cls.def(
            "__init__",
-           [](nb::pointer_and_handle<NoteValue> self, nb::handle time, nb::handle duration, nb::handle pitch, nb::handle velocity, nb::handle ttype) {
-               construct_event(self, ttype, time, duration, pitch, velocity);
-           },
+           [](nb::pointer_and_handle<NoteValue> self,
+              nb::handle                        time,
+              nb::handle                        duration,
+              nb::handle                        pitch,
+              nb::handle                        velocity,
+              nb::handle ttype) { construct_event(self, ttype, time, duration, pitch, velocity); },
            "time"_a,
            "duration"_a,
            "pitch"_a,
@@ -235,8 +247,12 @@ void bind_note(nb::module_& m) {
         );
     bind_event_field<2>(cls, "MIDI pitch in 0..127.");
     bind_event_field<3>(cls, "MIDI velocity in 0..127.");
-    bind_event_field<0>(cls, "Deprecated alias of ``time``. Removed in 0.8.", "start",
-        "Note.start is deprecated and will be removed in 0.8; use Note.time instead.");
+    bind_event_field<0>(
+        cls,
+        "Deprecated alias of ``time``. Removed in 0.8.",
+        "start",
+        "Note.start is deprecated and will be removed in 0.8; use Note.time instead."
+    );
     bind_event_field<0>(cls, "Event time in the object's time unit.");
     bind_duration_and_end(cls);
     bind_common_event_ops(cls);
@@ -248,22 +264,27 @@ void bind_pedal(nb::module_& m) {
         m, "Pedal", "Sustain pedal span derived from CC64 controls or constructed directly."
     );
     cls.def(
-           "__init__",
-           [](nb::pointer_and_handle<PedalValue> self, nb::handle time, nb::handle duration, nb::handle ttype) {
-               construct_event(self, ttype, time, duration);
-           },
-           "time"_a,
-           "duration"_a,
-           nb::kw_only(),
-           "ttype"_a = nb::type<Tick>(),
-           nb::sig(
-               "def __init__(self, time: int | float, duration: int | float, *, "
-               "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
-           ),
-           "Create a sustain pedal event."
+        "__init__",
+        [](nb::pointer_and_handle<PedalValue> self,
+           nb::handle                         time,
+           nb::handle                         duration,
+           nb::handle ttype) { construct_event(self, ttype, time, duration); },
+        "time"_a,
+        "duration"_a,
+        nb::kw_only(),
+        "ttype"_a = nb::type<Tick>(),
+        nb::sig(
+            "def __init__(self, time: int | float, duration: int | float, *, "
+            "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
+        ),
+        "Create a sustain pedal event."
     );
-    bind_event_field<0>(cls, "Deprecated alias of ``time``. Removed in 0.8.", "start",
-        "Pedal.start is deprecated and will be removed in 0.8; use Pedal.time instead.");
+    bind_event_field<0>(
+        cls,
+        "Deprecated alias of ``time``. Removed in 0.8.",
+        "start",
+        "Pedal.start is deprecated and will be removed in 0.8; use Pedal.time instead."
+    );
     bind_event_field<0>(cls, "Event time in the object's time unit.");
     bind_duration_and_end(cls);
     bind_common_event_ops(cls);
@@ -277,20 +298,22 @@ void bind_control_change(nb::module_& m) {
         "MIDI control change event with controller number (0..127) and value (0..127)."
     );
     cls.def(
-           "__init__",
-           [](nb::pointer_and_handle<ControlChangeValue> self, nb::handle time, nb::handle number, nb::handle value, nb::handle ttype) {
-               construct_event(self, ttype, time, number, value);
-           },
-           "time"_a,
-           "number"_a,
-           "value"_a,
-           nb::kw_only(),
-           "ttype"_a = nb::type<Tick>(),
-           nb::sig(
-               "def __init__(self, time: int | float, number: int, value: int, *, "
-               "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
-           ),
-           "Create a control change event."
+        "__init__",
+        [](nb::pointer_and_handle<ControlChangeValue> self,
+           nb::handle                                 time,
+           nb::handle                                 number,
+           nb::handle                                 value,
+           nb::handle ttype) { construct_event(self, ttype, time, number, value); },
+        "time"_a,
+        "number"_a,
+        "value"_a,
+        nb::kw_only(),
+        "ttype"_a = nb::type<Tick>(),
+        nb::sig(
+            "def __init__(self, time: int | float, number: int, value: int, *, "
+            "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
+        ),
+        "Create a control change event."
     );
     bind_event_field<1>(cls, "Controller number in 0..127.");
     bind_event_field<2>(cls, "Controller value in 0..127.");
@@ -304,19 +327,20 @@ void bind_pitch_bend(nb::module_& m) {
         m, "PitchBend", "MIDI pitch bend event with value in -8192..8191."
     );
     cls.def(
-           "__init__",
-           [](nb::pointer_and_handle<PitchBendValue> self, nb::handle time, nb::handle value, nb::handle ttype) {
-               construct_event(self, ttype, time, value);
-           },
-           "time"_a,
-           "value"_a,
-           nb::kw_only(),
-           "ttype"_a = nb::type<Tick>(),
-           nb::sig(
-               "def __init__(self, time: int | float, value: int, *, "
-               "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
-           ),
-           "Create a pitch bend event."
+        "__init__",
+        [](nb::pointer_and_handle<PitchBendValue> self,
+           nb::handle                             time,
+           nb::handle                             value,
+           nb::handle ttype) { construct_event(self, ttype, time, value); },
+        "time"_a,
+        "value"_a,
+        nb::kw_only(),
+        "ttype"_a = nb::type<Tick>(),
+        nb::sig(
+            "def __init__(self, time: int | float, value: int, *, "
+            "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
+        ),
+        "Create a pitch bend event."
     );
     bind_event_field<1>(cls, "Signed 14-bit pitch bend value in -8192..8191.");
     bind_event_field<0>(cls, "Event time in the object's time unit.");
@@ -331,20 +355,22 @@ void bind_time_signature(nb::module_& m) {
         "Time signature event with numerator (1..255) and power-of-two denominator (1..128)."
     );
     cls.def(
-           "__init__",
-           [](nb::pointer_and_handle<TimeSignatureValue> self, nb::handle time, nb::handle numerator, nb::handle denominator, nb::handle ttype) {
-               construct_event(self, ttype, time, numerator, denominator);
-           },
-           "time"_a,
-           "numerator"_a,
-           "denominator"_a,
-           nb::kw_only(),
-           "ttype"_a = nb::type<Tick>(),
-           nb::sig(
-               "def __init__(self, time: int | float, numerator: int, denominator: int, *, "
-               "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
-           ),
-           "Create a time signature event."
+        "__init__",
+        [](nb::pointer_and_handle<TimeSignatureValue> self,
+           nb::handle                                 time,
+           nb::handle                                 numerator,
+           nb::handle                                 denominator,
+           nb::handle ttype) { construct_event(self, ttype, time, numerator, denominator); },
+        "time"_a,
+        "numerator"_a,
+        "denominator"_a,
+        nb::kw_only(),
+        "ttype"_a = nb::type<Tick>(),
+        nb::sig(
+            "def __init__(self, time: int | float, numerator: int, denominator: int, *, "
+            "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
+        ),
+        "Create a time signature event."
     );
     bind_event_field<1>(cls, "Time signature numerator in 1..255.");
     bind_event_field<2>(cls, "Power-of-two time signature denominator in 1..128.");
@@ -359,9 +385,11 @@ void bind_key_signature(nb::module_& m) {
     );
     cls.def(
            "__init__",
-           [](nb::pointer_and_handle<KeySignatureValue> self, nb::handle time, nb::handle fifths, nb::handle minor, nb::handle ttype) {
-               construct_event(self, ttype, time, fifths, minor);
-           },
+           [](nb::pointer_and_handle<KeySignatureValue> self,
+              nb::handle                                time,
+              nb::handle                                fifths,
+              nb::handle                                minor,
+              nb::handle ttype) { construct_event(self, ttype, time, fifths, minor); },
            "time"_a,
            "fifths"_a,
            "minor"_a = false,
@@ -393,9 +421,11 @@ void bind_tempo(nb::module_& m) {
     );
     cls.def(
            "__init__",
-           [](
-               nb::pointer_and_handle<TempoValue> self, nb::handle time, nb::handle qpm, nb::handle mspq, nb::handle ttype
-           ) {
+           [](nb::pointer_and_handle<TempoValue> self,
+              nb::handle                         time,
+              nb::handle                         qpm,
+              nb::handle                         mspq,
+              nb::handle                         ttype) {
                const bool has_qpm  = !qpm.is_none();
                const bool has_mspq = !mspq.is_none();
                if (has_qpm && has_mspq) {
@@ -405,23 +435,23 @@ void bind_tempo(nb::module_& m) {
                    throw std::invalid_argument("Specify either qpm or mspq");
                }
                init_wrapper(self, with_unit(ttype, [&](auto unit_tag) {
-                   using T      = decltype(unit_tag);
-                   const auto t = read_time<T>(time, "time");
-                   if (has_qpm) {
-                       const f64 q = read_f64(qpm, "qpm");
-                       return TempoValue(
-                           pyvec::make_handle<Tempo<T>>(
-                               Tempo<T>::from_qpm(static_cast<time_input_t<T>>(t), q)
-                           )
-                       );
-                   }
-                   const i64 m_val = read_integer(mspq, "mspq");
-                   return TempoValue(
-                       pyvec::make_handle<Tempo<T>>(
-                           Tempo<T>::from_mspq(static_cast<time_input_t<T>>(t), m_val)
-                       )
-                   );
-               }));
+                                using T      = decltype(unit_tag);
+                                const auto t = read_time<T>(time, "time");
+                                if (has_qpm) {
+                                    const f64 q = read_f64(qpm, "qpm");
+                                    return TempoValue(
+                                        pyvec::make_handle<Tempo<T>>(
+                                            Tempo<T>::from_qpm(static_cast<time_input_t<T>>(t), q)
+                                        )
+                                    );
+                                }
+                                const i64 m_val = read_integer(mspq, "mspq");
+                                return TempoValue(
+                                    pyvec::make_handle<Tempo<T>>(
+                                        Tempo<T>::from_mspq(static_cast<time_input_t<T>>(t), m_val)
+                                    )
+                                );
+                            }));
            },
            "time"_a,
            "qpm"_a = nb::none(),
@@ -457,19 +487,20 @@ void bind_text_event(nb::module_& m) {
         m, "TextEvent", "UTF-8 text event used for lyrics and score markers."
     );
     cls.def(
-           "__init__",
-           [](nb::pointer_and_handle<TextEventValue> self, nb::handle time, nb::handle text, nb::handle ttype) {
-               construct_event(self, ttype, time, text);
-           },
-           "time"_a,
-           "text"_a,
-           nb::kw_only(),
-           "ttype"_a = nb::type<Tick>(),
-           nb::sig(
-               "def __init__(self, time: int | float, text: str, *, "
-               "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
-           ),
-           "Create a text event."
+        "__init__",
+        [](nb::pointer_and_handle<TextEventValue> self,
+           nb::handle                             time,
+           nb::handle                             text,
+           nb::handle ttype) { construct_event(self, ttype, time, text); },
+        "time"_a,
+        "text"_a,
+        nb::kw_only(),
+        "ttype"_a = nb::type<Tick>(),
+        nb::sig(
+            "def __init__(self, time: int | float, text: str, *, "
+            "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
+        ),
+        "Create a text event."
     );
     bind_event_field<1>(cls, "UTF-8 text payload.");
     bind_event_field<0>(cls, "Event time in the object's time unit.");

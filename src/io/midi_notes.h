@@ -115,8 +115,8 @@ inline void consume_midi_track(
         u8         value;
     };
 
-    MidiNotePairing    pairing;
-    std::array<u8, 16> cur_program{};
+    MidiNotePairing                             pairing;
+    std::array<u8, 16>                          cur_program{};
     std::array<std::optional<MidiTrackKey>, 16> sustain_owner{};
     std::array<vec<PendingBankSelect>, 16>      pending_bank{};
     vec<TextEvent<Tick>>                        track_lyrics;
@@ -408,10 +408,10 @@ inline bool write_instrument_track(
     // Initial ProgramChange at tick 0, plus re-emission at every tick t > 0 with CC0/CC32.
     vec<u32> bank_select_ticks;
     for (std::size_t i = 0; i < track.controls.size(); ++i) {
-        const auto& cc      = track.controls[i];
+        const auto& cc = track.controls[i];
         check_non_negative_export_tick(cc.time, "ControlChange");
-        const bool  is_bank = (cc.number == 0u || cc.number == 32u);
-        const auto  t       = static_cast<u32>(cc.time);
+        const bool is_bank = (cc.number == 0u || cc.number == 32u);
+        const auto t       = static_cast<u32>(cc.time);
         if (is_bank && t > 0u) { bank_select_ticks.push_back(t); }
         items.push_back({t, is_bank ? EventKind::BankSelect : EventKind::Control, i});
     }

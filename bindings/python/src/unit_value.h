@@ -83,8 +83,14 @@ struct EventTag {
 };
 
 using EventTags = std::tuple<
-    EventTag<Note>, EventTag<Pedal>, EventTag<ControlChange>, EventTag<PitchBend>,
-    EventTag<TimeSignature>, EventTag<KeySignature>, EventTag<Tempo>, EventTag<TextEvent>>;
+    EventTag<Note>,
+    EventTag<Pedal>,
+    EventTag<ControlChange>,
+    EventTag<PitchBend>,
+    EventTag<TimeSignature>,
+    EventTag<KeySignature>,
+    EventTag<Tempo>,
+    EventTag<TextEvent>>;
 
 template<class Tag, TType... Units>
 auto event_list_types(std::tuple<Units...>)
@@ -100,7 +106,8 @@ template<class... Pointers>
 auto event_list_variant(std::tuple<Pointers...>*) -> std::variant<Pointers...>;
 
 using EventListStorage = decltype(event_list_variant(
-    static_cast<decltype(all_event_list_types(EventTags{}))*>(nullptr)));
+    static_cast<decltype(all_event_list_types(EventTags{}))*>(nullptr)
+));
 
 class EventListValue {
     EventListStorage value_;
@@ -167,8 +174,9 @@ template<TType T>
 }
 
 template<class Result, class Map, class Function, class First, class... Rest>
-Result with_marker(nb::handle marker, const char* error, Map map, Function& function,
-                   std::tuple<First, Rest...>) {
+Result with_marker(
+    nb::handle marker, const char* error, Map map, Function& function, std::tuple<First, Rest...>
+) {
     if (marker.is(map(First{}))) { return function(First{}); }
     if constexpr (sizeof...(Rest) > 0) {
         return with_marker<Result>(marker, error, map, function, std::tuple<Rest...>{});
@@ -180,8 +188,12 @@ Result with_marker(nb::handle marker, const char* error, Map map, Function& func
 template<class Function>
 decltype(auto) with_unit(nb::handle marker, Function&& function) {
     return with_marker<decltype(function(Tick{}))>(
-        marker, "ttype must be Tick, Quarter, or Second",
-        [](auto unit) { return nb::type<decltype(unit)>(); }, function, Units{});
+        marker,
+        "ttype must be Tick, Quarter, or Second",
+        [](auto unit) { return nb::type<decltype(unit)>(); },
+        function,
+        Units{}
+    );
 }
 
 template<class Function>
@@ -190,7 +202,10 @@ decltype(auto) with_event_type(nb::handle event_cls, Function&& function) {
         event_cls,
         "event_type must be Note, Pedal, ControlChange, PitchBend, TimeSignature, KeySignature, "
         "Tempo, or TextEvent",
-        [](auto tag) { return nb::type<typename decltype(tag)::wrapper>(); }, function, EventTags{});
+        [](auto tag) { return nb::type<typename decltype(tag)::wrapper>(); },
+        function,
+        EventTags{}
+    );
 }
 
 // Strict numeric input helpers per semantics.md#numeric-input.
@@ -203,9 +218,7 @@ inline i64 read_index(nb::handle input, const char* const field_name, auto overf
     int        overflow = 0;
     const auto value    = PyLong_AsLongLongAndOverflow(index.ptr(), &overflow);
     if (PyErr_Occurred()) { nb::raise_python_error(); }
-    if (overflow != 0) {
-        throw overflow_error(field_name);
-    }
+    if (overflow != 0) { throw overflow_error(field_name); }
     return static_cast<i64>(value);
 }
 
@@ -357,8 +370,7 @@ auto to_numpy_array(vec<Scalar> values) {
 class ReentrancyRegistry {
 public:
     static auto& active() { return active_list_callbacks(); }
-    static void check_not_locked(const void* ptr) { check_list_mutation(ptr); }
-
+    static void  check_not_locked(const void* ptr) { check_list_mutation(ptr); }
 };
 
 class ReentrancyGuard {

@@ -427,8 +427,8 @@ template<TimeEvent E, std::ranges::input_range R>
     const std::span<const typename E::unit> original,
     const std::span<const typename E::unit> target
 ) {
-    using T       = typename E::ttype;
-    using unit    = typename E::unit;
+    using T    = typename E::ttype;
+    using unit = typename E::unit;
     return select_state_events<E>(
         events,
         original.front(),

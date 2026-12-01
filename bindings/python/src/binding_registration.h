@@ -66,8 +66,8 @@ void bind_event_list_property(
         [member](const Owner& self, nb::handle value) {
             self.visit([&](const auto& ptr) {
                 auto& field = member(*ptr);
-                using E = ElementOf<decltype(field)>;
-                field = read_event_list_input<E>(value);
+                using E     = ElementOf<decltype(field)>;
+                field       = read_event_list_input<E>(value);
             });
         },
         doc

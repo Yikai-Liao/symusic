@@ -107,9 +107,8 @@ struct Track {
         pitch_bends{make_empty_pyvec<PitchBend<T>>()}, lyrics{make_empty_pyvec<TextEvent<T>>()} {}
 
     explicit Track(std::string name, const i64 program = 0, const bool is_drum = false) :
-        name{std::move(name)}, program{detail::checked_program(program)},
-        is_drum{is_drum}, notes{make_empty_pyvec<Note<T>>()},
-        controls{make_empty_pyvec<ControlChange<T>>()},
+        name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum},
+        notes{make_empty_pyvec<Note<T>>()}, controls{make_empty_pyvec<ControlChange<T>>()},
         pitch_bends{make_empty_pyvec<PitchBend<T>>()}, lyrics{make_empty_pyvec<TextEvent<T>>()} {}
 
     Track(
@@ -121,18 +120,22 @@ struct Track {
         shared<PyVec<PitchBend<T>>>     pitch_bends,
         shared<PyVec<TextEvent<T>>>     lyrics
     ) :
-        name{std::move(name)}, program{detail::checked_program(program)},
-        is_drum{is_drum}, notes{notes ? std::move(notes) : make_empty_pyvec<Note<T>>()},
+        name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum},
+        notes{notes ? std::move(notes) : make_empty_pyvec<Note<T>>()},
         controls{controls ? std::move(controls) : make_empty_pyvec<ControlChange<T>>()},
         pitch_bends{pitch_bends ? std::move(pitch_bends) : make_empty_pyvec<PitchBend<T>>()},
         lyrics{lyrics ? std::move(lyrics) : make_empty_pyvec<TextEvent<T>>()} {}
 
     [[nodiscard]] static Track from_core(symusic::Track<T>&& core) {
-        return Track(std::move(core.name), core.program, core.is_drum,
+        return Track(
+            std::move(core.name),
+            core.program,
+            core.is_drum,
             make_pyvec_from_vec(std::move(core.notes)),
             make_pyvec_from_vec(std::move(core.controls)),
             make_pyvec_from_vec(std::move(core.pitch_bends)),
-            make_pyvec_from_vec(std::move(core.lyrics)));
+            make_pyvec_from_vec(std::move(core.lyrics))
+        );
     }
 
     [[nodiscard]] symusic::Track<T> to_core() const {
@@ -154,17 +157,11 @@ struct Track {
         static_cast<void>(lyrics->try_flatten());
     }
 
-    [[nodiscard]] unit start() const {
-        return detail::track_bound<false>(*this).value_or(unit{0});
-    }
+    [[nodiscard]] unit start() const { return detail::track_bound<false>(*this).value_or(unit{0}); }
 
-    [[nodiscard]] unit end() const {
-        return detail::track_bound<true>(*this).value_or(unit{0});
-    }
+    [[nodiscard]] unit end() const { return detail::track_bound<true>(*this).value_or(unit{0}); }
 
-    [[nodiscard]] bool is_empty() const noexcept {
-        return detail::track_is_empty(*this);
-    }
+    [[nodiscard]] bool is_empty() const noexcept { return detail::track_is_empty(*this); }
 
     [[nodiscard]] vec<Pedal<T>> pedals() const {
         static_cast<void>(controls->try_flatten());
@@ -176,9 +173,9 @@ struct Track {
     }
 
     void sort(const SortOrder order = SortOrder::Ascending) {
-        sort_shared_event_lists([&](auto visit) {
-            detail::visit_track_lists(*this, visit);
-        }, order);
+        sort_shared_event_lists(
+            [&](auto visit) { detail::visit_track_lists(*this, visit); }, order
+        );
     }
 
     void shift_time(const time_input_t<T> offset) {
@@ -233,8 +230,12 @@ struct Track {
 template<TType T>
 [[nodiscard]] inline auto track_less(const SortOrder order) noexcept {
     return [order](const Track<T>& lhs, const Track<T>& rhs) noexcept {
-        if (order == SortOrder::Descending) { return detail::track_sort_key(rhs.is_drum, rhs.program, rhs.name, rhs.notes->size()) < detail::track_sort_key(lhs.is_drum, lhs.program, lhs.name, lhs.notes->size()); }
-        return detail::track_sort_key(lhs.is_drum, lhs.program, lhs.name, lhs.notes->size()) < detail::track_sort_key(rhs.is_drum, rhs.program, rhs.name, rhs.notes->size());
+        if (order == SortOrder::Descending) {
+            return detail::track_sort_key(rhs.is_drum, rhs.program, rhs.name, rhs.notes->size())
+                   < detail::track_sort_key(lhs.is_drum, lhs.program, lhs.name, lhs.notes->size());
+        }
+        return detail::track_sort_key(lhs.is_drum, lhs.program, lhs.name, lhs.notes->size())
+               < detail::track_sort_key(rhs.is_drum, rhs.program, rhs.name, rhs.notes->size());
     };
 }
 
@@ -257,8 +258,8 @@ struct Score {
         markers{make_empty_pyvec<TextEvent<T>>()} {}
 
     explicit Score(const i64 tpq_in) :
-        tpq{detail::checked_tpq(tpq_in)},
-        tracks{make_empty_pyvec<Track<T>>()}, time_signatures{make_empty_pyvec<TimeSignature<T>>()},
+        tpq{detail::checked_tpq(tpq_in)}, tracks{make_empty_pyvec<Track<T>>()},
+        time_signatures{make_empty_pyvec<TimeSignature<T>>()},
         key_signatures{make_empty_pyvec<KeySignature<T>>()}, tempos{make_empty_pyvec<Tempo<T>>()},
         markers{make_empty_pyvec<TextEvent<T>>()} {}
 
@@ -281,11 +282,14 @@ struct Score {
         vec<Track<T>> tracks;
         tracks.reserve(core.tracks.size());
         for (auto& track : core.tracks) { tracks.push_back(Track<T>::from_core(std::move(track))); }
-        return Score(core.tpq(), make_pyvec_from_vec(std::move(tracks)),
+        return Score(
+            core.tpq(),
+            make_pyvec_from_vec(std::move(tracks)),
             make_pyvec_from_vec(std::move(core.time_signatures)),
             make_pyvec_from_vec(std::move(core.key_signatures)),
             make_pyvec_from_vec(std::move(core.tempos)),
-            make_pyvec_from_vec(std::move(core.markers)));
+            make_pyvec_from_vec(std::move(core.markers))
+        );
     }
 
     [[nodiscard]] symusic::Score<T> to_core() const {
@@ -312,13 +316,9 @@ struct Score {
         static_cast<void>(markers->try_flatten());
     }
 
-    [[nodiscard]] unit start() const {
-        return detail::score_bound<false>(*this);
-    }
+    [[nodiscard]] unit start() const { return detail::score_bound<false>(*this); }
 
-    [[nodiscard]] unit end() const {
-        return detail::score_bound<true>(*this);
-    }
+    [[nodiscard]] unit end() const { return detail::score_bound<true>(*this); }
 
     [[nodiscard]] std::size_t note_count() const noexcept {
         return detail::score_note_count(*this);
@@ -326,9 +326,7 @@ struct Score {
 
     [[nodiscard]] std::size_t track_count() const noexcept { return tracks->size(); }
 
-    [[nodiscard]] bool is_empty() const noexcept {
-        return detail::score_is_empty(*this);
-    }
+    [[nodiscard]] bool is_empty() const noexcept { return detail::score_is_empty(*this); }
 
     [[nodiscard]] vec<unit> beats(const time_input_t<T> start_in = 0) const {
         static_cast<void>(time_signatures->try_flatten());
@@ -348,9 +346,9 @@ struct Score {
 
     // Sorts every unique contained event list once while keeping tracks in order.
     void sort(const SortOrder order = SortOrder::Ascending) {
-        sort_shared_event_lists([&](auto visit) {
-            detail::visit_score_lists(*this, visit);
-        }, order);
+        sort_shared_event_lists(
+            [&](auto visit) { detail::visit_score_lists(*this, visit); }, order
+        );
     }
 
     void shift_time(const time_input_t<T> offset) {
@@ -405,7 +403,9 @@ struct Score {
 
     [[nodiscard]] Score<Tick> resample(const i64 target_tpq_in, const i64 min_duration = 0) const {
         try_flatten();
-        return Score<Tick>::from_core(detail::resample_score<T>(*this, tpq, target_tpq_in, min_duration));
+        return Score<Tick>::from_core(
+            detail::resample_score<T>(*this, tpq, target_tpq_in, min_duration)
+        );
     }
 
     [[nodiscard]] ScorePianoroll pianoroll(const PianorollOptions& opts = {}) const

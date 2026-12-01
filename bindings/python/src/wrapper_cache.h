@@ -29,8 +29,8 @@ public:
         auto entry = std::make_unique<Entry>(Entry{key, wrapper.ptr()});
         nb::keep_alive_cb(wrapper, entry.release(), [](void* payload) noexcept {
             const std::unique_ptr<Entry> entry(static_cast<Entry*>(payload));
-            std::lock_guard lock(mutex_);
-            const auto it = wrappers_.find(entry->key);
+            std::lock_guard              lock(mutex_);
+            const auto                   it = wrappers_.find(entry->key);
             if (it != wrappers_.end() && it->second == entry->wrapper) { wrappers_.erase(it); }
         });
 
@@ -42,7 +42,7 @@ public:
 
 private:
     struct Entry {
-        Key key;
+        Key       key;
         PyObject* wrapper;
     };
 
@@ -68,7 +68,7 @@ private:
     }
 
     // Entries borrow live wrappers, and teardown removes an entry before its wrapper is freed.
-    inline static std::mutex mutex_;
+    inline static std::mutex                               mutex_;
     inline static std::unordered_map<Key, PyObject*, Hash> wrappers_;
 };
 

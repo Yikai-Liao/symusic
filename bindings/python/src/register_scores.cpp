@@ -226,25 +226,35 @@ void bind_score_type(nb::module_& m) {
     );
 
     bind_event_list_property(
-        cls, "time_signatures", [](auto& score) -> auto& { return score.time_signatures; },
+        cls,
+        "time_signatures",
+        [](auto& score) -> auto& { return score.time_signatures; },
         "Time signature events in this score."
     );
     bind_event_list_property(
-        cls, "key_signatures", [](auto& score) -> auto& { return score.key_signatures; },
+        cls,
+        "key_signatures",
+        [](auto& score) -> auto& { return score.key_signatures; },
         "Key signature events in this score."
     );
     bind_event_list_property(
-        cls, "tempos", [](auto& score) -> auto& { return score.tempos; },
+        cls,
+        "tempos",
+        [](auto& score) -> auto& { return score.tempos; },
         "Tempo events in this score."
     );
     bind_event_list_property(
-        cls, "markers", [](auto& score) -> auto& { return score.markers; },
+        cls,
+        "markers",
+        [](auto& score) -> auto& { return score.markers; },
         "Text marker events in this score."
     );
 
     cls.def(
            "__init__",
-           [](nb::pointer_and_handle<ScoreValue> self, const nb::args& args, const nb::kwargs& kwargs) {
+           [](nb::pointer_and_handle<ScoreValue> self,
+              const nb::args&                    args,
+              const nb::kwargs&                  kwargs) {
                if (args.size() == 0) {
                    nb::object ttype           = nb::borrow<nb::object>(nb::type<Tick>());
                    nb::object tpq             = nb::int_(960);
@@ -276,19 +286,21 @@ void bind_score_type(nb::module_& m) {
                        }
                    }
                    const i64 tpq_val = read_integer(tpq, "tpq");
-                   init_wrapper(self, with_unit(ttype, [&](auto unit_tag) {
-                       using T = decltype(unit_tag);
-                       return ScoreValue(
-                           std::make_shared<Score<T>>(
-                               tpq_val,
-                               read_track_list_input<T>(tracks),
-                               read_event_list_input<TimeSignature<T>>(time_signatures),
-                               read_event_list_input<KeySignature<T>>(key_signatures),
-                               read_event_list_input<Tempo<T>>(tempos),
-                               read_event_list_input<TextEvent<T>>(markers)
-                           )
-                       );
-                   }));
+                   init_wrapper(
+                       self, with_unit(ttype, [&](auto unit_tag) {
+                           using T = decltype(unit_tag);
+                           return ScoreValue(
+                               std::make_shared<Score<T>>(
+                                   tpq_val,
+                                   read_track_list_input<T>(tracks),
+                                   read_event_list_input<TimeSignature<T>>(time_signatures),
+                                   read_event_list_input<KeySignature<T>>(key_signatures),
+                                   read_event_list_input<Tempo<T>>(tempos),
+                                   read_event_list_input<TextEvent<T>>(markers)
+                               )
+                           );
+                       })
+                   );
                    return;
                }
                nb::handle first = args[0];
@@ -453,7 +465,8 @@ void bind_score_type(nb::module_& m) {
             },
             "path"_a,
             nb::sig(
-                "def dump_midi(self, path: str | bytes | os.PathLike[str] | os.PathLike[bytes]) -> None"
+                "def dump_midi(self, path: str | bytes | os.PathLike[str] | os.PathLike[bytes]) -> "
+                "None"
             ),
             "Deprecated in 0.7 (removed in 0.8): use Score.write_midi() instead."
         )
@@ -525,7 +538,8 @@ void bind_score_type(nb::module_& m) {
             },
             "path"_a,
             nb::sig(
-                "def dump_abc(self, path: str | bytes | os.PathLike[str] | os.PathLike[bytes]) -> None"
+                "def dump_abc(self, path: str | bytes | os.PathLike[str] | os.PathLike[bytes]) -> "
+                "None"
             ),
             "Deprecated in 0.7 (removed in 0.8): use Score.write_abc() instead."
         )
@@ -550,7 +564,9 @@ void bind_score_type(nb::module_& m) {
         .def_prop_rw(
             "tracks",
             [](const ScoreValue& self) {
-                return self.visit([](const auto& ptr) { return wrap(TrackListValue(ptr->tracks)); });
+                return self.visit([](const auto& ptr) {
+                    return wrap(TrackListValue(ptr->tracks));
+                });
             },
             [](const ScoreValue& self, nb::handle value) {
                 self.visit([&](const auto& ptr) {
@@ -852,15 +868,18 @@ void bind_score_type(nb::module_& m) {
         )
         .def(
             "__setstate__",
-            [](nb::pointer_and_handle<ScoreValue> self, const std::tuple<nb::type_object, nb::bytes>& state) {
+            [](nb::pointer_and_handle<ScoreValue>            self,
+               const std::tuple<nb::type_object, nb::bytes>& state) {
                 const auto& [marker, data] = state;
                 const std::span<const u8> span(
                     reinterpret_cast<const u8*>(data.c_str()), data.size()
                 );
-                init_wrapper(self, with_unit(marker, [&](auto unit_tag) {
-                    using T = decltype(unit_tag);
-                    return ScoreValue(std::make_shared<Score<T>>(load_zpp_score<T>(span)));
-                }));
+                init_wrapper(
+                    self, with_unit(marker, [&](auto unit_tag) {
+                        using T = decltype(unit_tag);
+                        return ScoreValue(std::make_shared<Score<T>>(load_zpp_score<T>(span)));
+                    })
+                );
             },
             "state"_a
         );

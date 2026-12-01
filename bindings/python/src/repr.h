@@ -29,9 +29,13 @@ inline std::string py_repr_time(const U value) {
 
 template<class Field>
 [[nodiscard]] inline std::string field_repr(const Field& value) {
-    if constexpr (std::same_as<Field, std::string>) { return py_repr_str(value); }
-    else if constexpr (std::same_as<Field, bool>) { return value ? "True" : "False"; }
-    else { return py_repr_time(value); }
+    if constexpr (std::same_as<Field, std::string>) {
+        return py_repr_str(value);
+    } else if constexpr (std::same_as<Field, bool>) {
+        return value ? "True" : "False";
+    } else {
+        return py_repr_time(value);
+    }
 }
 
 template<TimeEvent E>
@@ -50,8 +54,8 @@ template<TimeEvent E>
 }
 
 inline std::string sequence_repr(const auto& range, auto format) {
-    std::string out = "[";
-    bool first = true;
+    std::string out   = "[";
+    bool        first = true;
     for (const auto& item : range) {
         if (!first) { out += ", "; }
         first = false;
@@ -97,7 +101,7 @@ template<TType T>
 template<TimeEvent E>
 [[nodiscard]] inline std::string event_list_repr(const PyVec<E>& list) {
     return "EventList(" + std::string(detail::event_name<E>) + ", " + event_sequence_repr(list)
-         + ", ttype=" + unit_name<typename E::ttype>() + ')';
+           + ", ttype=" + unit_name<typename E::ttype>() + ')';
 }
 
 template<TType T>

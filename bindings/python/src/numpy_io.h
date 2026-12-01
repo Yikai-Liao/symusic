@@ -29,15 +29,15 @@ namespace symusic::py {
             throw nb::type_error("TextEvent lists do not support to_numpy()");
         } else {
             static_cast<void>(ptr->try_flatten());
-            auto cols = detail::extract_event_columns<E>(std::as_const(*ptr));
+            auto     cols = detail::extract_event_columns<E>(std::as_const(*ptr));
             nb::dict out;
             [&]<std::size_t... I>(std::index_sequence<I...>) {
                 const auto emit = [&]<std::size_t J>() {
                     const auto name = std::get<J>(detail::event_fields<E>).first;
-                    nb::str key(name.data(), name.size());
-                    auto array = nb::cast(to_numpy_array(std::move(std::get<J>(cols))));
+                    nb::str    key(name.data(), name.size());
+                    auto       array = nb::cast(to_numpy_array(std::move(std::get<J>(cols))));
                     if constexpr (std::same_as<detail::EventField<E, J>, bool>) {
-                        auto np = nb::module_::import_("numpy");
+                        auto np  = nb::module_::import_("numpy");
                         out[key] = array.attr("view")(np.attr("bool_"));
                     } else {
                         out[key] = std::move(array);
@@ -54,11 +54,11 @@ namespace detail_np {
 
 // Normalize any 1-D ArrayLike into a NumPy ndarray and validate dimensionality.
 inline nb::object as_1d_ndarray(nb::handle input, const std::string_view col_name) {
-    nb::object np   = nb::module_::import_("numpy");
+    nb::object np = nb::module_::import_("numpy");
     // Keep scalar types in Python sequences until the field validator sees them.
-    nb::object arr = nb::isinstance(input, np.attr("ndarray"))
-        ? nb::borrow(input)
-        : np.attr("asarray")(input, "dtype"_a = np.attr("object_"));
+    nb::object arr  = nb::isinstance(input, np.attr("ndarray")) ?
+                          nb::borrow(input) :
+                          np.attr("asarray")(input, "dtype"_a = np.attr("object_"));
     const auto ndim = nb::cast<i64>(arr.attr("ndim"));
     if (ndim != 1) {
         throw std::invalid_argument(
@@ -102,17 +102,18 @@ template<ColumnEvent E, std::size_t I>
     if constexpr (std::same_as<Field, bool>) {
         // KeySignature.minor: strictly bool column (handles strided bool arrays too!).
         if (kind == 'b') {
-            const auto view = contiguous_column<bool>(np, arr_obj, "bool_");
+            const auto  view = contiguous_column<bool>(np, arr_obj, "bool_");
             const bool* data = view.data();
             for (std::size_t r = 0; r < n; ++r) { out.push_back(data[r] ? u8{1} : u8{0}); }
             return out;
         }
         if (kind == 'O') {
-            auto numpy_bool = np.attr("bool_");
+            auto              numpy_bool = np.attr("bool_");
             const std::string name(col_name);
             for (nb::handle item : arr_obj) {
-                const bool value = nb::isinstance(item, numpy_bool)
-                    ? nb::cast<bool>(item.attr("item")()) : read_bool(item, name.c_str());
+                const bool value = nb::isinstance(item, numpy_bool) ?
+                                       nb::cast<bool>(item.attr("item")()) :
+                                       read_bool(item, name.c_str());
                 out.push_back(value ? u8{1} : u8{0});
             }
             return out;
@@ -157,10 +158,12 @@ template<ColumnEvent E, std::size_t I>
             return out;
         }
         if (kind == 'O') {
-            const auto numpy_bool = np.attr("bool_");
+            const auto        numpy_bool = np.attr("bool_");
             const std::string name_str(col_name);
             for (nb::handle item : arr_obj) {
-                if (nb::isinstance(item, numpy_bool)) { throw nb::type_error("Expected integer, got bool"); }
+                if (nb::isinstance(item, numpy_bool)) {
+                    throw nb::type_error("Expected integer, got bool");
+                }
                 if constexpr (std::same_as<typename E::ttype, Tick> && is_time_col) {
                     if (I == 0) {
                         out.push_back(static_cast<ColVal>(read_time<Tick>(item, name_str.c_str())));
@@ -197,10 +200,12 @@ template<ColumnEvent E, std::size_t I>
             return out;
         }
         if (kind == 'O') {
-            const auto numpy_bool = np.attr("bool_");
+            const auto        numpy_bool = np.attr("bool_");
             const std::string name_str(col_name);
             for (nb::handle item : arr_obj) {
-                if (nb::isinstance(item, numpy_bool)) { throw nb::type_error("Expected number, got bool"); }
+                if (nb::isinstance(item, numpy_bool)) {
+                    throw nb::type_error("Expected number, got bool");
+                }
                 const f64 v = read_f64(item, name_str.c_str());
                 out.push_back(static_cast<ColVal>(detail::checked_event_field<E, I>(v)));
             }
@@ -261,9 +266,14 @@ template<ColumnEvent E>
         );
     }(std::make_index_sequence<kFields>{});
 
-    return std::apply([](const auto&... column) {
-        return EventListValue(make_pyvec_from_vec(events_from_columns<E>(std::span(column)...)));
-    }, validated);
+    return std::apply(
+        [](const auto&... column) {
+            return EventListValue(
+                make_pyvec_from_vec(events_from_columns<E>(std::span(column)...))
+            );
+        },
+        validated
+    );
 }
 
 }   // namespace detail_np

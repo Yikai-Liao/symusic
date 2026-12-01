@@ -72,9 +72,9 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
     if (!(start_q < end_q - kTol)) { return {}; }
 
     struct TsPoint {
-        f64 time_q;
-        u8  numerator;
-        u8  denominator;
+        f64         time_q;
+        u8          numerator;
+        u8          denominator;
         std::size_t list_index;
     };
 
@@ -98,9 +98,9 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
     groups.reserve(ts_sorted.size());
     std::size_t idx = 0;
     while (idx < ts_sorted.size()) {
-        const f64   group_start = ts_sorted[idx].time_q;
-        TsPoint     active      = ts_sorted[idx++];
-        f64         group_end   = group_start;
+        const f64 group_start = ts_sorted[idx].time_q;
+        TsPoint   active      = ts_sorted[idx++];
+        f64       group_end   = group_start;
         while (idx < ts_sorted.size() && ts_sorted[idx].time_q - group_start <= kTol) {
             const auto& point = ts_sorted[idx++];
             if (point.list_index > active.list_index) { active = point; }
@@ -182,17 +182,21 @@ auto score_bound(const Score& score) {
 
 template<class Score>
 bool score_is_empty(const Score& score) {
-    return std::apply([](const auto&... lists) { return (stored_range(lists).empty() && ...); },
-                      score_event_lists(score))
+    return std::apply(
+               [](const auto&... lists) { return (stored_range(lists).empty() && ...); },
+               score_event_lists(score)
+           )
            && std::ranges::all_of(stored_range(score.tracks), [](const auto& track) {
-               return track_is_empty(track);
-           });
+                  return track_is_empty(track);
+              });
 }
 
 template<class Score>
 std::size_t score_note_count(const Score& score) {
     std::size_t total = 0;
-    for (const auto& track : stored_range(score.tracks)) { total += stored_range(track.notes).size(); }
+    for (const auto& track : stored_range(score.tracks)) {
+        total += stored_range(track.notes).size();
+    }
     return total;
 }
 
@@ -200,24 +204,35 @@ template<class Score>
 bool score_equal(const Score& a, const Score& b, i32 a_tpq, i32 b_tpq) {
     if (a_tpq != b_tpq || !(stored_range(a.tracks) == stored_range(b.tracks))) { return false; }
     return [&]<std::size_t... I>(std::index_sequence<I...>) {
-        return ((stored_range(std::get<I>(score_event_lists(a)))
-                 == stored_range(std::get<I>(score_event_lists(b)))) && ...);
+        return (
+            (stored_range(std::get<I>(score_event_lists(a)))
+             == stored_range(std::get<I>(score_event_lists(b))))
+            && ...
+        );
     }(std::make_index_sequence<std::tuple_size_v<decltype(score_event_lists(a))>>{});
 }
 
 template<class Score>
-auto score_beats(const Score& score, i32 tpq, time_input_t<typename Score::ttype> start, bool down) {
-    using T = typename Score::ttype;
+auto score_beats(
+    const Score& score, i32 tpq, time_input_t<typename Score::ttype> start, bool down
+) {
+    using T          = typename Score::ttype;
     const bool empty = score_is_empty(score);
-    return compute_beats_or_downbeats<T>(tpq, empty, empty ? typename T::unit{0} : score_bound<true>(score),
-        stored_range(score.time_signatures), stored_range(score.tempos), start, down);
+    return compute_beats_or_downbeats<T>(
+        tpq,
+        empty,
+        empty ? typename T::unit{0} : score_bound<true>(score),
+        stored_range(score.time_signatures),
+        stored_range(score.tempos),
+        start,
+        down
+    );
 }
 
 }   // namespace detail
 
 template<TType T>
-Score<T>::Score(const i64 tpq) :
-    tpq_{detail::checked_tpq(tpq)} {}
+Score<T>::Score(const i64 tpq) : tpq_{detail::checked_tpq(tpq)} {}
 
 template<TType T>
 Score<T>::Score(
@@ -230,8 +245,7 @@ Score<T>::Score(
 ) :
     tracks{std::move(tracks)}, time_signatures{std::move(time_signatures)},
     key_signatures{std::move(key_signatures)}, tempos{std::move(tempos)},
-    markers{std::move(markers)},
-    tpq_{detail::checked_tpq(tpq)} {}
+    markers{std::move(markers)}, tpq_{detail::checked_tpq(tpq)} {}
 
 template<TType T>
 i32 Score<T>::tpq() const {
@@ -287,7 +301,7 @@ void Score<T>::sort(const SortOrder order) {
 
 template<TType T>
 void Score<T>::shift_time(const time_input_t<T> offset) {
-    const unit checked = detail::checked_time_input<T>(offset, "offset");
+    const unit                 checked = detail::checked_time_input<T>(offset, "offset");
     detail::FieldUpdates<unit> updates;
     detail::visit_score_lists(*this, [&](auto& list) {
         detail::plan_shift_time<T>(list, checked, updates);
@@ -312,10 +326,10 @@ void Score<T>::shift_velocity(const i64 offset) {
 namespace detail {
 
 template<TType T>
-Score<T> clip_score(const auto& source, i32 tpq,
-    time_input_t<T> start, time_input_t<T> end, const ClipOptions& opts
+Score<T> clip_score(
+    const auto& source, i32 tpq, time_input_t<T> start, time_input_t<T> end, const ClipOptions& opts
 ) {
-    using unit = typename T::unit;
+    using unit        = typename T::unit;
     const auto [s, e] = detail::checked_clip_bounds<T>(start, end);
     detail::validate_clip_options(opts);
 
@@ -340,16 +354,21 @@ Score<T> clip_score(const auto& source, i32 tpq,
         result.tracks.push_back(std::move(clipped));
     }
 
-    result.time_signatures = detail::clip_state_events<TimeSignature<T>>(stored_range(source.time_signatures), t0, t1);
-    result.key_signatures  = detail::clip_state_events<KeySignature<T>>(stored_range(source.key_signatures), t0, t1);
-    result.tempos          = detail::clip_state_events<Tempo<T>>(stored_range(source.tempos), t0, t1);
-    result.markers         = detail::clip_point_events<TextEvent<T>>(stored_range(source.markers), s, e);
+    result.time_signatures
+        = detail::clip_state_events<TimeSignature<T>>(stored_range(source.time_signatures), t0, t1);
+    result.key_signatures
+        = detail::clip_state_events<KeySignature<T>>(stored_range(source.key_signatures), t0, t1);
+    result.tempos  = detail::clip_state_events<Tempo<T>>(stored_range(source.tempos), t0, t1);
+    result.markers = detail::clip_point_events<TextEvent<T>>(stored_range(source.markers), s, e);
     return result;
 }
 
 template<TType T>
-Score<T> adjust_score_time(const auto& source, i32 tpq,
-    std::span<const typename T::unit> original, std::span<const typename T::unit> target
+Score<T> adjust_score_time(
+    const auto&                       source,
+    i32                               tpq,
+    std::span<const typename T::unit> original,
+    std::span<const typename T::unit> target
 ) {
     detail::validate_adjust_anchors<T>(original, target);
     Score<T> result(tpq);
@@ -357,12 +376,16 @@ Score<T> adjust_score_time(const auto& source, i32 tpq,
     for (const auto& track : stored_range(source.tracks)) {
         result.tracks.push_back(detail::adjust_track_time<T>(track, original, target));
     }
-    result.time_signatures
-        = detail::adjust_time_state_events<TimeSignature<T>>(stored_range(source.time_signatures), original, target);
-    result.key_signatures
-        = detail::adjust_time_state_events<KeySignature<T>>(stored_range(source.key_signatures), original, target);
-    result.tempos  = detail::adjust_time_state_events<Tempo<T>>(stored_range(source.tempos), original, target);
-    result.markers = detail::adjust_time_events<TextEvent<T>>(stored_range(source.markers), original, target);
+    result.time_signatures = detail::adjust_time_state_events<TimeSignature<T>>(
+        stored_range(source.time_signatures), original, target
+    );
+    result.key_signatures = detail::adjust_time_state_events<KeySignature<T>>(
+        stored_range(source.key_signatures), original, target
+    );
+    result.tempos
+        = detail::adjust_time_state_events<Tempo<T>>(stored_range(source.tempos), original, target);
+    result.markers
+        = detail::adjust_time_events<TextEvent<T>>(stored_range(source.markers), original, target);
     return result;
 }
 
@@ -371,22 +394,29 @@ template<TType To, TType T>
     const auto& source, const i32 tpq, const typename To::unit min_duration, const auto& mapper
 ) {
     Score<To> result(tpq);
-    result.time_signatures
-        = detail::convert_point_events<To, T, TimeSignature>(stored_range(source.time_signatures), mapper);
-    result.key_signatures
-        = detail::convert_point_events<To, T, KeySignature>(stored_range(source.key_signatures), mapper);
-    result.tempos  = detail::convert_point_events<To, T, Tempo>(stored_range(source.tempos), mapper);
-    result.markers = detail::convert_point_events<To, T, TextEvent>(stored_range(source.markers), mapper);
+    result.time_signatures = detail::convert_point_events<To, T, TimeSignature>(
+        stored_range(source.time_signatures), mapper
+    );
+    result.key_signatures = detail::convert_point_events<To, T, KeySignature>(
+        stored_range(source.key_signatures), mapper
+    );
+    result.tempos = detail::convert_point_events<To, T, Tempo>(stored_range(source.tempos), mapper);
+    result.markers
+        = detail::convert_point_events<To, T, TextEvent>(stored_range(source.markers), mapper);
 
     result.tracks.reserve(stored_range(source.tracks).size());
     for (const auto& track : stored_range(source.tracks)) {
         Track<To> converted(track.name, track.program, track.is_drum);
-        converted.notes = detail::convert_note_events<To, T>(stored_range(track.notes), mapper, min_duration);
-        converted.controls
-            = detail::convert_point_events<To, T, ControlChange>(stored_range(track.controls), mapper);
-        converted.pitch_bends
-            = detail::convert_point_events<To, T, PitchBend>(stored_range(track.pitch_bends), mapper);
-        converted.lyrics = detail::convert_point_events<To, T, TextEvent>(stored_range(track.lyrics), mapper);
+        converted.notes
+            = detail::convert_note_events<To, T>(stored_range(track.notes), mapper, min_duration);
+        converted.controls = detail::convert_point_events<To, T, ControlChange>(
+            stored_range(track.controls), mapper
+        );
+        converted.pitch_bends = detail::convert_point_events<To, T, PitchBend>(
+            stored_range(track.pitch_bends), mapper
+        );
+        converted.lyrics
+            = detail::convert_point_events<To, T, TextEvent>(stored_range(track.lyrics), mapper);
         result.tracks.push_back(std::move(converted));
     }
     return result;
@@ -395,14 +425,14 @@ template<TType To, TType T>
 template<TType To, TType From>
 Score<To> convert_score_units(const auto& source, i32 tpq, time_input_t<To> min_duration) {
     const auto min_dur = checked_duration_input<To>(min_duration);
-    const auto mapper = make_unit_mapper<To, From>(tpq, stored_range(source.tempos));
+    const auto mapper  = make_unit_mapper<To, From>(tpq, stored_range(source.tempos));
     return convert_score<To, From>(source, tpq, min_dur, mapper);
 }
 
 template<TType From>
 Score<Tick> resample_score(const auto& source, i32 tpq, i64 target_tpq_in, i64 min_duration) {
     const auto target_tpq = checked_tpq(target_tpq_in);
-    const auto min_dur = checked_duration_input<Tick>(min_duration);
+    const auto min_dur    = checked_duration_input<Tick>(min_duration);
     const auto mapper = make_resample_mapper<From>(tpq, target_tpq, stored_range(source.tempos));
     return convert_score<Tick, From>(source, target_tpq, min_dur, mapper);
 }

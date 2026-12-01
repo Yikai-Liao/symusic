@@ -14,14 +14,15 @@ namespace symusic {
 
 namespace detail {
 
-inline u8 checked_program(i64 value) {
-    return checked_int_range<u8>(value, 0, 127, "program");
-}
+inline u8 checked_program(i64 value) { return checked_int_range<u8>(value, 0, 127, "program"); }
 
 template<class R>
 constexpr decltype(auto) stored_range(R& value) {
-    if constexpr (std::ranges::range<R>) { return (value); }
-    else { return (*value); }
+    if constexpr (std::ranges::range<R>) {
+        return (value);
+    } else {
+        return (*value);
+    }
 }
 
 template<class Track>
@@ -42,8 +43,11 @@ void merge_bound(std::optional<Unit>& result, std::optional<Unit> value) {
 template<bool End, class R>
 auto event_bound(const R& events) {
     using E = std::ranges::range_value_t<R>;
-    if constexpr (End) { return events_end<E>(events); }
-    else { return events_start<E>(events); }
+    if constexpr (End) {
+        return events_end<E>(events);
+    } else {
+        return events_start<E>(events);
+    }
 }
 
 template<bool End, class Track>
@@ -57,8 +61,10 @@ auto track_bound(const Track& track) {
 
 template<class Track>
 bool track_is_empty(const Track& track) {
-    return std::apply([](const auto&... lists) { return (stored_range(lists).empty() && ...); },
-                      track_event_lists(track));
+    return std::apply(
+        [](const auto&... lists) { return (stored_range(lists).empty() && ...); },
+        track_event_lists(track)
+    );
 }
 
 template<class Track>
@@ -67,8 +73,11 @@ bool track_equal(const Track& a, const Track& b) {
         return false;
     }
     return [&]<std::size_t... I>(std::index_sequence<I...>) {
-        return ((stored_range(std::get<I>(track_event_lists(a)))
-                 == stored_range(std::get<I>(track_event_lists(b)))) && ...);
+        return (
+            (stored_range(std::get<I>(track_event_lists(a)))
+             == stored_range(std::get<I>(track_event_lists(b))))
+            && ...
+        );
     }(std::make_index_sequence<std::tuple_size_v<decltype(track_event_lists(a))>>{});
 }
 
@@ -76,8 +85,7 @@ bool track_equal(const Track& a, const Track& b) {
 
 template<TType T>
 Track<T>::Track(std::string name, const i64 program, const bool is_drum) :
-    name{std::move(name)}, program{detail::checked_program(program)},
-    is_drum{is_drum} {}
+    name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum} {}
 
 template<TType T>
 Track<T>::Track(
@@ -89,9 +97,9 @@ Track<T>::Track(
     vec<PitchBend<T>>     pitch_bends,
     vec<TextEvent<T>>     lyrics
 ) :
-    name{std::move(name)}, program{detail::checked_program(program)},
-    is_drum{is_drum}, notes{std::move(notes)}, controls{std::move(controls)},
-    pitch_bends{std::move(pitch_bends)}, lyrics{std::move(lyrics)} {}
+    name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum},
+    notes{std::move(notes)}, controls{std::move(controls)}, pitch_bends{std::move(pitch_bends)},
+    lyrics{std::move(lyrics)} {}
 
 template<TType T>
 typename T::unit Track<T>::start() const {
@@ -159,10 +167,11 @@ template<TType T>
     const ClipOptions&     opts
 ) {
     Track<T> result(track.name, track.program, track.is_drum);
-    result.notes       = clip_notes<T>(stored_range(track.notes), start, end, opts);
-    result.controls    = clip_point_events<ControlChange<T>>(stored_range(track.controls), start, end);
-    result.pitch_bends = clip_point_events<PitchBend<T>>(stored_range(track.pitch_bends), start, end);
-    result.lyrics      = clip_point_events<TextEvent<T>>(stored_range(track.lyrics), start, end);
+    result.notes    = clip_notes<T>(stored_range(track.notes), start, end, opts);
+    result.controls = clip_point_events<ControlChange<T>>(stored_range(track.controls), start, end);
+    result.pitch_bends
+        = clip_point_events<PitchBend<T>>(stored_range(track.pitch_bends), start, end);
+    result.lyrics = clip_point_events<TextEvent<T>>(stored_range(track.lyrics), start, end);
     return result;
 }
 
@@ -173,10 +182,12 @@ template<TType T>
     std::span<const typename T::unit> target
 ) {
     Track<T> result(track.name, track.program, track.is_drum);
-    result.notes       = adjust_time_events<Note<T>>(stored_range(track.notes), original, target);
-    result.controls    = adjust_time_events<ControlChange<T>>(stored_range(track.controls), original, target);
-    result.pitch_bends = adjust_time_events<PitchBend<T>>(stored_range(track.pitch_bends), original, target);
-    result.lyrics      = adjust_time_events<TextEvent<T>>(stored_range(track.lyrics), original, target);
+    result.notes = adjust_time_events<Note<T>>(stored_range(track.notes), original, target);
+    result.controls
+        = adjust_time_events<ControlChange<T>>(stored_range(track.controls), original, target);
+    result.pitch_bends
+        = adjust_time_events<PitchBend<T>>(stored_range(track.pitch_bends), original, target);
+    result.lyrics = adjust_time_events<TextEvent<T>>(stored_range(track.lyrics), original, target);
     return result;
 }
 

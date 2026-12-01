@@ -232,23 +232,22 @@ vec<E> import_events(const Elem* ptr, const std::size_t count, const char* name,
 template<TType T>
 SymusicCScore pack_score(const Score<T>& score, const vec<std::size_t>& text_sizes, Arena& arena) {
     SymusicCScore out{};
-    out.struct_size = sizeof(SymusicCScore);
-    out.abi_version = SYMUSIC_C_ABI_VERSION;
-    out.tpq         = score.tpq();
-    out.ttype       = ttype_code<T>();
-    auto* tracks    = arena.array<SymusicCTrack>(score.tracks.size());
-    out.tracks      = tracks;
-    out.track_count = score.tracks.size();
-    out.tempos      = pack_events<SymusicCTempo>(score.tempos, arena, [](const auto& ev) {
+    out.struct_size     = sizeof(SymusicCScore);
+    out.abi_version     = SYMUSIC_C_ABI_VERSION;
+    out.tpq             = score.tpq();
+    out.ttype           = ttype_code<T>();
+    auto* tracks        = arena.array<SymusicCTrack>(score.tracks.size());
+    out.tracks          = tracks;
+    out.track_count     = score.tracks.size();
+    out.tempos          = pack_events<SymusicCTempo>(score.tempos, arena, [](const auto& ev) {
         return SymusicCTempo{encode_time<T>(ev.time), ev.mspq};
     });
-    out.tempo_count = score.tempos.size();
-    out.time_signatures
-        = pack_events<SymusicCTimeSignature>(score.time_signatures, arena, [](const auto& ev) {
-              return SymusicCTimeSignature{
-                  encode_time<T>(ev.time), ev.numerator, ev.denominator, {}
-              };
-          });
+    out.tempo_count     = score.tempos.size();
+    out.time_signatures = pack_events<SymusicCTimeSignature>(
+        score.time_signatures, arena, [](const auto& ev) {
+            return SymusicCTimeSignature{encode_time<T>(ev.time), ev.numerator, ev.denominator, {}};
+        }
+    );
     out.time_signature_count = score.time_signatures.size();
     out.key_signatures
         = pack_events<SymusicCKeySignature>(score.key_signatures, arena, [](const auto& ev) {
@@ -399,18 +398,12 @@ Score<T> score_from_c_score(const SymusicCScore& c) {
         return Tempo<T>::from_mspq(decode_time<T>(ev.time_bits), ev.mspq);
     });
     auto time_signatures = import_events<TimeSignature<T>>(
-        c.time_signatures,
-        c.time_signature_count,
-        "time_signatures",
-        [](const auto& ev) {
+        c.time_signatures, c.time_signature_count, "time_signatures", [](const auto& ev) {
             return TimeSignature<T>(decode_time<T>(ev.time_bits), ev.numerator, ev.denominator);
         }
     );
     auto key_signatures = import_events<KeySignature<T>>(
-        c.key_signatures,
-        c.key_signature_count,
-        "key_signatures",
-        [](const auto& ev) {
+        c.key_signatures, c.key_signature_count, "key_signatures", [](const auto& ev) {
             if (ev.minor > 1u) {
                 throw std::invalid_argument(
                     "key signature minor must be 0 or 1, got " + std::to_string(ev.minor)
@@ -448,18 +441,14 @@ Score<T> score_from_c_score(const SymusicCScore& c) {
                   );
               });
         track.controls = import_events<ControlChange<T>>(
-            src.controls,
-            src.control_count,
-            "controls",
-            [](const auto& ev) {
+            src.controls, src.control_count, "controls", [](const auto& ev) {
                 return ControlChange<T>(decode_time<T>(ev.time_bits), ev.number, ev.value);
             }
         );
         track.pitch_bends = import_events<PitchBend<T>>(
-            src.pitch_bends,
-            src.pitch_bend_count,
-            "pitch_bends",
-            [](const auto& ev) { return PitchBend<T>(decode_time<T>(ev.time_bits), ev.value); }
+            src.pitch_bends, src.pitch_bend_count, "pitch_bends", [](const auto& ev) {
+                return PitchBend<T>(decode_time<T>(ev.time_bits), ev.value);
+            }
         );
         track.lyrics = import_texts<T>(src.lyrics, "lyrics");
         return track;

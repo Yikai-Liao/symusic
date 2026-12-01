@@ -44,11 +44,13 @@ std::pair<nb::object, AudioChannels> read_audio_2d(nb::handle audio_in) {
 
 auto with_audio(nb::handle audio, nb::handle sample_rate, std::string_view encoding, auto convert) {
     auto [arr, channels] = read_audio_2d(audio);
-    const auto rate = detail::checked_int_range<int>(
+    const auto rate      = detail::checked_int_range<int>(
         read_integer(sample_rate, "sample_rate"), 1, std::numeric_limits<int>::max(), "sample_rate"
     );
     const auto view = nb::cast<nb::ndarray<const f32, nb::ndim<2>, nb::c_contig>>(arr);
-    return convert(std::span(view.data(), view.size()), rate, channels, read_audio_encoding(encoding));
+    return convert(
+        std::span(view.data(), view.size()), rate, channels, read_audio_encoding(encoding)
+    );
 }
 
 }   // namespace
@@ -76,9 +78,11 @@ NB_MODULE(_core, m) {
     m.def(
          "to_wav",
          [](nb::handle audio, nb::handle sample_rate, std::string_view encoding) {
-             return with_audio(audio, sample_rate, encoding, [](auto samples, int rate, auto ch, auto enc) {
-                 return python_bytes(symusic::to_wav(samples, rate, ch, enc));
-             });
+             return with_audio(
+                 audio, sample_rate, encoding, [](auto samples, int rate, auto ch, auto enc) {
+                     return python_bytes(symusic::to_wav(samples, rate, ch, enc));
+                 }
+             );
          },
          "audio"_a,
          "sample_rate"_a,
@@ -96,9 +100,11 @@ NB_MODULE(_core, m) {
                nb::handle       sample_rate,
                std::string_view encoding) {
                 const auto path = read_path(path_obj);
-                with_audio(audio, sample_rate, encoding, [&](auto samples, int rate, auto ch, auto enc) {
-                    symusic::write_wav(path, samples, rate, ch, enc);
-                });
+                with_audio(
+                    audio, sample_rate, encoding, [&](auto samples, int rate, auto ch, auto enc) {
+                        symusic::write_wav(path, samples, rate, ch, enc);
+                    }
+                );
             },
             "path"_a,
             "audio"_a,

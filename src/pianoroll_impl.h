@@ -146,9 +146,7 @@ template<std::ranges::input_range TrackRange, typename GetNotes>
     std::size_t        track_idx = 0;
     for (const auto& track : tracks) {
         paint_pianoroll(
-            get_notes(track),
-            opts,
-            [&](const std::size_t mode, const std::size_t pitch) {
+            get_notes(track), opts, [&](const std::size_t mode, const std::size_t pitch) {
                 return base + ((mode * track_dim + track_idx) * pitch_dim + pitch) * time_dim;
             }
         );

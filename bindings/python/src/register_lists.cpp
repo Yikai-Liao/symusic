@@ -53,16 +53,26 @@ namespace {
 
 template<typename ListValue>
 void bind_list_iterator(nb::class_<ListValue>& parent) {
-    parent.def("__iter__", [](nb::handle self) {
-        // The sequence iterator uses the same indexing path as direct access.
-        auto* iterator = PySeqIter_New(self.ptr());
-        if (!iterator) { nb::raise_python_error(); }
-        return nb::steal<nb::object>(iterator);
-    }, "Return a forward iterator over the list.")
-        .def("__reversed__", [](nb::handle self) {
-            return nb::module_::import_("collections.abc").attr("Sequence")
-                .attr("__reversed__")(self);
-        }, "Return a reverse iterator over the list.");
+    parent
+        .def(
+            "__iter__",
+            [](nb::handle self) {
+                // The sequence iterator uses the same indexing path as direct access.
+                auto* iterator = PySeqIter_New(self.ptr());
+                if (!iterator) { nb::raise_python_error(); }
+                return nb::steal<nb::object>(iterator);
+            },
+            "Return a forward iterator over the list."
+        )
+        .def(
+            "__reversed__",
+            [](nb::handle self) {
+                return nb::module_::import_("collections.abc")
+                    .attr("Sequence")
+                    .attr("__reversed__")(self);
+            },
+            "Return a reverse iterator over the list."
+        );
 }
 
 // Evaluate Python key(item) once per slot under a reentrancy guard, then sort or check order.
@@ -167,15 +177,16 @@ const shared<E>* find_item_handle(nb::handle item) {
 template<class E>
 auto matches_item(nb::handle item) {
     const auto* handle = find_item_handle<E>(item);
-    const E* target = handle ? handle->get() : nullptr;
+    const E*    target = handle ? handle->get() : nullptr;
     return [target](const E& element) {
         return target && (std::addressof(element) == target || element == *target);
     };
 }
 
 template<class E>
-std::size_t find_item_index(const PyVec<E>& list, nb::handle item,
-                            std::size_t first, std::size_t last) {
+std::size_t find_item_index(
+    const PyVec<E>& list, nb::handle item, std::size_t first, std::size_t last
+) {
     auto match = matches_item<E>(item);
     for (auto i = first; i < last; ++i) {
         if (match(list[i])) { return i; }
@@ -188,55 +199,72 @@ void extend_list(const ListValue& list, nb::handle items) {
     list.visit([&](const auto& ptr) {
         ReentrancyRegistry::check_not_locked(ptr.get());
         using E = ElementOf<decltype(ptr)>;
-        vec<shared<E>> handles;
+        vec<shared<E>>   handles;
         shared<PyVec<E>> other;
         collect_handles_from_iterable<ListValue, E>(items, handles, other);
-        if (other) { ptr->extend_shared(*other); }
-        else { ptr->extend_shared(handles); }
+        if (other) {
+            ptr->extend_shared(*other);
+        } else {
+            ptr->extend_shared(handles);
+        }
     });
 }
 
 template<class E>
 auto default_list_less(SortOrder order) {
-    if constexpr (TimeEvent<E>) { return detail::event_less<E>(order); }
-    else { return track_less<typename E::ttype>(order); }
+    if constexpr (TimeEvent<E>) {
+        return detail::event_less<E>(order);
+    } else {
+        return track_less<typename E::ttype>(order);
+    }
 }
 
 template<class ListValue>
 void bind_list_sort(nb::class_<ListValue>& cls, const char* sort_doc, const char* sorted_doc) {
     cls.def(
-        "sort",
-        [](const ListValue& self, const nb::object& key, nb::handle reverse) {
-            const bool rev = read_bool(reverse, "reverse");
-            self.visit([&](const auto& ptr) {
-                ReentrancyRegistry::check_not_locked(ptr.get());
-                static_cast<void>(ptr->try_flatten());
-                if (key.is_none()) {
+           "sort",
+           [](const ListValue& self, const nb::object& key, nb::handle reverse) {
+               const bool rev = read_bool(reverse, "reverse");
+               self.visit([&](const auto& ptr) {
+                   ReentrancyRegistry::check_not_locked(ptr.get());
+                   static_cast<void>(ptr->try_flatten());
+                   if (key.is_none()) {
+                       const auto order = rev ? SortOrder::Descending : SortOrder::Ascending;
+                       ptr->sort(default_list_less<ElementOf<decltype(ptr)>>(order));
+                   } else {
+                       sort_with_py_key(*ptr, key, rev);
+                   }
+               });
+           },
+           "key"_a     = nb::none(),
+           "reverse"_a = false,
+           nb::sig(
+               "def sort(self, key: collections.abc.Callable | None = None, reverse: bool = False) "
+               "-> None"
+           ),
+           sort_doc
+    )
+        .def(
+            "is_sorted",
+            [](const ListValue& self, const nb::object& key, nb::handle reverse) {
+                const bool rev = read_bool(reverse, "reverse");
+                return self.visit([&](const auto& ptr) {
+                    static_cast<void>(ptr->try_flatten());
+                    if (!key.is_none()) { return is_sorted_with_py_key(*ptr, key, rev); }
                     const auto order = rev ? SortOrder::Descending : SortOrder::Ascending;
-                    ptr->sort(default_list_less<ElementOf<decltype(ptr)>>(order));
-                } else {
-                    sort_with_py_key(*ptr, key, rev);
-                }
-            });
-        },
-        "key"_a = nb::none(), "reverse"_a = false,
-        nb::sig("def sort(self, key: collections.abc.Callable | None = None, reverse: bool = False) -> None"),
-        sort_doc
-    ).def(
-        "is_sorted",
-        [](const ListValue& self, const nb::object& key, nb::handle reverse) {
-            const bool rev = read_bool(reverse, "reverse");
-            return self.visit([&](const auto& ptr) {
-                static_cast<void>(ptr->try_flatten());
-                if (!key.is_none()) { return is_sorted_with_py_key(*ptr, key, rev); }
-                const auto order = rev ? SortOrder::Descending : SortOrder::Ascending;
-                return detail::is_sorted_by(*ptr, default_list_less<ElementOf<decltype(ptr)>>(order));
-            });
-        },
-        "key"_a = nb::none(), "reverse"_a = false,
-        nb::sig("def is_sorted(self, key: collections.abc.Callable | None = None, reverse: bool = False) -> bool"),
-        sorted_doc
-    );
+                    return detail::is_sorted_by(
+                        *ptr, default_list_less<ElementOf<decltype(ptr)>>(order)
+                    );
+                });
+            },
+            "key"_a     = nb::none(),
+            "reverse"_a = false,
+            nb::sig(
+                "def is_sorted(self, key: collections.abc.Callable | None = None, reverse: bool = "
+                "False) -> bool"
+            ),
+            sorted_doc
+        );
 }
 
 template<typename ListValue>
@@ -380,7 +408,9 @@ void bind_sequence_methods(nb::class_<ListValue>& cls) {
             "item"_a,
             "Insert an item before *index* by handle without copying."
         )
-        .def("extend", extend_list<ListValue>, "items"_a, "Extend the list with items from *items*.")
+        .def(
+            "extend", extend_list<ListValue>, "items"_a, "Extend the list with items from *items*."
+        )
         .def(
             "__iadd__",
             [](nb::handle py_self, nb::handle items) {
@@ -428,7 +458,9 @@ void bind_sequence_methods(nb::class_<ListValue>& cls) {
             "__contains__",
             [](const ListValue& self, nb::handle item) {
                 return self.visit([&](const auto& ptr) {
-                    return std::ranges::any_of(std::as_const(*ptr), matches_item<ElementOf<decltype(ptr)>>(item));
+                    return std::ranges::any_of(
+                        std::as_const(*ptr), matches_item<ElementOf<decltype(ptr)>>(item)
+                    );
                 });
             },
             "item"_a.none()
@@ -437,7 +469,9 @@ void bind_sequence_methods(nb::class_<ListValue>& cls) {
             "count",
             [](const ListValue& self, nb::handle item) {
                 return self.visit([&](const auto& ptr) {
-                    return std::ranges::count_if(std::as_const(*ptr), matches_item<ElementOf<decltype(ptr)>>(item));
+                    return std::ranges::count_if(
+                        std::as_const(*ptr), matches_item<ElementOf<decltype(ptr)>>(item)
+                    );
                 });
             },
             "item"_a.none(),
@@ -447,10 +481,14 @@ void bind_sequence_methods(nb::class_<ListValue>& cls) {
             "index",
             [](const ListValue& self, nb::handle item, Py_ssize_t start, Py_ssize_t stop) {
                 return self.visit([&](const auto& ptr) {
-                    return find_item_index(*ptr, item, clamp_index(start, ptr->size()), clamp_index(stop, ptr->size()));
+                    return find_item_index(
+                        *ptr, item, clamp_index(start, ptr->size()), clamp_index(stop, ptr->size())
+                    );
                 });
             },
-            "item"_a.none(), "start"_a = 0, "stop"_a = std::numeric_limits<Py_ssize_t>::max(),
+            "item"_a.none(),
+            "start"_a = 0,
+            "stop"_a  = std::numeric_limits<Py_ssize_t>::max(),
             "Return first index of *item* in ``[start, stop)``."
         )
         .def(
@@ -510,19 +548,26 @@ void bind_event_list(nb::module_& m) {
 
     cls.def(
            "__init__",
-           [](nb::pointer_and_handle<EventListValue> self, nb::handle event_type, nb::handle items, nb::handle ttype) {
-               init_wrapper(self, with_event_type(event_type, [&](auto event_tag) {
-                   return with_unit(ttype, [&](auto unit_tag) {
-                       using T = decltype(unit_tag);
-                       using E = typename decltype(event_tag)::template type<T>;
-                       if (nb::isinstance<EventListValue>(items)) {
-                           const auto& src
-                               = nb::cast<const EventListValue&>(items).template get<E>();
-                           return EventListValue(std::make_shared<PyVec<E>>(src->shallow_copy()));
-                       }
-                       return EventListValue(read_event_list_input<E>(items));
-                   });
-               }));
+           [](nb::pointer_and_handle<EventListValue> self,
+              nb::handle                             event_type,
+              nb::handle                             items,
+              nb::handle                             ttype) {
+               init_wrapper(
+                   self, with_event_type(event_type, [&](auto event_tag) {
+                       return with_unit(ttype, [&](auto unit_tag) {
+                           using T = decltype(unit_tag);
+                           using E = typename decltype(event_tag)::template type<T>;
+                           if (nb::isinstance<EventListValue>(items)) {
+                               const auto& src
+                                   = nb::cast<const EventListValue&>(items).template get<E>();
+                               return EventListValue(
+                                   std::make_shared<PyVec<E>>(src->shallow_copy())
+                               );
+                           }
+                           return EventListValue(read_event_list_input<E>(items));
+                       });
+                   })
+               );
            },
            "event_type"_a,
            "items"_a = nb::make_tuple(),
@@ -695,26 +740,28 @@ void bind_event_list(nb::module_& m) {
         )
         .def(
             "__setstate__",
-            [](nb::pointer_and_handle<EventListValue> self,
+            [](nb::pointer_and_handle<EventListValue>                         self,
                const std::tuple<nb::type_object, nb::type_object, nb::bytes>& state) {
                 const auto& [event_cls, unit_cls, data] = state;
                 const std::span<const u8> span(
                     reinterpret_cast<const u8*>(data.c_str()), data.size()
                 );
                 init_wrapper(self, with_event_type(event_cls, [&](auto event_tag) {
-                    return with_unit(unit_cls, [&](auto unit_tag) {
-                        using T = decltype(unit_tag);
-                        using E = typename decltype(event_tag)::template type<T>;
-                        return EventListValue(
-                            std::make_shared<PyVec<E>>(load_zpp_event_vec<E>(span))
-                        );
-                    });
-                }));
+                                 return with_unit(unit_cls, [&](auto unit_tag) {
+                                     using T = decltype(unit_tag);
+                                     using E = typename decltype(event_tag)::template type<T>;
+                                     return EventListValue(
+                                         std::make_shared<PyVec<E>>(load_zpp_event_vec<E>(span))
+                                     );
+                                 });
+                             }));
             },
             "state"_a
         );
 
-    bind_list_sort(cls, "Stably sort the event list in place.", "Return True if the event list is sorted.");
+    bind_list_sort(
+        cls, "Stably sort the event list in place.", "Return True if the event list is sorted."
+    );
     bind_sequence_methods(cls);
 }
 
@@ -730,15 +777,16 @@ void bind_track_list(nb::module_& m) {
            "__init__",
            [](nb::pointer_and_handle<TrackListValue> self, nb::handle items, nb::handle ttype) {
                init_wrapper(self, with_unit(ttype, [&](auto unit_tag) {
-                   using T = decltype(unit_tag);
-                   if (nb::isinstance<TrackListValue>(items)) {
-                       const auto& src = nb::cast<const TrackListValue&>(items).template get<T>();
-                       return TrackListValue(
-                           std::make_shared<PyVec<Track<T>>>(src->shallow_copy())
-                       );
-                   }
-                   return TrackListValue(read_track_list_input<T>(items));
-               }));
+                                using T = decltype(unit_tag);
+                                if (nb::isinstance<TrackListValue>(items)) {
+                                    const auto& src
+                                        = nb::cast<const TrackListValue&>(items).template get<T>();
+                                    return TrackListValue(
+                                        std::make_shared<PyVec<Track<T>>>(src->shallow_copy())
+                                    );
+                                }
+                                return TrackListValue(read_track_list_input<T>(items));
+                            }));
            },
            "items"_a = nb::make_tuple(),
            nb::kw_only(),
@@ -777,22 +825,25 @@ void bind_track_list(nb::module_& m) {
         )
         .def(
             "__setstate__",
-            [](nb::pointer_and_handle<TrackListValue> self, const std::tuple<nb::type_object, nb::bytes>& state) {
+            [](nb::pointer_and_handle<TrackListValue>        self,
+               const std::tuple<nb::type_object, nb::bytes>& state) {
                 const auto& [marker, data] = state;
                 const std::span<const u8> span(
                     reinterpret_cast<const u8*>(data.c_str()), data.size()
                 );
                 init_wrapper(self, with_unit(marker, [&](auto unit_tag) {
-                    using T = decltype(unit_tag);
-                    return TrackListValue(
-                        std::make_shared<PyVec<Track<T>>>(load_zpp_track_vec<T>(span))
-                    );
-                }));
+                                 using T = decltype(unit_tag);
+                                 return TrackListValue(
+                                     std::make_shared<PyVec<Track<T>>>(load_zpp_track_vec<T>(span))
+                                 );
+                             }));
             },
             "state"_a
         );
 
-    bind_list_sort(cls, "Stably sort the track list in place.", "Return True if the track list is sorted.");
+    bind_list_sort(
+        cls, "Stably sort the track list in place.", "Return True if the track list is sorted."
+    );
     bind_sequence_methods(cls);
 }
 

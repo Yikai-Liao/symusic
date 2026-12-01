@@ -29,49 +29,54 @@ void bind_track_type(nb::module_& m) {
     );
 
     bind_event_list_property(
-        cls, "notes", [](auto& track) -> auto& { return track.notes; },
-        "Note events in this track."
+        cls, "notes", [](auto& track) -> auto& { return track.notes; }, "Note events in this track."
     );
     bind_event_list_property(
-        cls, "controls", [](auto& track) -> auto& { return track.controls; },
+        cls,
+        "controls",
+        [](auto& track) -> auto& { return track.controls; },
         "Control change events in this track."
     );
     bind_event_list_property(
-        cls, "pitch_bends", [](auto& track) -> auto& { return track.pitch_bends; },
+        cls,
+        "pitch_bends",
+        [](auto& track) -> auto& { return track.pitch_bends; },
         "Pitch bend events in this track."
     );
     bind_event_list_property(
-        cls, "lyrics", [](auto& track) -> auto& { return track.lyrics; },
+        cls,
+        "lyrics",
+        [](auto& track) -> auto& { return track.lyrics; },
         "Lyric text events in this track."
     );
 
     cls.def(
            "__init__",
            [](nb::pointer_and_handle<TrackValue> self,
-              std::string name,
-              nb::handle  program,
-              nb::handle  is_drum,
-              nb::handle  notes,
-              nb::handle  controls,
-              nb::handle  pitch_bends,
-              nb::handle  lyrics,
-              nb::handle  ttype) {
+              std::string                        name,
+              nb::handle                         program,
+              nb::handle                         is_drum,
+              nb::handle                         notes,
+              nb::handle                         controls,
+              nb::handle                         pitch_bends,
+              nb::handle                         lyrics,
+              nb::handle                         ttype) {
                const i64  prog = read_integer(program, "program");
                const bool drum = read_bool(is_drum, "is_drum");
                init_wrapper(self, with_unit(ttype, [&](auto unit_tag) {
-                   using T = decltype(unit_tag);
-                   return TrackValue(
-                       std::make_shared<Track<T>>(
-                           std::move(name),
-                           prog,
-                           drum,
-                           read_event_list_input<Note<T>>(notes),
-                           read_event_list_input<ControlChange<T>>(controls),
-                           read_event_list_input<PitchBend<T>>(pitch_bends),
-                           read_event_list_input<TextEvent<T>>(lyrics)
-                       )
-                   );
-               }));
+                                using T = decltype(unit_tag);
+                                return TrackValue(
+                                    std::make_shared<Track<T>>(
+                                        std::move(name),
+                                        prog,
+                                        drum,
+                                        read_event_list_input<Note<T>>(notes),
+                                        read_event_list_input<ControlChange<T>>(controls),
+                                        read_event_list_input<PitchBend<T>>(pitch_bends),
+                                        read_event_list_input<TextEvent<T>>(lyrics)
+                                    )
+                                );
+                            }));
            },
            "name"_a        = "",
            "program"_a     = 0,
@@ -349,15 +354,18 @@ void bind_track_type(nb::module_& m) {
         )
         .def(
             "__setstate__",
-            [](nb::pointer_and_handle<TrackValue> self, const std::tuple<nb::type_object, nb::bytes>& state) {
+            [](nb::pointer_and_handle<TrackValue>            self,
+               const std::tuple<nb::type_object, nb::bytes>& state) {
                 const auto& [marker, data] = state;
                 const std::span<const u8> span(
                     reinterpret_cast<const u8*>(data.c_str()), data.size()
                 );
-                init_wrapper(self, with_unit(marker, [&](auto unit_tag) {
-                    using T = decltype(unit_tag);
-                    return TrackValue(std::make_shared<Track<T>>(load_zpp_track<T>(span)));
-                }));
+                init_wrapper(
+                    self, with_unit(marker, [&](auto unit_tag) {
+                        using T = decltype(unit_tag);
+                        return TrackValue(std::make_shared<Track<T>>(load_zpp_track<T>(span)));
+                    })
+                );
             },
             "state"_a
         );

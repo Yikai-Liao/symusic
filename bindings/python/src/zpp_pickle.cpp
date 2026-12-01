@@ -26,25 +26,30 @@ struct SymzHeader {
 template<typename Archive, typename E>
 auto archive_event(Archive& ar, E& event) {
     using Event = std::remove_const_t<E>;
-    return std::apply([&](const auto&... field) {
-        if constexpr (std::same_as<Event, KeySignature<typename Event::ttype>>) {
-            u8 minor = event.minor ? 1 : 0;
-            auto status = ar(event.time, event.fifths, minor);
-            if constexpr (!std::is_const_v<E>) {
-                if (!zpp::bits::failure(status)) {
-                    event.minor = detail::checked_event_field<Event, 2>(minor);
+    return std::apply(
+        [&](const auto&... field) {
+            if constexpr (std::same_as<Event, KeySignature<typename Event::ttype>>) {
+                u8   minor  = event.minor ? 1 : 0;
+                auto status = ar(event.time, event.fifths, minor);
+                if constexpr (!std::is_const_v<E>) {
+                    if (!zpp::bits::failure(status)) {
+                        event.minor = detail::checked_event_field<Event, 2>(minor);
+                    }
                 }
+                return status;
+            } else if constexpr (
+                !std::is_const_v<E> && std::same_as<Event, TextEvent<typename Event::ttype>>
+            ) {
+                std::span<const u8> text;
+                auto                status = ar(event.time, text);
+                if (!zpp::bits::failure(status)) { event.text.assign(text.begin(), text.end()); }
+                return status;
+            } else {
+                return ar((event.*field.second)...);
             }
-            return status;
-        } else if constexpr (!std::is_const_v<E> && std::same_as<Event, TextEvent<typename Event::ttype>>) {
-            std::span<const u8> text;
-            auto status = ar(event.time, text);
-            if (!zpp::bits::failure(status)) { event.text.assign(text.begin(), text.end()); }
-            return status;
-        } else {
-            return ar((event.*field.second)...);
-        }
-    }, detail::event_fields<Event>);
+        },
+        detail::event_fields<Event>
+    );
 }
 
 template<TimeEvent E>
@@ -54,7 +59,8 @@ void validate_loaded_event(const E& event) {
             using Field = detail::EventField<E, J>;
             if constexpr (!std::same_as<Field, std::string> && !std::same_as<Field, bool>) {
                 static_cast<void>(detail::checked_event_field<E, J>(
-                    event.*std::get<J>(detail::event_fields<E>).second));
+                    event.*std::get<J>(detail::event_fields<E>).second
+                ));
             }
         };
         (validate.template operator()<I>(), ...);
@@ -63,13 +69,23 @@ void validate_loaded_event(const E& event) {
 
 template<class E>
 constexpr std::size_t event_wire_minimum() {
-    return std::apply([](const auto&... field) {
-        return (([]<class V>(V E::*) {
-            if constexpr (std::same_as<V, std::string>) { return sizeof(u32); }
-            else if constexpr (std::same_as<V, bool>) { return sizeof(u8); }
-            else { return sizeof(V); }
-        }(field.second)) + ...);
-    }, detail::event_fields<E>);
+    return std::apply(
+        [](const auto&... field) {
+            return (
+                ([]<class V>(V E::*) {
+                    if constexpr (std::same_as<V, std::string>) {
+                        return sizeof(u32);
+                    } else if constexpr (std::same_as<V, bool>) {
+                        return sizeof(u8);
+                    } else {
+                        return sizeof(V);
+                    }
+                }(field.second))
+                + ...
+            );
+        },
+        detail::event_fields<E>
+    );
 }
 
 // An empty track still has its name length, program, drum flag and four event counts.
@@ -128,8 +144,8 @@ auto write_track(Archive& ar, const Track<T>& track) {
 template<typename Archive, TType T>
 auto read_track(Archive& ar, Track<T>& out) {
     std::span<const u8> name;
-    u8          program   = 0;
-    u8          drum_byte = 0;
+    u8                  program   = 0;
+    u8                  drum_byte = 0;
     if (auto rc = ar(name, program, drum_byte); zpp::bits::failure(rc)) { return rc; }
     if (drum_byte > 1) {
         throw std::invalid_argument("Invalid SYMZ pickle payload: track is_drum must be 0 or 1");
@@ -255,9 +271,14 @@ vec<u8> dump_zpp_score(const Score<T>& score) {
     score.try_flatten();
     return encode_symz([&](auto& out) {
         if (auto rc = out(score.tpq); zpp::bits::failure(rc)) { return rc; }
-        if (auto rc = write_items(out, *score.tracks, [](auto& ar, const auto& track) {
-                return write_track(ar, track);
-            }); zpp::bits::failure(rc)) { return rc; }
+        if (auto rc = write_items(
+                out,
+                *score.tracks,
+                [](auto& ar, const auto& track) { return write_track(ar, track); }
+            );
+            zpp::bits::failure(rc)) {
+            return rc;
+        }
         if (auto rc = write_event_list(out, *score.time_signatures); zpp::bits::failure(rc)) {
             return rc;
         }
@@ -278,9 +299,15 @@ Score<T> load_zpp_score(const std::span<const u8> bytes) {
         static_cast<void>(detail::checked_tpq(tpq));
 
         vec<Track<T>> tracks;
-        if (auto rc = read_items(in, tracks, kTrackWireMinimum, [](auto& ar, Track<T>& track) {
-                return read_track(ar, track);
-            }); zpp::bits::failure(rc)) { return rc; }
+        if (auto rc = read_items(
+                in,
+                tracks,
+                kTrackWireMinimum,
+                [](auto& ar, Track<T>& track) { return read_track(ar, track); }
+            );
+            zpp::bits::failure(rc)) {
+            return rc;
+        }
 
         vec<TimeSignature<T>> time_signatures;
         vec<KeySignature<T>>  key_signatures;
@@ -311,8 +338,8 @@ Score<T> load_zpp_score(const std::span<const u8> bytes) {
     template vec<u8>     dump_zpp_event_vec<E<T>>(PyVec<E<T>>&);    \
     template PyVec<E<T>> load_zpp_event_vec<E<T>>(std::span<const u8>);
 
-#define SYMUSIC_INST_ZPP_UNITS(E) \
-    SYMUSIC_INST_ZPP_EVENT(E, Tick) \
+#define SYMUSIC_INST_ZPP_UNITS(E)      \
+    SYMUSIC_INST_ZPP_EVENT(E, Tick)    \
     SYMUSIC_INST_ZPP_EVENT(E, Quarter) \
     SYMUSIC_INST_ZPP_EVENT(E, Second)
 
