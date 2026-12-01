@@ -94,6 +94,22 @@
         "SYMUSIC_BUILD_EXAMPLES": "ON",
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF"
       }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "Fuzz (Clang libFuzzer + ASan + UBSan)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF",
+        "SYMUSIC_BUILD_FUZZERS": "ON",
+        "SYMUSIC_BUILD_TESTS": "OFF",
+        "SYMUSIC_INSTALL": "OFF",
+        "CMAKE_C_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+      }
     }
   ],
   "buildPresets": [
@@ -116,6 +132,10 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "fuzz",
+      "configurePreset": "fuzz"
     },
     {
       "name": "wasm",

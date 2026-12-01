@@ -1,0 +1,50 @@
+name: Fuzz
+
+# Weekly scheduled libFuzzer run over the SYMS format decoder.
+# Intentionally not triggered on pull requests; crash reproducers are committed
+# as deterministic Catch2 tests in tests/cpp/test_syms.hpp.
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz-syms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install Clang and Ninja
+        run: sudo apt-get update && sudo apt-get install -y clang ninja-build
+
+      - name: Configure and build fuzzer
+        run: |
+          cmake --preset fuzz
+          cmake --build --preset fuzz -j 2
+
+      - name: Run fuzz_syms
+        run: |
+          mkdir -p fuzz-work-corpus fuzz-artifacts
+          ./build/fuzz/fuzz_syms \
+            fuzz-work-corpus \
+            tests/fuzz/corpus/syms \
+            -dict=tests/fuzz/syms.dict \
+            -max_total_time=300 \
+            -rss_limit_mb=1024 \
+            -max_len=65536 \
+            -artifact_prefix=fuzz-artifacts/
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-syms-artifacts
+          path: fuzz-artifacts/
+          if-no-files-found: ignore
