@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -220,6 +221,37 @@ template<ColumnEvent E, std::size_t I>
     }
 }
 
+template<ColumnEvent E, std::size_t I>
+[[nodiscard]] inline bool try_native_contiguous_view(
+    nb::handle arr,
+    nb::handle ndarray_type,
+    nb::ndarray<
+        const symusic::detail::EventField<E, I>,
+        nb::ndim<1>,
+        nb::c_contig,
+        nb::device::cpu>& out
+) {
+    using Field = symusic::detail::EventField<E, I>;
+    if (!arr.type().is(ndarray_type)) { return false; }
+
+    constexpr const char* KIND = [] {
+        if constexpr (std::same_as<Field, bool>) { return "b"; }
+        if constexpr (std::floating_point<Field>) { return "f"; }
+        if constexpr (std::signed_integral<Field>) { return "i"; }
+        return "u";
+    }();
+    const nb::object dtype = arr.attr("dtype");
+    const nb::object flags = arr.attr("flags");
+    if (nb::cast<std::string>(dtype.attr("kind")) != KIND
+        || nb::cast<std::size_t>(dtype.attr("itemsize")) != sizeof(Field)
+        || !nb::cast<bool>(dtype.attr("isnative")) || !nb::cast<bool>(flags.attr("c_contiguous"))
+        || !nb::cast<bool>(flags.attr("aligned"))) {
+        return false;
+    }
+
+    return nb::try_cast(arr, out);
+}
+
 template<ColumnEvent E>
 [[nodiscard]] inline EventListValue build_event_list_from_numpy(const nb::kwargs& columns) {
     constexpr std::size_t FIELDS = symusic::detail::event_field_count<E>;
@@ -258,6 +290,26 @@ template<ColumnEvent E>
             throw std::invalid_argument("from_numpy: all columns must have the same length");
         }
     }
+
+    const nb::object ndarray_type = nb::module_::import_("numpy").attr("ndarray");
+    auto             native = [&]<std::size_t... I>(std::index_sequence<I...>) -> shared<PyVec<E>> {
+        std::tuple<nb::ndarray<
+            const symusic::detail::EventField<E, I>,
+            nb::ndim<1>,
+            nb::c_contig,
+            nb::device::cpu>...>
+            views;
+        if (!(try_native_contiguous_view<E, I>(arrays[I], ndarray_type, std::get<I>(views))
+              && ...)) {
+            return {};
+        }
+        return make_pyvec_from_vec(
+            events_from_columns<E>(std::span<const symusic::detail::EventField<E, I>>(
+                std::get<I>(views).data(), std::get<I>(views).shape(0)
+            )...)
+        );
+    }(std::make_index_sequence<FIELDS>{});
+    if (native) { return EventListValue(std::move(native)); }
 
     // Validate every column before constructing events so failures never leave partial state,
     // then move the built vector into a flat PyVec in O(1).

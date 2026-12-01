@@ -63,11 +63,19 @@ template<ColumnEvent E, std::ranges::input_range R>
     ColumnTuple<E> columns;
     [&]<std::size_t... I>(std::index_sequence<I...>) {
         (std::get<I>(columns).reserve(std::ranges::size(events)), ...);
-        for (const E& event : events) {
+        const auto append_event = [&](const E& event) {
             (std::get<I>(columns).push_back(
                  static_cast<ColumnValue<E, I>>(event.*std::get<I>(event_fields<E>).second)
              ),
              ...);
+        };
+        const auto append_segment = [&](std::span<const E> segment) {
+            for (const E& event : segment) { append_event(event); }
+        };
+        if constexpr (requires { events.for_each_segment(append_segment); }) {
+            events.for_each_segment(append_segment);
+        } else {
+            for (const E& event : events) { append_event(event); }
         }
     }(std::make_index_sequence<event_field_count<E>>{});
     return columns;
@@ -78,7 +86,8 @@ template<ColumnEvent E, std::ranges::input_range R>
 /**
  * Construct a `vec<E>` from parallel per-field spans.
  *
- * Every row is validated before any event is constructed.
+ * Validates each field as each row is constructed in a single pass into a local `vec<E>`; if any
+ * field throws, the local vector is destroyed and no partial result is returned.
  *
  * Parameters
  * ----------
@@ -100,19 +109,18 @@ template<ColumnEvent E, typename... T>
     if (!same_len) { throw std::invalid_argument("all event columns must have the same length"); }
 
     auto spans = std::forward_as_tuple(columns...);
-    // Validate every row before constructing any event (semantics.md#numeric-input).
-    for (std::size_t row = 0; row < count; ++row) {
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
-            ((void)detail::checked_event_field<E, I>(std::get<I>(spans)[row]), ...);
-        }(std::make_index_sequence<sizeof...(T)>{});
-    }
-
+    // Validate each field while constructing rows in a single pass (semantics.md#numeric-input);
+    // if any field throws, `result` is destroyed and no partial result is returned.
     vec<E> result;
     result.reserve(count);
     for (std::size_t row = 0; row < count; ++row) {
+        E event{};
         [&]<std::size_t... I>(std::index_sequence<I...>) {
-            result.push_back(detail::make_event_from_validated<E>(std::get<I>(spans)[row]...));
+            ((event.*std::get<I>(detail::event_fields<E>).second
+              = detail::checked_event_field<E, I>(std::get<I>(spans)[row])),
+             ...);
         }(std::make_index_sequence<sizeof...(T)>{});
+        result.push_back(event);
     }
     return result;
 }
