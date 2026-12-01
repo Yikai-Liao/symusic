@@ -59,6 +59,8 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     ("MANIFEST.in", frozenset({"wheels"})),
     ("scripts/update_submodules.py", frozenset()),
     ("scripts/*", frozenset({"python", "wheels"})),
+    # Companion packages have no CI lane yet; the lint job still checks them.
+    ("packages/*", frozenset()),
     # pytest runs the guide pages' examples, the site includes them and the
     # wheel bundles them. This rule must precede "*.md", which would otherwise
     # match them.
