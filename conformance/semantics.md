@@ -41,7 +41,7 @@ Each value is checked once where it enters an object: constructors, setters, `fr
 
 In JavaScript, `1` and `1.0` are the same `number` and both are valid ticks. Check that each input is an integer within the field's range before narrowing to a typed array or a Wasm argument.
 
-A `from_numpy` column follows the rule of its field, and every row is checked before any event is built. Arithmetic that leaves a type's range, such as `shift_time` past the `i32` limit, raises `OverflowError`. Writing a public C++ field directly is the one unchecked path; encoders check every value they write.
+A `from_numpy` column follows the rule of its field; an invalid value in any row raises, and no events are returned. Arithmetic that leaves a type's range, such as `shift_time` past the `i32` limit, raises `OverflowError`. Writing a public C++ field directly is the one unchecked path; encoders check every value they write.
 
 ## Converting between units
 
