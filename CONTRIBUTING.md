@@ -45,7 +45,7 @@ Project CMake settings use the `SYMUSIC_` prefix:
 | `SYMUSIC_INSTALL` | ON when top level (OFF through pip) | Install rules and `symusicConfig.cmake` |
 | `SYMUSIC_PYTHON_STUB` | empty | Generated `_core.pyi` from the same revision, required for cross builds |
 
-Sanitizers, coverage and release LTO are standard CMake settings, collected as presets in `CMakePresets.json`: `dev`, `debug`, `asan-ubsan`, `coverage`, `release` and `wasm`. Each builds in `build/<preset>`.
+Sanitizers, coverage, release LTO and lint are standard CMake settings, collected as presets in `CMakePresets.json`: `dev`, `debug`, `asan-ubsan`, `coverage`, `release`, `wasm` (each building in `build/<preset>`) and `lint` (building in `build/` for `clice lint`).
 
 ## Validate
 
@@ -71,8 +71,7 @@ ctest --preset dev
 `clice lint` runs clang-tidy (checks in `.clang-tidy`) and needs a compilation database in `build/`, the one in-tree build directory, which Git ignores:
 
 ```sh
-cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DSYMUSIC_BUILD_TESTS=ON -DSYMUSIC_BUILD_PYTHON=ON -DSYMUSIC_BUILD_EXAMPLES=ON
-clice lint
+cmake --preset lint && clice lint
 ```
 
 It is not yet a CI gate; do not add findings in code you touch. Report which commands you ran and what you left to CI.
