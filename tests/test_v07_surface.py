@@ -304,6 +304,21 @@ def test_c_score_capsule_roundtrip_and_single_consumption() -> None:
         Score.from_c_score(123)
 
 
+def test_c_score_capsule_promoted_notes() -> None:
+    score = _sample_score()
+    notes = score.tracks[0].notes
+    held = notes[1]
+    assert Score.from_c_score(score.__symusic_c_score__()) == score
+
+    notes.insert(1, Note(720, 120, 65, 90))
+    del notes[0]
+    notes.sort()
+    held.pitch = 72
+
+    assert Score.from_c_score(score.__symusic_c_score__()) == score
+    assert notes[0] is held
+
+
 @pytest.mark.skipif(HAS_FLUIDSYNTH, reason="symusic-fluidsynth is installed")
 def test_missing_fluidsynth_import_error_hint() -> None:
     with pytest.raises(ImportError, match=r'pip install "symusic\[fluidsynth\]"'):

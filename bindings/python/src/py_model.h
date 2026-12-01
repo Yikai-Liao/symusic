@@ -61,11 +61,7 @@ public:
 // Copies a PyVec into a contiguous std::vector, using the contiguous storage when available.
 template<typename T>
 [[nodiscard]] inline vec<T> pyvec_to_vec(PyVec<T>& source) {
-    if (const auto span = source.flat_span()) { return vec<T>(span->begin(), span->end()); }
-    vec<T> out;
-    out.reserve(source.size());
-    for (const T& item : source) { out.push_back(item); }
-    return out;
+    return source.to_vector();
 }
 
 template<typename T>

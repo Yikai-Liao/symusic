@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 #include <nanobind/ndarray.h>
@@ -19,6 +20,10 @@
 
 #if __has_include("symusic/c_score.h")
 #define SYMUSIC_HAS_C_SCORE 1
+#endif
+
+#ifdef SYMUSIC_HAS_C_SCORE
+#include "c_score_impl.h"
 #include "symusic/c_score.h"
 #endif
 
@@ -142,7 +147,11 @@ void c_score_capsule_destructor(PyObject* capsule) noexcept {
 }
 
 nb::object export_c_score_capsule(const ScoreValue& self) {
-    OwnedCScore owned = self.visit([](const auto& ptr) { return to_c_score(ptr->to_core()); });
+    OwnedCScore owned = self.visit([](const auto& ptr) {
+        using T = typename std::decay_t<decltype(*ptr)>::ttype;
+        ptr->try_flatten();
+        return detail::export_c_score_range<T>(*ptr, ptr->tpq);
+    });
     auto*       shell = new SymusicCScore(std::move(owned).release_ownership());
     PyObject*   cap   = PyCapsule_New(shell, C_SCORE_CAPSULE_NAME, &c_score_capsule_destructor);
     if (cap == nullptr) {
