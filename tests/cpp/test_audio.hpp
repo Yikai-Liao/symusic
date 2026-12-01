@@ -14,6 +14,11 @@
 #include <vector>
 
 #ifndef _WIN32
+#include <cerrno>
+#include <future>
+
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -183,26 +188,30 @@ TEST_CASE("WAV Float32 IEEE-754 encoding", "[symusic][audio]") {
         samples, 44100, symusic::AudioChannels::Stereo, symusic::AudioEncoding::Float32
     );
 
-    REQUIRE(bytes.size() == 44 + samples.size() * 4);
+    REQUIRE(bytes.size() == 58 + samples.size() * 4);
     REQUIRE(read_tag(bytes, 0) == "RIFF");
-    REQUIRE(read_u32_le(bytes, 4) == 36u + samples.size() * 4u);
+    REQUIRE(read_u32_le(bytes, 4) == 50u + samples.size() * 4u);
     REQUIRE(read_tag(bytes, 8) == "WAVE");
     REQUIRE(read_tag(bytes, 12) == "fmt ");
-    REQUIRE(read_u32_le(bytes, 16) == 16u);
+    REQUIRE(read_u32_le(bytes, 16) == 18u);
     REQUIRE(read_u16_le(bytes, 20) == 3u);
     REQUIRE(read_u16_le(bytes, 22) == 2u);
     REQUIRE(read_u32_le(bytes, 24) == 44100u);
     REQUIRE(read_u32_le(bytes, 28) == 44100u * 8u);
     REQUIRE(read_u16_le(bytes, 32) == 8u);
     REQUIRE(read_u16_le(bytes, 34) == 32u);
-    REQUIRE(read_tag(bytes, 36) == "data");
-    REQUIRE(read_u32_le(bytes, 40) == samples.size() * 4u);
+    REQUIRE(read_u16_le(bytes, 36) == 0u);
+    REQUIRE(read_tag(bytes, 38) == "fact");
+    REQUIRE(read_u32_le(bytes, 42) == 4u);
+    REQUIRE(read_u32_le(bytes, 46) == samples.size() / 2u);
+    REQUIRE(read_tag(bytes, 50) == "data");
+    REQUIRE(read_u32_le(bytes, 54) == samples.size() * 4u);
 
     for (std::size_t i = 0; i < samples.size(); ++i) {
         const std::uint32_t expected_bits = std::bit_cast<std::uint32_t>(samples[i]);
-        const std::uint32_t actual_bits   = read_u32_le(bytes, 44 + i * 4);
+        const std::uint32_t actual_bits   = read_u32_le(bytes, 58 + i * 4);
         REQUIRE(actual_bits == expected_bits);
-        REQUIRE(read_f32_le(bytes, 44 + i * 4) == samples[i]);
+        REQUIRE(read_f32_le(bytes, 58 + i * 4) == samples[i]);
     }
 
     const symusic::AudioBuffer buf{samples, 2, 44100};
@@ -353,9 +362,9 @@ TEST_CASE("WAV byte-rate and 4 GiB RIFF overflow checks", "[symusic][audio]") {
     }
 
     SECTION("RIFF 4 GiB size limit throws before reading sample payload") {
-        const float                  dummy      = 0.0f;
-        const std::uint64_t          max_data   = std::numeric_limits<std::uint32_t>::max() - 36u;
-        const std::size_t            pcm16_over = static_cast<std::size_t>(max_data / 2u + 1u);
+        constexpr auto MAX_RIFF_SIZE = std::numeric_limits<std::uint32_t>::max();
+        const float    dummy         = std::numeric_limits<float>::quiet_NaN();
+        const auto     pcm16_over    = static_cast<std::size_t>((MAX_RIFF_SIZE - 36u) / 2u + 1u);
         const std::span<const float> pcm16_span(&dummy, pcm16_over);
         REQUIRE_THROWS_AS(
             symusic::to_wav(
@@ -364,9 +373,7 @@ TEST_CASE("WAV byte-rate and 4 GiB RIFF overflow checks", "[symusic][audio]") {
             std::overflow_error
         );
 
-        // Make stereo float32 sample count even and above (UINT32_MAX - 36) / 4.
-        std::size_t f32_over = static_cast<std::size_t>(max_data / 4u + 1u);
-        if (f32_over % 2u != 0u) { f32_over += 1u; }
+        const auto f32_over = static_cast<std::size_t>(((MAX_RIFF_SIZE - 50u) / 8u + 1u) * 2u);
         const std::span<const float> f32_span(&dummy, f32_over);
         REQUIRE_THROWS_AS(
             symusic::to_wav(
@@ -445,6 +452,25 @@ TEST_CASE("write_wav file output and filesystem_error handling", "[symusic][audi
     }
 
 #ifndef _WIN32
+    SECTION("Closed FIFO reader throws broken_pipe") {
+        const auto               fifo_path = tmp.path / "out.fifo";
+        const std::vector<float> samples(1u << 20u);
+        REQUIRE(::mkfifo(fifo_path.c_str(), 0600) == 0);
+
+        auto reader = std::async(std::launch::async, [&fifo_path] {
+            int fd;
+            do { fd = ::open(fifo_path.c_str(), O_RDONLY); } while (fd < 0 && errno == EINTR);
+            return fd < 0 ? -1 : ::close(fd);
+        });
+        try {
+            symusic::write_wav(fifo_path, samples, 44100, symusic::AudioChannels::Mono);
+            FAIL("expected std::filesystem::filesystem_error");
+        } catch (const std::filesystem::filesystem_error& e) {
+            REQUIRE(e.code() == std::errc::broken_pipe);
+        }
+        REQUIRE(reader.get() == 0);
+    }
+
     SECTION("Read-only file throws filesystem_error") {
         if (::geteuid() != 0) {
             const auto ro_path = tmp.path / "readonly.wav";
