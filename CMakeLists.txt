@@ -18,6 +18,7 @@ include(cmake/BuildOptions.cmake)
 include(cmake/Dependencies.cmake)
 
 add_library(symusic
+    src/audio.cpp
     src/conversion.cpp
     src/event.cpp
     src/io/common.cpp
