@@ -5,7 +5,7 @@
     \from typing import Any, BinaryIO, ClassVar, Generic, Literal, NoReturn, TextIO, TypeVar, overload
     \import numpy as np
     \from numpy.typing import ArrayLike, NDArray
-    \from typing_extensions import Self, deprecated
+    \from typing_extensions import Buffer, Self, deprecated
 
     _Unit = TypeVar("_Unit", "Tick", "Quarter", "Second")
     _Target = TypeVar("_Target", "Tick", "Quarter", "Second")
@@ -568,6 +568,17 @@
     @staticmethod
     @deprecated("Score.from_file() is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
     def from_file(path: _Path, *, ttype: type[_Target]) -> Score[_Target]: ...
+
+^symusic\._core\.Score\.to_bytes$:
+    def to_bytes(self) -> bytes: ...
+
+^symusic\._core\.Score\.from_bytes$:
+    @overload
+    @staticmethod
+    def from_bytes(data: Buffer, *, ttype: None = None) -> Score[Any]: ...
+    @overload
+    @staticmethod
+    def from_bytes(data: Buffer, *, ttype: type[_Target]) -> Score[_Target]: ...
 
 ^symusic\._core\.Score\.from_midi$:
     @overload

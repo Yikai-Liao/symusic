@@ -301,9 +301,16 @@ inline void require_zero_bytes(
     return (byte & 0xC0u) == 0x80u;
 }
 
-template<typename Container, typename Fn>
-inline void for_each_item(const Container& items, Fn&& fn) {
-    for (const auto& item : items) { fn(item); }
+template<typename Container>
+struct Traverse {
+    static void each(const Container& items, auto&& fn) {
+        for (const auto& item : items) { fn(item); }
+    }
+};
+
+template<typename Container>
+void for_each_item(const Container& items, auto&& fn) {
+    Traverse<Container>::each(items, fn);
 }
 
 struct SectionEntry {
@@ -1006,11 +1013,9 @@ template<TType T>
 }
 
 template<TType T>
-[[nodiscard]] inline Score<T> decode_score_exact(const std::span<const u8> bytes) {
-    const auto hdr = parse_header(bytes, RootKind::Score);
-    if (hdr.ttype != WIRE_TTYPE<T>) [[unlikely]] {
-        throw std::invalid_argument("SYMS ttype mismatch");
-    }
+[[nodiscard]] inline Score<T> decode_score_native(
+    const std::span<const u8> bytes, const ParsedHeader& hdr
+) {
     const auto      dir  = parse_directory(bytes, SCORE_SECTIONS);
     const u8* const base = bytes.data();
 
@@ -1081,36 +1086,47 @@ template<TType T>
     );
 }
 
-template<TType TargetT>
-[[nodiscard]] inline Score<TargetT> decode_score(const std::span<const u8> bytes) {
-    const auto hdr = parse_header(bytes, RootKind::Score);
-    switch (hdr.ttype) {
-    case WireTType::Tick: {
-        auto score = decode_score_exact<Tick>(bytes);
-        if constexpr (std::same_as<TargetT, Tick>) {
-            return score;
-        } else {
-            return score.template to<TargetT>();
-        }
+template<TType T>
+[[nodiscard]] ParsedHeader parse_exact_header(std::span<const u8> bytes, RootKind root) {
+    const auto header = parse_header(bytes, root);
+    if (header.ttype != WIRE_TTYPE<T>) [[unlikely]] {
+        throw std::invalid_argument("SYMS ttype mismatch");
     }
-    case WireTType::Quarter: {
-        auto score = decode_score_exact<Quarter>(bytes);
-        if constexpr (std::same_as<TargetT, Quarter>) {
-            return score;
-        } else {
-            return score.template to<TargetT>();
-        }
-    }
-    case WireTType::Second: {
-        auto score = decode_score_exact<Second>(bytes);
-        if constexpr (std::same_as<TargetT, Second>) {
-            return score;
-        } else {
-            return score.template to<TargetT>();
-        }
-    }
+    return header;
+}
+
+template<TType T>
+[[nodiscard]] inline Score<T> decode_score_exact(std::span<const u8> bytes) {
+    return decode_score_native<T>(bytes, parse_exact_header<T>(bytes, RootKind::Score));
+}
+
+template<typename Fn>
+decltype(auto) dispatch_wire_ttype(const ParsedHeader& header, Fn&& fn) {
+    switch (header.ttype) {
+    case WireTType::Tick: return fn(Tick{});
+    case WireTType::Quarter: return fn(Quarter{});
+    case WireTType::Second: return fn(Second{});
     }
     throw std::invalid_argument("SYMS ttype is invalid");
+}
+
+template<typename Fn>
+decltype(auto) decode_score_in_stored_unit(std::span<const u8> bytes, Fn&& fn) {
+    const auto header = parse_header(bytes, RootKind::Score);
+    return dispatch_wire_ttype(header, [&](auto unit) -> decltype(auto) {
+        return fn(decode_score_native<decltype(unit)>(bytes, header));
+    });
+}
+
+template<TType TargetT>
+[[nodiscard]] inline Score<TargetT> decode_score(const std::span<const u8> bytes) {
+    return decode_score_in_stored_unit(bytes, [](auto score) -> Score<TargetT> {
+        if constexpr (std::same_as<decltype(score), Score<TargetT>>) {
+            return score;
+        } else {
+            return score.template to<TargetT>();
+        }
+    });
 }
 
 template<TType T>
