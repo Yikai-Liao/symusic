@@ -28,6 +28,7 @@ add_library(symusic STATIC
     src/pianoroll.cpp
     src/repr.cpp
     src/score.cpp
+    src/io/syms.cpp
     src/track.cpp
     src/utils.cpp
 )

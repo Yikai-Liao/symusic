@@ -4,6 +4,7 @@ symusic_resolve_catch2()
 add_executable(symusic_test test_main.cpp)
 symusic_apply_warnings(symusic_test)
 target_link_libraries(symusic_test PRIVATE Catch2::Catch2WithMain symusic::symusic)
+target_include_directories(symusic_test PRIVATE "${PROJECT_SOURCE_DIR}/src")
 set_property(TARGET symusic_test PROPERTY RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 add_custom_command(TARGET symusic_test POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
