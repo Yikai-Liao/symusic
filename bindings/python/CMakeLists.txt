@@ -1,4 +1,3 @@
-set(SYMUSIC_PYTHON_STUB "" CACHE FILEPATH "Pre-generated _core.pyi for cross-compilation")
 if(SYMUSIC_PYTHON_STUB AND NOT EXISTS "${SYMUSIC_PYTHON_STUB}")
     message(FATAL_ERROR "SYMUSIC_PYTHON_STUB must name an existing generated _core.pyi")
 elseif(CMAKE_CROSSCOMPILING AND NOT SYMUSIC_PYTHON_STUB)
