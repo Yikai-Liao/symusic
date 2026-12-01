@@ -12,7 +12,7 @@ void bind_list_types(nb::module_& m);
 void bind_track_type(nb::module_& m);
 void bind_score_type(nb::module_& m);
 
-// Shared container-assignment semantics per python-api.md §2:
+// Container-assignment semantics:
 // - Existing EventList of matching (E, T): share underlying PyVec with zero copy.
 // - Plain iterable of matching items: create a new PyVec sharing each item's underlying handle.
 // - None: create an empty flat PyVec.

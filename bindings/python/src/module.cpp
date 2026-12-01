@@ -25,6 +25,7 @@ AudioEncoding read_audio_encoding(const std::string_view encoding) {
     );
 }
 
+// Returns the owning contiguous float32 ndarray alongside channels so its buffer outlives the span.
 std::pair<nb::object, AudioChannels> read_audio_2d(nb::handle audio_in) {
     nb::object np   = nb::module_::import_("numpy");
     nb::object arr  = np.attr("ascontiguousarray")(audio_in, nb::arg("dtype") = np.attr("float32"));

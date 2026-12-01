@@ -47,6 +47,7 @@ std::string format_event(const E& event) {
                 const auto [name, member] = std::get<I>(detail::event_fields<E>);
                 if constexpr (I != 0) { out += ", "; }
                 if constexpr (std::same_as<E, Tempo<T>>) {
+                    // Print derived qpm ahead of mspq while keeping event_fields authoritative.
                     if constexpr (I == 1) { out += fmt::format("qpm={}, ", event.qpm()); }
                 }
                 out += name;

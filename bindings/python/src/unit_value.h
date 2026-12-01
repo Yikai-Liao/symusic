@@ -209,6 +209,8 @@ decltype(auto) with_event_type(nb::handle event_cls, Function&& function) {
 }
 
 // Strict numeric input helpers per semantics.md#numeric-input.
+// PyBool_Check runs first because Python `bool` subclasses `int` and satisfies PyNumber_Index /
+// PyFloat_AsDouble.
 inline i64 read_index(nb::handle input, const char* const field_name, auto overflow_error) {
     if (PyBool_Check(input.ptr())) {
         throw nb::type_error((std::string(field_name) + " must be an integer, not bool").c_str());
@@ -357,6 +359,7 @@ template<class Scalar>
 auto to_numpy_array(vec<Scalar> values) {
     return owned_array(
         std::make_unique<vec<Scalar>>(std::move(values)), [](auto& data, const nb::capsule& owner) {
+            // Nanobind/NumPy expects a non-null data pointer even for zero-length arrays.
             static Scalar empty{};
             auto*         ptr = data.empty() ? &empty : data.data();
             return nb::ndarray<nb::numpy, Scalar>(ptr, {data.size()}, owner);
@@ -365,8 +368,8 @@ auto to_numpy_array(vec<Scalar> values) {
 }
 
 // Reentrancy guard for container callbacks (sort(key=...), is_sorted(key=...), filtered(pred)).
-// GIL is always held while executing Python callbacks on CPython, so a thread-local set of active
-// container addresses blocks structural mutation cleanly without mutating PyVec itself.
+// Backed by a GIL-guarded set of active container addresses in active_list_callbacks(), blocking
+// structural mutation and re-entrant callback ops without mutating PyVec itself.
 class ReentrancyRegistry {
 public:
     static auto& active() { return active_list_callbacks(); }
@@ -389,10 +392,9 @@ public:
     ~ReentrancyGuard() noexcept { ReentrancyRegistry::active().erase(ptr_); }
 };
 
-// Non-callable GenericAlias subclass so Score[Second]() raises TypeError per python-api.md §1
-// while typing.get_origin / get_args / isinstance(..., Score[Tick]) behave identically to PEP 585.
+// Non-callable types.GenericAlias subclass defined via Python exec (zero C++ static state) so
+// Score[Second]() raises TypeError while PEP 585 typing.get_origin/get_args introspection works.
 inline void register_generic_alias_type(nb::module_& m) {
-    // Define a tiny non-callable types.GenericAlias subclass in Python with zero C++ static state.
     nb::dict ns;
     nb::module_::import_("builtins")
         .attr("exec")(
@@ -433,6 +435,7 @@ auto bind_final_generic(
         },
         nb::sig("def __class_getitem__(cls, item: object, /) -> object")
     );
+    // Mutable value-equality types must be unhashable per Python's data model.
     type.attr("__hash__") = nb::none();
     return type;
 }
@@ -459,7 +462,6 @@ auto unit_class(
     return type;
 }
 
-// Translates std::filesystem::filesystem_error into the matching OSError subclass by errno.
 inline nb::str decode_path(const std::filesystem::path& path) {
     const auto& native = path.native();
     const auto  length = static_cast<Py_ssize_t>(native.size());
@@ -470,6 +472,7 @@ inline nb::str decode_path(const std::filesystem::path& path) {
 #endif
 }
 
+// Translates std::filesystem::filesystem_error into the matching OSError subclass by errno.
 inline void register_filesystem_error_translator() {
     nb::register_exception_translator([](const std::exception_ptr& exception, void*) {
         try {

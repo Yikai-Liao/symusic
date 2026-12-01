@@ -40,6 +40,7 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
     const unit start_u = checked_time_input<T>(start_input, "start");
     if (score_is_empty || start_u >= score_end) { return {}; }
 
+    // Float units use 1e-4 quarter-note tolerance to absorb f32/f64 boundary drift; Tick is exact.
     constexpr f64 TOL = std::same_as<T, Tick> ? 0.0 : 1e-4;
 
     // Build tempo map only when Second unit needs tempo-map integration; for Tick/Quarter,
@@ -110,6 +111,8 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
         groups.push_back(active);
     }
 
+    // Compound meters (numerator divisible by 3, excluding 3) group 3 subdivisions per beat;
+    // simple meters (including 3/4) use 4/denominator quarters per beat.
     auto meter_params
         = [](const u8 numerator, const u8 denominator) -> std::pair<f64, std::size_t> {
         if (numerator % 3 == 0 && numerator != 3) {
@@ -135,6 +138,7 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
         }
         f64 next = cur + beat_step;
         ++beat_in_bar;
+        // A time signature truncates any partial bar and resets beat_in_bar to a downbeat.
         if (next_ts < groups.size() && next >= groups[next_ts].time_q - TOL) {
             next = groups[next_ts].time_q;
             std::tie(beat_step, beats_per_bar)
@@ -142,6 +146,7 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
             ++next_ts;
             beat_in_bar = 0;
         }
+        // Guard against non-advancing steps under extreme float magnitudes.
         if (!(next > cur)) { break; }
         cur = next;
     }
@@ -344,6 +349,8 @@ Score<T> clip_score(
         return result;
     }
 
+    // Expand the state-event window [t0, t1) to cover any kept overhanging notes (ClipMode::Keep);
+    // point markers stay strictly clipped to [s, e).
     using wide = detail::wide_time_t<unit>;
     unit t0    = s;
     wide t1    = static_cast<wide>(e);

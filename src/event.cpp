@@ -35,6 +35,7 @@ static_assert(std::is_standard_layout_v<Tempo<Tick>> && std::is_trivially_copyab
 static_assert(
     std::is_standard_layout_v<PitchBend<Tick>> && std::is_trivially_copyable_v<PitchBend<Tick>>
 );
+// Forbid aggregate initialization so Tempo construction always validates mspq >= 1.
 static_assert(!std::is_aggregate_v<Tempo<Tick>>);
 
 extern template std::string Note<Tick>::to_string() const;
@@ -129,12 +130,14 @@ KeySignature<T>::KeySignature(const time_input_t<T> time, const i64 fifths, cons
 
 template<TType T>
 u8 KeySignature<T>::tonic() const {
+    // Circle of fifths (+7 semitones per sharp); relative minor is -3 == +9 (mod 12).
     const int rem = (7 * static_cast<int>(fifths) + 9 * (minor ? 1 : 0)) % 12;
     return static_cast<u8>(rem < 0 ? rem + 12 : rem);
 }
 
 template<TType T>
 i32 Tempo<T>::qpm_to_mspq(const f64 qpm) {
+    // Negated `>` catches NaN alongside <= 0.
     if (!(qpm > 0.0) || !std::isfinite(qpm)) {
         throw std::invalid_argument("qpm must be positive and finite");
     }

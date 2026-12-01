@@ -43,6 +43,7 @@ template<TimeEvent E>
 template<TimeEvent E>
 [[nodiscard]] inline auto event_less(const SortOrder order) noexcept {
     return [order](const E& lhs, const E& rhs) noexcept {
+        // Swap operands (not `!(lhs < rhs)`) to keep strict weak ordering for stable_sort.
         if (order == SortOrder::Descending) { return event_sort_key(rhs) < event_sort_key(lhs); }
         return event_sort_key(lhs) < event_sort_key(rhs);
     };
@@ -128,6 +129,8 @@ template<TType T, std::ranges::input_range R>
         }
     );
 
+    // Nested presses while down are ignored (first press wins); unmatched releases and unclosed
+    // trailing presses are dropped.
     vec<Pedal<T>>       result;
     std::optional<unit> press_time;
     for (const ControlChange<T>* control : sustain) {
@@ -257,8 +260,12 @@ template<TimeEvent E, std::ranges::input_range R>
     std::optional<E> active;
     vec<E>           result;
     for (const E& event : events) {
+        // Evaluate `inside` unconditionally so `adjust_time_state_events` validates finiteness
+        // even for events at or before `start`; `clip_state_events` only tests `time < t1`
+        // (matching `clip_point_events`, which does not reject non-finite times).
         const bool in_range = inside(event.time);
         if (event.time <= start) {
+            // `>=` breaks equal-time ties in favor of the last event in list order.
             if (!active || event.time >= active->time) { active = event; }
         } else if (in_range) {
             result.push_back(event);
@@ -322,6 +329,8 @@ inline void validate_adjust_anchors(
     }
 }
 
+// Precondition: anchors are strictly increasing and original.front() <= time <= original.back(),
+// so `right` is dereferenceable and `index >= 1` whenever `*right != time`.
 template<TType T>
 [[nodiscard]] inline typename T::unit map_adjusted_time(
     const wide_time_t<typename T::unit>     time,
@@ -385,6 +394,7 @@ template<TimeEvent E, std::ranges::input_range R>
         const unit new_start = map_adjusted_time<T>(event.time, original, target);
         warped.time          = new_start;
         if constexpr (HasDuration<E>) {
+            // Warp onset and end independently so note boundaries align with target anchors.
             const unit mapped_end = map_adjusted_time<T>(end_w, original, target);
             if constexpr (std::same_as<T, Tick>) {
                 warped.duration = sub_time<i32>(mapped_end, new_start);

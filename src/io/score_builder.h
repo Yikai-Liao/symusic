@@ -19,6 +19,7 @@ namespace symusic::detail {
 template<typename Key>
 class ScoreBuilder {
 public:
+    // `notes` stays valid via std::map reference stability; `index` survives vector reallocations.
     struct NoteHandle {
         vec<Note<Tick>>* notes = nullptr;
         std::size_t      index = 0;
@@ -76,6 +77,7 @@ public:
         for (auto& [key, track] : group_tracks_) {
             std::erase_if(track.notes, [](const Note<Tick>& note) { return note.duration < 0; });
             for (const Note<Tick>& note : track.notes) {
+                // Strict `<` breaks ties in ascending Key order (group_tracks_ is a std::map).
                 if (!earliest_note_key.has_value() || note.time < earliest_note_time) {
                     earliest_note_key  = key;
                     earliest_note_time = note.time;
@@ -111,6 +113,7 @@ public:
     [[nodiscard]] Score<Tick> finish() && {
         auto by_time
             = [](const auto& lhs, const auto& rhs) noexcept { return lhs.time < rhs.time; };
+        // Stable sort preserves source-track order among same-tick globals (last Tempo wins).
         std::stable_sort(score_.time_signatures.begin(), score_.time_signatures.end(), by_time);
         std::stable_sort(score_.key_signatures.begin(), score_.key_signatures.end(), by_time);
         std::stable_sort(score_.tempos.begin(), score_.tempos.end(), by_time);
