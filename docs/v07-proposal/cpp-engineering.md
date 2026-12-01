@@ -109,7 +109,7 @@ symusic/
     c/                          # [0.8+] Pure-MIT C99 MIDI/WAV engine library (bindings/c/include/symusic_c.h)
     go/                         # [0.8+] Native Go structs + cgo over bindings/c/
   packages/                     # [NEW] Independently licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 stability promise)
-    symusic-fluidsynth/         # [NEW] LGPL-2.1-or-later FluidSynth 2.6+ backend (`pip install "symusic[fluidsynth]"`, via c_score_abi.h)
+    symusic-fluidsynth/         # [NEW] LGPL-2.1-or-later FluidSynth 2.6.3 backend (`pip install "symusic[fluidsynth]"`, via c_score_abi.h)
     symusic-abc/                # [NEW] GPL-2.0-or-later ABC backend (`pip install "symusic[abc]"`, per-call zero-temp-file subprocess over pipes + memfs overlay; WASI .wasm on JS)
   assets/soundfonts.json        # [NEW] Declarative SoundFont manifest (IDs, URLs, SHA-384, licenses; shared across synth backends)
   conformance/ & testdata/      # [NEW] Shared semantics spec (conformance/semantics.md) & MIDI fixtures
@@ -168,7 +168,7 @@ The core has six options in 0.7; `SYMUSIC_BUILD_C_API` is added in 0.8.
 | `SYMUSIC_INSTALL` | `BOOL` | `${PROJECT_IS_TOP_LEVEL}` (`OFF` in `pyproject.toml`) | Generate `install()` rules & `symusicConfig.cmake` (`symusic::symusic`) |
 | `SYMUSIC_PYTHON_STUB` | `FILEPATH` | `""` | Pre-generated `_core.pyi` from native build of the same revision (required for cross-compiling Python wheels) |
 
-*(Companion packages under `packages/` own their own scoped `CMakeLists.txt` options—for example `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` inside `packages/symusic-fluidsynth/` requiring CMake `3.25+`—never polluting root `symusic`.)*
+*(Companion packages under `packages/` own their own scoped `CMakeLists.txt` options—for example `SYMUSIC_FLUIDSYNTH_USE_SYSTEM` inside `packages/symusic-fluidsynth/`, which links a system FluidSynth instead of the vendored static build—never polluting root `symusic`.)*
 
 ### 3.2 `minimidi` (`MINIMIDI_*`) & `pyvec` (`PYVEC_*`) CMake Options
 
@@ -219,10 +219,10 @@ symusic = "symusic._cli:main"  # 0.7 AI-Native skill CLI (`symusic skill ...`, `
 [project.optional-dependencies]
 # Bounded pre-1.0 ranges on companion packages prevent a pinned symusic==0.7 from resolving
 # a future breaking 0.8 companion while packages/* remain outside core 0.7 stability.
-fluidsynth  = ["symusic-fluidsynth>=0.7,<0.8"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-abc         = ["symusic-abc>=0.7,<0.8"]         # GPL-2.0-or-later  (packages/symusic-abc/)
+fluidsynth  = ["symusic-fluidsynth>=0.1,<0.2"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
+abc         = ["symusic-abc>=0.1,<0.2"]         # GPL-2.0-or-later  (packages/symusic-abc/)
 # Explicit opt-in convenience bundle (mixed licenses: MIT core + LGPL FluidSynth + GPL ABC; primarily for CLI/workstation users)
-all         = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7,<0.8"]
+all         = ["symusic-fluidsynth>=0.1,<0.2", "symusic-abc>=0.1,<0.2"]
 
 [tool.scikit-build.sdist]
 exclude = ["packages/**", "3rdparty/abcmidi/**"]

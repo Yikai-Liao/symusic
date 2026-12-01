@@ -35,7 +35,7 @@ title: 总览
 | **核心 Python API** | `0.7 → 1.x` 兼容 | 主包 `symusic` 无 `FutureWarning` 的代码持续可用；5 条 0.6 旧写法在 0.7 告警，在 1.0 之前的 0.8 移除（拼写错误的 `ent_time()` 在 0.7 直接删除） |
 | **核心 C++20 源码** | `0.7 → 1.x` 可编译 | 限 `include/symusic/`（不含 `detail/`）；纯静态库 `symusic::symusic`（无 DLL 导出宏）；不承诺 C++ 二进制 ABI 稳定 |
 | **C99 交换协议** | **0.7 永久冻结 `v1`** | 简单拷贝快照 `c_score_abi.h`（`SYMUSIC_C_ABI_VERSION == 1`、真实类型指针 `const SymusicCNote*`、借用/拥有状态、`release()`、`Score.from_c_score()`）；0.7.x / 1.x 永不改 `v1` 布局（`__symusic_c_score__()` 无参调用始终返回 `v1`，不兼容的布局使用新 capsule 名称） |
-| **独立分包 `packages/*`** | **1.0 前独立演进** | `symusic-fluidsynth`（LGPL）与 `symusic-abc`（GPL，零 `/tmp` `memfs` 子进程与双函数桥接协议）均双向锁 `>=0.7,<0.8`；`[all]` 为显式混合许可便捷包 |
+| **独立分包 `packages/*`** | **1.0 前独立演进** | `symusic-fluidsynth`（LGPL）与 `symusic-abc`（GPL，零 `/tmp` `memfs` 子进程与双函数桥接协议）各自从 `0.1.0` 起独立版本（核心 extras 锁 `>=0.1,<0.2`，分包要求 `symusic>=0.7,<0.8`）；`[all]` 为显式混合许可便捷包 |
 | **JS / Wasm 与完整 CLI（`0.8+`）** | **0.8 开放设计** | JavaScript 绑定遵循 0.7 冻结的 `semantics.md` 和 C ABI `v1`。0.7 的 Skill/Version CLI 同样冻结 |
 | **跨语言规则** | 纳入正式契约 | 舍入、排序键、`beats`/`downbeats`、`clip`、MIDI 往返与宽度检查与 WAV/渲染规则在各端保持一致 |
 | **Pickle（`SYMZ v2`）** | 仅同版本兼容 | `bindings/python/` 私有 `zpp_bits`（已从 C++ 核心移除；刻意丢弃别名身份），头部记录模式版本 `2`，`__setstate__` 对其他模式版本抛出 `ValueError`，并完整校验字段；跨版本/跨工具交换请使用 MIDI |

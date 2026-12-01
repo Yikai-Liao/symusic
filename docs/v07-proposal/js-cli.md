@@ -52,7 +52,7 @@ The TypeScript binding follows the musical rules in [semantics.md](./semantics.m
 - [Rendering](./semantics.md#rendering) states the exact length given by `sample_frames`, the block-boundary timing bound, the drum bank lock and GM preset fallback, the MIDI same-time event order, the error on negative times and the independence of renders.
 - [Audio buffers](./semantics.md#audio-buffers-and-wav) state the sample layout and the WAV encodings, which need no dependency.
 - `events_from_columns` and `EventColumns` implement bulk column conversion in the C++ core. The JS binding can also write event records directly into the consuming Wasm module's memory.
-- The `Synthesizer` copies and owns the SoundFont bytes it is given and separates its FluidSynth function table from `dlopen` ([SoundFont and Synthesizer](./cpp-boundaries.md)), so a host without a file system can pass bytes and WASM builds need neither `Threads` nor `dlopen`.
+- The `Synthesizer` copies and owns the SoundFont bytes it is given ([SoundFont and Synthesizer](./cpp-boundaries.md)), so a host without a file system can pass bytes. FluidSynth is linked statically, so WASM builds need no `dlopen`.
 - The npm package compiles the C++ MIDI codec to WebAssembly. Node.js, Bun and browsers use the same Wasm binary.
 
 ## Packages and Loading

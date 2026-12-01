@@ -302,8 +302,8 @@
     "cat": "Synthesis & SoundFont",
     "old": "Synthesizer(sf_path=p, quality=...)",
     "new": "FluidSynth(download_soundfont(), interpolation=\"highest\")",
-    "note": "合成后端剥离至独立分包 packages/symusic-fluidsynth（LGPL，pip install \"symusic[fluidsynth]\"，>=0.7,<0.8），顶层懒导入 FluidSynth（在 __init__.pyi 通过 try/except ImportError 提供类型），symusic.Synthesizer 改为 Protocol（packages/* 不在核心 0.7 稳定承诺内）；0.6 内置 prestosynth 从 symusic 移除。",
-    "noteEn": "Synthesis leaves the pure-MIT default wheel for independently packaged packages/symusic-fluidsynth/ (pip install \"symusic[fluidsynth]\", LGPL-2.1-or-later, >=0.7,<0.8), exposed via lazy top-level import FluidSynth (typed via try/except ImportError in symusic/__init__.pyi) while symusic.Synthesizer becomes a typing.Protocol (packages/* are excluded from core 0.7 stability; legacy 0.6 prestosynth is removed from symusic)."
+    "note": "合成后端剥离至独立分包 packages/symusic-fluidsynth（LGPL，pip install \"symusic[fluidsynth]\"，>=0.1,<0.2），顶层懒导入 FluidSynth（在 __init__.pyi 通过 try/except ImportError 提供类型），symusic.Synthesizer 改为 Protocol（packages/* 不在核心 0.7 稳定承诺内）；0.6 内置 prestosynth 从 symusic 移除。",
+    "noteEn": "Synthesis leaves the pure-MIT default wheel for independently packaged packages/symusic-fluidsynth/ (pip install \"symusic[fluidsynth]\", LGPL-2.1-or-later, >=0.1,<0.2), exposed via lazy top-level import FluidSynth (typed via try/except ImportError in symusic/__init__.pyi) while symusic.Synthesizer becomes a typing.Protocol (packages/* are excluded from core 0.7 stability; legacy 0.6 prestosynth is removed from symusic)."
   },
   {
     "lang": "Python",
@@ -536,8 +536,8 @@
     "cat": "Constructors & I/O",
     "old": "Score.from_abc(...) / dump_abc(...) (default wheel)",
     "new": "pip install \"symusic[abc]\" (ImportError if absent)",
-    "note": "GPL-2.0-or-later ABC 移出纯 MIT 默认 wheel，独立打包为 symusic-abc（>=0.7,<0.8，基于原版 abcmidi 编译期 memfs 覆层与匿名管道短命子进程实现零 /tmp 转换）。未安装时调 Score.*_abc 抛 ImportError 并附安装命令；from_abc/read_abc(stream) 禁用一切宿主文件 include，read_abc(path) 只打包主文件自身的 %%abc-include / %%MIDI ptstress 指令指定的文件，且规范化后的相对路径须位于 path.parent 内。缺失或未打包的辅助文件会产生 abcmidi 诊断。ABC 读取函数无 overflow 参数。",
-    "noteEn": "GPL-2.0-or-later ABC leaves the pure-MIT default wheel for separately packaged symusic-abc (>=0.7,<0.8, zero-/tmp per-call subprocesses over anonymous pipes via a compile-time memfs overlay on unmodified abcmidi). Calling Score.from_abc/read_abc/to_abc/write_abc without it raises ImportError with install hint; from_abc(text) and read_abc(stream) forbid all host-file includes, read_abc(path) packs only the files named by the main file's own %%abc-include / %%MIDI ptstress directives at canonical relative paths inside path.parent. A missing or unpacked helper surfaces as an abcmidi diagnostic. ABC readers take no overflow option."
+    "note": "GPL-2.0-or-later ABC 移出纯 MIT 默认 wheel，独立打包为 symusic-abc（>=0.1,<0.2，基于原版 abcmidi 编译期 memfs 覆层与匿名管道短命子进程实现零 /tmp 转换）。未安装时调 Score.*_abc 抛 ImportError 并附安装命令；from_abc/read_abc(stream) 禁用一切宿主文件 include，read_abc(path) 只打包主文件自身的 %%abc-include / %%MIDI ptstress 指令指定的文件，且规范化后的相对路径须位于 path.parent 内。缺失或未打包的辅助文件会产生 abcmidi 诊断。ABC 读取函数无 overflow 参数。",
+    "noteEn": "GPL-2.0-or-later ABC leaves the pure-MIT default wheel for separately packaged symusic-abc (>=0.1,<0.2, zero-/tmp per-call subprocesses over anonymous pipes via a compile-time memfs overlay on unmodified abcmidi). Calling Score.from_abc/read_abc/to_abc/write_abc without it raises ImportError with install hint; from_abc(text) and read_abc(stream) forbid all host-file includes, read_abc(path) packs only the files named by the main file's own %%abc-include / %%MIDI ptstress directives at canonical relative paths inside path.parent. A missing or unpacked helper surfaces as an abcmidi diagnostic. ABC readers take no overflow option."
   },
   {
     "lang": "Python",
@@ -707,8 +707,8 @@
     "cat": "C++ Core & Storage",
     "old": "Synthesizer(soundfont, sample_rate, quality)\n-> psynth::AudioData",
     "new": "// Core: AudioBuffer / RenderOptions / to_wav / write_wav\n// FluidSynth: packages/symusic-fluidsynth/",
-    "note": "纯 MIT 静态核心只保留零依赖 AudioBuffer、RenderOptions 与 to_wav/write_wav（audio.h）；FluidSynth 2.6+ 迁至独立分包 packages/symusic-fluidsynth/，经冻结 v1 c_score_abi.h 拷贝快照渲染（不纳入核心 0.7 稳定承诺）；0.6 prestosynth 从 symusic 移除。",
-    "noteEn": "Pure-MIT static symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). FluidSynth moves to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, FluidSynth 2.6+) consuming SymusicCScore copying snapshots via frozen v1 c_score_abi.h (outside core 0.7 stability promise); legacy 0.6 prestosynth is removed from symusic."
+    "note": "纯 MIT 静态核心只保留零依赖 AudioBuffer、RenderOptions 与 to_wav/write_wav（audio.h）；FluidSynth 2.6.3 迁至独立分包 packages/symusic-fluidsynth/，经冻结 v1 c_score_abi.h 拷贝快照渲染（不纳入核心 0.7 稳定承诺）；0.6 prestosynth 从 symusic 移除。",
+    "noteEn": "Pure-MIT static symusic::symusic core drops prestosynth and dlopen/Threads, keeping only zero-dep AudioBuffer, RenderOptions, and to_wav()/write_wav() (audio.h). FluidSynth moves to independently licensed/versioned packages/symusic-fluidsynth/ (LGPL-2.1-or-later, FluidSynth 2.6.3) consuming SymusicCScore copying snapshots via frozen v1 c_score_abi.h (outside core 0.7 stability promise); legacy 0.6 prestosynth is removed from symusic."
   },
   {
     "lang": "C++",

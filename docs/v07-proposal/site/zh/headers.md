@@ -104,7 +104,7 @@ title: 头文件与规范
 
 0.7 的核心共有 6 个选项；`SYMUSIC_BUILD_C_API` 在 0.8 加入。
 
-所有构建目标默认 `OFF`，确保下游 `add_subdirectory` / `FetchContent` 只编译纯 MIT `symusic::symusic`（零 `dlopen`、零 `Threads`、零 GPL/LGPL）。`packages/` 下的配套包拥有各自独立前缀的 `CMakeLists.txt` 选项（例如 `packages/symusic-fluidsynth/` 内的 `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` 才需要 CMake `3.25+`）。
+所有构建目标默认 `OFF`，确保下游 `add_subdirectory` / `FetchContent` 只编译纯 MIT `symusic::symusic`（零 `dlopen`、零 `Threads`、零 GPL/LGPL）。`packages/` 下的配套包拥有各自独立前缀的 `CMakeLists.txt` 选项（例如 `packages/symusic-fluidsynth/` 内的 `SYMUSIC_FLUIDSYNTH_USE_SYSTEM`，改为链接系统 FluidSynth 而非内置静态构建）。
 
 | 选项 | 类型 | 默认值 | 用途 |
 |---|---|---|---|
@@ -147,10 +147,10 @@ dependencies = ["numpy", "platformdirs", "click"]  # MIT/BSD；无 rich/pySmartD
 symusic = "symusic._cli:main"  # 0.7 AI-Native Skill CLI（symusic skill ...、version）；0.8+ 增量补齐 MIDI/渲染命令
 
 [project.optional-dependencies]
-fluidsynth = ["symusic-fluidsynth>=0.7,<0.8"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-abc        = ["symusic-abc>=0.7,<0.8"]         # GPL-2.0-or-later  (packages/symusic-abc/，零 /tmp memfs 管道子进程)
+fluidsynth = ["symusic-fluidsynth>=0.1,<0.2"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
+abc        = ["symusic-abc>=0.1,<0.2"]         # GPL-2.0-or-later  (packages/symusic-abc/，零 /tmp memfs 管道子进程)
 # 显式按需安装的混合许可便捷包（MIT 核心 + LGPL FluidSynth + GPL ABC）
-all        = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7,<0.8"]
+all        = ["symusic-fluidsynth>=0.1,<0.2", "symusic-abc>=0.1,<0.2"]
 
 [tool.scikit-build.sdist]
 exclude = ["packages/**", "3rdparty/abcmidi/**"]
@@ -191,7 +191,7 @@ symusic/                              # 纯 MIT 静态核心（根 LICENSE = MIT
     c/                                # [0.8+] 纯 MIT C99 MIDI/WAV 引擎（bindings/c/include/symusic_c.h）
     go/                               # [0.8+] 原生 Go 结构体 + cgo 对接 bindings/c/
   packages/                           # [新增] 独立许可证/版本的配套包（排除在 symusic sdist/CMake 与 0.7 稳定承诺之外）
-    symusic-fluidsynth/               # [新增] LGPL-2.1-or-later FluidSynth 2.6+ 后端（C99 + Python，经 c_score_abi.h）
+    symusic-fluidsynth/               # [新增] LGPL-2.1-or-later FluidSynth 2.6.3 后端（C99 + Python，经 c_score_abi.h）
     symusic-abc/                      # [新增] GPL-2.0-or-later ABC 后端（Python 零 /tmp 管道子进程 + memfs 覆层；JS 可用 WASI .wasm）
   assets/soundfonts.json              # [新增] 共享声明式 SoundFont 清单（ID、URL、SHA-384、许可证）
   conformance/ & testdata/            # [新增] 跨语言语义契约（conformance/semantics.md）与共享 MIDI 样本
@@ -841,7 +841,7 @@ void write_wav(
 } // namespace symusic
 ```
 
-**配套合成后端**（独立打包在 `packages/` 下，双向锁 `>=0.7,<0.8`，后端选项排除在核心 0.7 稳定承诺之外）：
+**配套合成后端**（独立打包在 `packages/` 下，从 `0.1.0` 起独立版本，extra 锁 `>=0.1,<0.2`，后端选项排除在核心 0.7 稳定承诺之外）：
 - `packages/symusic-fluidsynth/`（`LGPL-2.1-or-later`，`pip install "symusic[fluidsynth]"`，`from symusic import FluidSynth`）— 通过冻结 `v1` `c_score_abi.h` 消费 `SymusicCScore` 拷贝快照。（0.6 `prestosynth` 在 0.7 中从 `symusic` 移除。）
 
 </template>

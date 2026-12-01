@@ -104,7 +104,7 @@ Use standard existing tooling (`clice`, `ruff`, `mypy`, `pyright`, Catch2, CMake
 
 The core has six options in 0.7; `SYMUSIC_BUILD_C_API` is added in 0.8.
 
-All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ONLY pure-MIT `symusic::symusic` (zero `dlopen`, zero `Threads`, zero GPL/LGPL). Companion packages under `packages/` own their own scoped `CMakeLists.txt` options (e.g., `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` requiring CMake `3.25+` inside `packages/symusic-fluidsynth/`).
+All build targets default `OFF` so `add_subdirectory` / `FetchContent` builds ONLY pure-MIT `symusic::symusic` (zero `dlopen`, zero `Threads`, zero GPL/LGPL). Companion packages under `packages/` own their own scoped `CMakeLists.txt` options (e.g., `SYMUSIC_FLUIDSYNTH_USE_SYSTEM` inside `packages/symusic-fluidsynth/`, which links a system FluidSynth instead of the vendored static build).
 
 | Option | Type | Default | Purpose |
 |---|---|---|---|
@@ -147,10 +147,10 @@ dependencies = ["numpy", "platformdirs", "click"]  # MIT/BSD; no rich, no pySmar
 symusic = "symusic._cli:main"  # 0.7 AI-Native skill CLI (`symusic skill ...`, `version`); 0.8+ adds MIDI/render commands
 
 [project.optional-dependencies]
-fluidsynth = ["symusic-fluidsynth>=0.7,<0.8"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
-abc        = ["symusic-abc>=0.7,<0.8"]         # GPL-2.0-or-later  (packages/symusic-abc/, zero-/tmp memfs subprocess)
+fluidsynth = ["symusic-fluidsynth>=0.1,<0.2"]  # LGPL-2.1-or-later (packages/symusic-fluidsynth/)
+abc        = ["symusic-abc>=0.1,<0.2"]         # GPL-2.0-or-later  (packages/symusic-abc/, zero-/tmp memfs subprocess)
 # Explicit opt-in mixed-license convenience bundle (MIT core + LGPL FluidSynth + GPL ABC)
-all        = ["symusic-fluidsynth>=0.7,<0.8", "symusic-abc>=0.7,<0.8"]
+all        = ["symusic-fluidsynth>=0.1,<0.2", "symusic-abc>=0.1,<0.2"]
 
 [tool.scikit-build.sdist]
 exclude = ["packages/**", "3rdparty/abcmidi/**"]
@@ -191,7 +191,7 @@ symusic/                              # pure-MIT static core (root LICENSE = MIT
     c/                                # [0.8+] Pure-MIT C99 MIDI/WAV engine (bindings/c/include/symusic_c.h)
     go/                               # [0.8+] Native Go structs + cgo over bindings/c/
   packages/                           # [NEW] Independently licensed/versioned companion packages (excluded from symusic sdist/CMake & 0.7 promise)
-    symusic-fluidsynth/               # [NEW] LGPL-2.1-or-later FluidSynth 2.6+ backend (C99 + Python via c_score_abi.h)
+    symusic-fluidsynth/               # [NEW] LGPL-2.1-or-later FluidSynth 2.6.3 backend (C99 + Python via c_score_abi.h)
     symusic-abc/                      # [NEW] GPL-2.0-or-later ABC backend (zero-/tmp pipe subprocess + memfs overlay on Python; WASI .wasm on JS)
   assets/soundfonts.json              # [NEW] Shared declarative SoundFont manifest (IDs, URLs, SHA-384, licenses)
   conformance/ & testdata/            # [NEW] Shared semantic spec (conformance/semantics.md) & MIDI fixtures
@@ -843,7 +843,7 @@ void write_wav(
 } // namespace symusic
 ```
 
-**Companion Synth Backend (separately packaged under `packages/`, bounded `>=0.7,<0.8`, backend options excluded from core 0.7 stability promise):**
+**Companion Synth Backend (separately packaged under `packages/`, independent semver from `0.1.0`, extra `>=0.1,<0.2`, backend options excluded from core 0.7 stability promise):**
 - `packages/symusic-fluidsynth/` (`LGPL-2.1-or-later`, `pip install "symusic[fluidsynth]"`, `from symusic import FluidSynth`) — consumes `SymusicCScore` copying snapshots via frozen `v1` `c_score_abi.h`. (Legacy 0.6 `prestosynth` is removed from `symusic` in 0.7.)
 
 </template>
