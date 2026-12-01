@@ -13,7 +13,7 @@ Every rule below applies uniformly to `symusic`, `minimidi`, and `pyvec`. Anythi
 | C++ types, concepts, enums, enumerators | `PascalCase` | `TimeSignature`, `TimeEvent`, `ClipMode::Cut`, `PyVec`, `MidiFile`; ban lowercase type names (replaces legacy `pycontainer::pyvec`) |
 | C++ functions, variables, public struct fields | `snake_case` | `shift_time`, `min_duration`, `note_count`; ban `get_` prefix, ban `*_inplace`, ban arbitrary abbreviations (`dur`, `vel`, `num`) except established MIDI units (`tpq`, `qpm`, `mspq`) & `ttype` |
 | Private `class` data members | `snake_case_` (trailing underscore) | `tpq_`, `ext_owners_`; never leading `_` + uppercase (`_Ty`) or double underscore (`__COUNT`, reserved by C++) |
-| Constants (`constexpr` / `static const`) | `kPascalCase` | `kDefaultTpq`, `kPageCap`, `kSortDoc` |
+| Constants (`constexpr` / `static const`) | `UPPER_CASE` | `DEFAULT_TPQ`, `PAGE_CAP`, `SORT_DOC` |
 | Template parameters | `PascalCase`; `T` unit, `E` event, `R` range | `template<TType T>`, `template<TimeEvent E>`, `template<std::ranges::input_range R>` |
 | Boolean predicates | `is_*` on domain types (`is_empty`, `is_silent`, `is_sorted`) | STL sequence containers (`std::vector`, `pyvec::PyVec`) keep `.empty()`; bindings use host idiom (`isEmpty()` JS, `IsEmpty()` Go) |
 | Mutators vs producers & I/O verbs | Plain verb `void` mutates; `const` returning produces; `from_*`/`to_*` memory codecs vs `read_*`/`write_*` file/stream I/O | `score.shift_time(dt)` (`void`), `score.clip(...)` (`const`), `Score::from_midi` / `Score::read_midi`; never `inplace=` flags or fluent `self` chaining |
@@ -45,8 +45,8 @@ Every rule below applies uniformly to `symusic`, `minimidi`, and `pyvec`. Anythi
 ### 1.4 Comments & Documentation Meta-Standard
 
 - **Language:** Code, comments and logs are in English; documentation may be in English or Chinese.
-- **Code comments:** Write the interface comment before implementing a public type or function (state what it hides, caller contract, units, and failure modes). Inline comments explain **invariants, units, ownership, alignment/aliasing, and non-obvious trade-offs**—never restate signatures, narrate edit history, or retain commented-out dead code. Every `TODO` must cite a `ROADMAP.md` item.
-- **Python docstrings:** Single source at the binding site (`kNameDoc` in `bindings/python/`), propagated into generated `_core.pyi` (never hand-edit generated stubs).
+- **Code comments:** Write the interface comment before implementing a public type or function (state what it hides, caller contract, units, and failure modes), as a `/** */` block with NumPy docstring sections (`Parameters`, `Returns`, `Throws`, `Notes`, `Examples`) and no `@` tags. Inline comments explain **invariants, units, ownership, alignment/aliasing, and non-obvious trade-offs**—never restate signatures, narrate edit history, or retain commented-out dead code. Every `TODO` must cite a `ROADMAP.md` item.
+- **Python docstrings:** Single source at the binding site (`NAME_DOC` in `bindings/python/`), propagated into generated `_core.pyi` (never hand-edit generated stubs).
 - **Single-owner documentation (`tessera-order` rule):** Each architectural fact lives in **one** owning document (§5). Update the owning document and delete obsolete text; never accumulate dated reports or decision-record graveyards.
 - **User guides & skills (`skills/symusic/`):** Plain CommonMark + GitHub tables only (zero Sphinx/MyST directives, roles, or `(label)=` targets so agents, GitHub, and Read the Docs share one file). Document what callers cannot infer (semantics, units, defaults, copy vs mutate, pitfalls); every code snippet runs in CI; omit unmeasured performance claims and prose restating adjacent code; new Markdown paragraphs occupy one line.
 

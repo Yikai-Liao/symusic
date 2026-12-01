@@ -144,7 +144,7 @@ CMakePresets.json & cmake/  # 标准构建预设（dev/debug/asan-ubsan/coverage
 
 | 维度 | 强制执行契约（`symusic` · `minimidi` · `pyvec` — [完整元规范与 CLI/CI](/zh/headers.html#meta-standards)） |
 |---|---|
-| **命名** | `PascalCase` 类型、`snake_case` 函数/成员、`class` 私有成员尾部单下划线（`tpq_`）、`kPascalCase` 常量；禁用 `get_` 前缀；统一 `is_empty()` / `is_silent()` / `is_sorted()`（`.empty()` 仅限标准序列容器）。 |
+| **命名** | `PascalCase` 类型、`snake_case` 函数/成员、`class` 私有成员尾部单下划线（`tpq_`）、`UPPER_CASE` 常量；禁用 `get_` 前缀；统一 `is_empty()` / `is_silent()` / `is_sorted()`（`.empty()` 仅限标准序列容器）。 |
 | **头文件** | `include/symusic/` 仅依赖 C++20 标准库（头用 `<iosfwd>`，`.cpp` 用 `<ostream>`）；重型 `*_impl.h` 与 `shift_time` 留在仓内私有 `src/`，`EventColumns<E>` 与 `events_from_columns` 保持纯头文件内联；头文件禁用 `using namespace`；严格按需包含。 `repr.h` 不提供会给使用 `fmt` 的宿主项目带来 ODR 风险的全局 `fmt::formatter<std::shared_ptr<T>>` 特化。 |
 | **所有权** | 值类型 `std::vector`；非拥有视图用 `std::span` / `std::string_view`，路径显式用 `const std::filesystem::path&`，选项用聚合 `*Options` 结构体（禁用布尔链）。 |
 | **异常体系** | 8 类受控异常（`invalid_argument`、`ParseError`、`overflow_error`、`out_of_range`、`filesystem_error`、`runtime_error`、`std::logic_error`（仅在对已消费的 `minimidi::MidiFileWriter` 调用方法时抛出）及隐式 `bad_alloc`）；禁用 `range_error` / `length_error` / `ios_base::failure`。 |

@@ -61,7 +61,7 @@ title: 头文件与规范
 | **C++ 类型、概念、枚举与枚举值** | `PascalCase` | `TimeSignature`、`TimeEvent`、`ClipMode::Cut`、`PyVec`、`MidiFile`；禁止全小写类型（废除 `pycontainer::pyvec`） |
 | **C++ 函数、变量与公开字段** | `snake_case` | `shift_time`、`min_duration`、`note_count`；禁止 `get_` 前缀、`*_inplace`、随意缩写（`dur`、`vel`、`num`），仅保留 MIDI 行业单位（`tpq`、`qpm`、`mspq`）与 `ttype` |
 | **私有 `class` 成员变量** | `snake_case_`（尾部下划线） | `tpq_`、`ext_owners_`；禁止前导 `_[A-Z]` 与双下划线 `__`（C++ 保留标识符） |
-| **常量（`constexpr` / `static const`）** | `kPascalCase` | `kDefaultTpq`、`kPageCap`、`kSortDoc` |
+| **常量（`constexpr` / `static const`）** | `UPPER_CASE` | `DEFAULT_TPQ`、`PAGE_CAP`、`SORT_DOC` |
 | **模板参数** | `PascalCase`；固定 `T` 时间单位、`E` 事件、`R` 区间 | `template<TType T>`、`template<TimeEvent E>`、`template<std::ranges::input_range R>` |
 | **布尔谓词** | 领域类型统一 `is_*`（`is_empty`、`is_silent`、`is_sorted`） | 序列容器（`std::vector`、`pyvec::PyVec`）保留 `.empty()`；各语言绑定按宿主习惯映射（JS `isEmpty()`、Go `IsEmpty()`） |
 | **动词与 I/O** | `void` 原地修改；`[[nodiscard]] const` 返回新值；内存用 `from_*`/`to_*`，文件与流用 `read_*`/`write_*` | 禁止 `inplace=` 开关与流式 `return *this` 链式调用；用聚合 `*Options` 结构体取代位置 `bool` 标志 |
@@ -72,7 +72,7 @@ title: 头文件与规范
 ### 2. 架构、注释与文档元规范
 
 - **架构铁律**：单向依赖有向无环图（Directed Acyclic Graph, DAG：`bindings/*` → 纯 MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`；配套 `packages/*` 仅走冻结 `v1` `c_score_abi.h` / MIDI）；每条规则单一权威实现；边界校验；严格命令查询分离（Command-Query Separation, CQS）+ 强异常安全；值类型拥有、视图类型借用（绝不持久存储 `span`/`string_view`）；固定 8 类错误体系（`invalid_argument`、`ParseError`、`overflow_error`、`out_of_range`、`filesystem_error`、`runtime_error`、`std::logic_error`（仅在对已消费的 `minimidi::MidiFileWriter` 调用方法时抛出）及隐式 `bad_alloc`；禁用 `range_error`、`length_error`、`ios_base::failure`）；零可变全局状态、零 RTTI/`dynamic_cast`、核心头文件禁 `<iostream>`。
-- **注释规范**：全英文；先写接口注释（隐藏了什么、契约、单位、异常）；行内注释只解释不变量、单位、所有权与对齐/别名假设，绝不复述签名、记录编辑历史或保留注释掉的死代码；每条 `TODO` 必须引用 `ROADMAP.md`。Python 文档字符串全部留在绑定处（`kNameDoc`）并生成 `_core.pyi`。
+- **注释规范**：全英文；先写接口注释（隐藏了什么、契约、单位、异常），用 `/** */` 块和 NumPy docstring 分节，不用 `@` 标签；行内注释只解释不变量、单位、所有权与对齐/别名假设，绝不复述签名、记录编辑历史或保留注释掉的死代码；每条 `TODO` 必须引用 `ROADMAP.md`。Python 文档字符串全部留在绑定处（`NAME_DOC`）并生成 `_core.pyi`。
 - **文档规范（`tessera-order` 单一归属原则）**：每条事实只在一份权威文档定义（`conformance/semantics.md`、`docs/design/architecture.md`、`docs/design/evidence.md`、`docs/development/conventions.md`、`docs/development/ci.md`、`ROADMAP.md`、`AGENTS.md`）。`skills/symusic/` 只用纯 CommonMark 与 GitHub 表格（禁止 Sphinx/MyST 指令），且所有示例在 CI 中实际执行。
 
 ### 3. 提交标题、提交正文与 Pull Request (PR) 元规范

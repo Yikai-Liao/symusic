@@ -144,7 +144,7 @@ CMakePresets.json & cmake/  # Standard presets (dev/debug/asan-ubsan/coverage/re
 
 | Pillar | Enforceable Contract (`symusic` · `minimidi` · `pyvec` — [full meta-standards & CLI/CI](/headers.html#meta-standards)) |
 |---|---|
-| **Naming** | `PascalCase` types, `snake_case` functions/members, trailing `_` on private `class` members (`tpq_`), `kPascalCase` constants; no `get_` prefix; uniform `is_empty()` / `is_silent()` / `is_sorted()` (STL `.empty()` on sequence containers only). |
+| **Naming** | `PascalCase` types, `snake_case` functions/members, trailing `_` on private `class` members (`tpq_`), `UPPER_CASE` constants; no `get_` prefix; uniform `is_empty()` / `is_silent()` / `is_sorted()` (STL `.empty()` on sequence containers only). |
 | **Headers** | Public `include/symusic/` uses C++20 stdlib only (`<iosfwd>` in headers, `<ostream>` in `.cpp`); heavy `*_impl.h` and `shift_time` live in repo-private `src/` while `EventColumns<E>` and `events_from_columns` stay header-only inline; no `using namespace` in headers; strict include-what-you-use. `repr.h` has no global `fmt::formatter<std::shared_ptr<T>>` specialization, which is an ODR hazard for host projects using `fmt`. |
 | **Ownership** | Plain `std::vector` values; non-owning `std::span` / `std::string_view`, explicit `const std::filesystem::path&`, aggregate `*Options` structs (never bool flag chains). |
 | **Errors** | 8-class taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `runtime_error`, `std::logic_error` (only for calls on a consumed `minimidi::MidiFileWriter`), implicit `bad_alloc`); bans `range_error`, `length_error`, `ios_base::failure`. |

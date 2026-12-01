@@ -61,7 +61,7 @@ title: Headers & Spec
 | **C++ types, concepts, enums, enumerators** | `PascalCase` | `TimeSignature`, `TimeEvent`, `ClipMode::Cut`, `PyVec`, `MidiFile`; ban lowercase types (drops `pycontainer::pyvec`) |
 | **C++ functions, variables, public fields** | `snake_case` | `shift_time`, `min_duration`, `note_count`; ban `get_` prefix, `*_inplace`, arbitrary abbreviations (`dur`, `vel`, `num`) except MIDI units (`tpq`, `qpm`, `mspq`) & `ttype` |
 | **Private `class` data members** | `snake_case_` (trailing `_`) | `tpq_`, `ext_owners_`; ban leading `_[A-Z]` and double `__` (reserved by C++) |
-| **Constants (`constexpr` / `static const`)** | `kPascalCase` | `kDefaultTpq`, `kPageCap`, `kSortDoc` |
+| **Constants (`constexpr` / `static const`)** | `UPPER_CASE` | `DEFAULT_TPQ`, `PAGE_CAP`, `SORT_DOC` |
 | **Template parameters** | `PascalCase`; `T` unit, `E` event, `R` range | `template<TType T>`, `template<TimeEvent E>`, `template<std::ranges::input_range R>` |
 | **Boolean predicates** | `is_*` on domain types (`is_empty`, `is_silent`, `is_sorted`) | Sequence containers (`std::vector`, `pyvec::PyVec`) keep `.empty()`; bindings use host idiom (`isEmpty()` JS, `IsEmpty()` Go) |
 | **Verbs & I/O** | `void` mutates; `[[nodiscard]] const` produces; `from_*`/`to_*` memory vs `read_*`/`write_*` files/streams | Never `inplace=` flags or fluent `self` chaining; aggregate `*Options` structs instead of `bool` flags |
@@ -72,7 +72,7 @@ title: Headers & Spec
 ### 2. Architecture, Comments & Documentation Meta-Rules
 
 - **Architecture**: Unidirectional dependency Directed Acyclic Graph (DAG) (`bindings/*` → pure-MIT `symusic::symusic` → `PRIVATE` `minimidi`/`{fmt}`; companion `packages/*` over frozen `v1` `c_score_abi.h` / MIDI); single authority per rule; boundary validation; strict CQS + strong exception guarantee; values own / views borrow (`span`/`string_view` never stored); fixed 8-class error taxonomy (`invalid_argument`, `ParseError`, `overflow_error`, `out_of_range`, `filesystem_error`, `runtime_error`, `std::logic_error` (only for calls on a consumed `minimidi::MidiFileWriter`), implicit `bad_alloc`; ban `range_error`, `length_error`, `ios_base::failure`); zero mutable globals, zero RTTI/`dynamic_cast`, zero `<iostream>` in core headers.
-- **Comments**: English-only; write interface comment first (what it hides, contract, units, errors); inline comments explain invariants, units, ownership, and alignment/aliasing—never restate signatures, narrate edit history, or keep commented-out code; every `TODO` cites `ROADMAP.md`. Python docstrings live at the binding site (`kNameDoc`) and generate `_core.pyi`.
+- **Comments**: English-only; write interface comment first (what it hides, contract, units, errors) as a `/** */` block with NumPy docstring sections, no `@` tags; inline comments explain invariants, units, ownership, and alignment/aliasing—never restate signatures, narrate edit history, or keep commented-out code; every `TODO` cites `ROADMAP.md`. Python docstrings live at the binding site (`NAME_DOC`) and generate `_core.pyi`.
 - **Docs (`tessera-order` single-owner rule)**: Each fact lives in one owning doc (`conformance/semantics.md`, `docs/design/architecture.md`, `docs/design/evidence.md`, `docs/development/conventions.md`, `docs/development/ci.md`, `ROADMAP.md`, `AGENTS.md`). `skills/symusic/` uses plain CommonMark + GitHub tables only (zero Sphinx/MyST directives) and runs every example in CI.
 
 ### 3. Commit Title, Commit Message & Pull Request Meta-Rules
