@@ -2,13 +2,69 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
-#include <utility>
 
 #include "symusic/detail/event_fields.h"
 #include "utils.h"
 
 namespace symusic {
+
+namespace detail {
+
+void throw_non_finite_field(const char* field_name) {
+    throw std::invalid_argument(std::string(field_name) + " must be finite");
+}
+
+void throw_f32_field_error(const char* field_name, const f64 value) {
+    if (!std::isfinite(value)) { throw_non_finite_field(field_name); }
+    throw std::overflow_error(
+        std::string(field_name) + " exceeds finite float32 range, got " + std::to_string(value)
+    );
+}
+
+void throw_f32_duration_error(const f64 value) {
+    if (value < 0.0) {
+        throw std::invalid_argument("duration must be non-negative, got " + std::to_string(value));
+    }
+    throw_f32_field_error("duration", value);
+}
+
+void throw_tick_range_overflow(const char* field_name, const i64 value) {
+    throw std::overflow_error(
+        std::string(field_name) + " must fit in 32-bit Tick range, got " + std::to_string(value)
+    );
+}
+
+void throw_negative_duration_i64(const i64 value) {
+    throw std::invalid_argument("duration must be non-negative, got " + std::to_string(value));
+}
+
+void throw_int_range_oom(const char* field_name, const i64 low, const i64 high) {
+    throw std::invalid_argument(
+        std::string(field_name) + " must be in [" + std::to_string(low) + ", "
+        + std::to_string(high) + "]"
+    );
+}
+
+void throw_int_range_error(const char* field_name, const i64 low, const i64 high, const i64 value) {
+    throw std::invalid_argument(
+        std::string(field_name) + " must be in [" + std::to_string(low) + ", "
+        + std::to_string(high) + "], got " + std::to_string(value)
+    );
+}
+
+void throw_denominator_error(const i64 value) {
+    throw std::invalid_argument(
+        "denominator must be a power of 2 in [1, 128], got " + std::to_string(value)
+    );
+}
+
+void throw_denominator_range_error() {
+    throw std::invalid_argument("denominator must be a power of 2 in [1, 128]");
+}
+
+}   // namespace detail
 
 // Layout invariants relied on by NumPy column copies and C ABI snapshot copies.
 static_assert(std::is_standard_layout_v<Note<Tick>> && std::is_trivially_copyable_v<Note<Tick>>);
@@ -71,15 +127,6 @@ extern template std::string TextEvent<Quarter>::to_string() const;
 extern template std::string TextEvent<Second>::to_string() const;
 
 template<TType T>
-Note<T>::Note(
-    const time_input_t<T> time, const time_input_t<T> duration, const i64 pitch, const i64 velocity
-) :
-    time{detail::checked_event_field<Note<T>, 0>(time)},
-    duration{detail::checked_event_field<Note<T>, 1>(duration)},
-    pitch{detail::checked_event_field<Note<T>, 2>(pitch)},
-    velocity{detail::checked_event_field<Note<T>, 3>(velocity)} {}
-
-template<TType T>
 typename T::unit Note<T>::end() const {
     return detail::add_time(time, duration);
 }
@@ -100,33 +147,9 @@ void Note<T>::shift_velocity(const i64 offset) {
 }
 
 template<TType T>
-Pedal<T>::Pedal(const time_input_t<T> time, const time_input_t<T> duration) :
-    time{detail::checked_event_field<Pedal<T>, 0>(time)},
-    duration{detail::checked_event_field<Pedal<T>, 1>(duration)} {}
-
-template<TType T>
 typename T::unit Pedal<T>::end() const {
     return detail::add_time(time, duration);
 }
-
-template<TType T>
-ControlChange<T>::ControlChange(const time_input_t<T> time, const i64 number, const i64 value) :
-    time{detail::checked_event_field<ControlChange<T>, 0>(time)},
-    number{detail::checked_event_field<ControlChange<T>, 1>(number)},
-    value{detail::checked_event_field<ControlChange<T>, 2>(value)} {}
-
-template<TType T>
-TimeSignature<T>::TimeSignature(
-    const time_input_t<T> time, const i64 numerator, const i64 denominator
-) :
-    time{detail::checked_event_field<TimeSignature<T>, 0>(time)},
-    numerator{detail::checked_event_field<TimeSignature<T>, 1>(numerator)},
-    denominator{detail::checked_event_field<TimeSignature<T>, 2>(denominator)} {}
-
-template<TType T>
-KeySignature<T>::KeySignature(const time_input_t<T> time, const i64 fifths, const bool minor) :
-    time{detail::checked_event_field<KeySignature<T>, 0>(time)},
-    fifths{detail::checked_event_field<KeySignature<T>, 1>(fifths)}, minor{minor} {}
 
 template<TType T>
 u8 KeySignature<T>::tonic() const {
@@ -155,14 +178,6 @@ Tempo<T> Tempo<T>::from_qpm(const time_input_t<T> time, const f64 qpm) {
 }
 
 template<TType T>
-Tempo<T> Tempo<T>::from_mspq(const time_input_t<T> time, const i64 mspq) {
-    Tempo<T> result;
-    result.time = detail::checked_event_field<Tempo<T>, 0>(time);
-    result.mspq = detail::checked_event_field<Tempo<T>, 1>(mspq);
-    return result;
-}
-
-template<TType T>
 f64 Tempo<T>::qpm() const {
     return mspq_to_qpm(mspq);
 }
@@ -171,15 +186,6 @@ template<TType T>
 void Tempo<T>::set_qpm(const f64 qpm) {
     mspq = qpm_to_mspq(qpm);
 }
-
-template<TType T>
-PitchBend<T>::PitchBend(const time_input_t<T> time, const i64 value) :
-    time{detail::checked_event_field<PitchBend<T>, 0>(time)},
-    value{detail::checked_event_field<PitchBend<T>, 1>(value)} {}
-
-template<TType T>
-TextEvent<T>::TextEvent(const time_input_t<T> time, std::string text) :
-    time{detail::checked_event_field<TextEvent<T>, 0>(time)}, text{std::move(text)} {}
 
 template<TimeEvent E>
 void shift_time(E& event, const time_input_t<typename E::ttype> offset) {

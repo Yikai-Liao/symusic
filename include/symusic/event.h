@@ -2,10 +2,13 @@
 
 #include <concepts>
 #include <iosfwd>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 
+#include "symusic/detail/field_checks.h"
 #include "symusic/mtype.h"
 
 namespace symusic {
@@ -33,7 +36,13 @@ struct Note : TimeStamp<T> {
      * std::overflow_error
      *     If `time` or `duration` leaves `T::unit` range.
      */
-    Note(time_input_t<T> time, time_input_t<T> duration, i64 pitch, i64 velocity = 64);
+    SYMUSIC_DETAIL_ALWAYS_INLINE Note(
+        time_input_t<T> time, time_input_t<T> duration, i64 pitch, i64 velocity = 64
+    ) :
+        time{detail::checked_time_input<T>(time, "time")},
+        duration{detail::checked_duration_input<T>(duration)},
+        pitch{detail::checked_int_range<i8>(pitch, 0, 127, "pitch")},
+        velocity{detail::checked_int_range<i8>(velocity, 0, 127, "velocity")} {}
 
     /**
      * Return `time + duration` using checked arithmetic.
@@ -99,7 +108,9 @@ struct Pedal : TimeStamp<T> {
      * std::overflow_error
      *     If `time` or `duration` leaves `T::unit` range.
      */
-    Pedal(time_input_t<T> time, time_input_t<T> duration);
+    SYMUSIC_DETAIL_ALWAYS_INLINE Pedal(time_input_t<T> time, time_input_t<T> duration) :
+        time{detail::checked_time_input<T>(time, "time")},
+        duration{detail::checked_duration_input<T>(duration)} {}
 
     /**
      * Return `time + duration` using checked arithmetic.
@@ -137,7 +148,10 @@ struct ControlChange : TimeStamp<T> {
      * std::overflow_error
      *     If `time` leaves `T::unit` range.
      */
-    ControlChange(time_input_t<T> time, i64 number, i64 value);
+    SYMUSIC_DETAIL_ALWAYS_INLINE ControlChange(time_input_t<T> time, i64 number, i64 value) :
+        time{detail::checked_time_input<T>(time, "time")},
+        number{detail::checked_int_range<u8>(number, 0, 127, "number")},
+        value{detail::checked_int_range<u8>(value, 0, 127, "value")} {}
 
     /** Format as a human-readable string. */
     [[nodiscard]] std::string to_string() const;
@@ -164,7 +178,12 @@ struct TimeSignature : TimeStamp<T> {
      * std::overflow_error
      *     If `time` leaves `T::unit` range.
      */
-    TimeSignature(time_input_t<T> time, i64 numerator, i64 denominator);
+    SYMUSIC_DETAIL_ALWAYS_INLINE TimeSignature(
+        time_input_t<T> time, i64 numerator, i64 denominator
+    ) :
+        time{detail::checked_time_input<T>(time, "time")},
+        numerator{detail::checked_int_range<u8>(numerator, 1, 255, "numerator")},
+        denominator{detail::checked_time_signature_denominator(denominator)} {}
 
     /** Format as a human-readable string. */
     [[nodiscard]] std::string to_string() const;
@@ -190,7 +209,11 @@ struct KeySignature : TimeStamp<T> {
      * std::overflow_error
      *     If `time` leaves `T::unit` range.
      */
-    KeySignature(time_input_t<T> time, i64 fifths, bool minor = false);
+    SYMUSIC_DETAIL_ALWAYS_INLINE KeySignature(
+        time_input_t<T> time, i64 fifths, bool minor = false
+    ) :
+        time{detail::checked_time_input<T>(time, "time")},
+        fifths{detail::checked_int_range<i8>(fifths, -7, 7, "fifths")}, minor{minor} {}
 
     /** Return the tonic pitch class in `[0, 11]` (`0` = C): `(7 * fifths + 9 * minor) mod 12`. */
     [[nodiscard]] u8 tonic() const;
@@ -238,7 +261,14 @@ struct Tempo : TimeStamp<T> {
      * std::overflow_error
      *     If `time` leaves `T::unit` range.
      */
-    [[nodiscard]] static Tempo from_mspq(time_input_t<T> time, i64 mspq);
+    [[nodiscard]] static SYMUSIC_DETAIL_ALWAYS_INLINE Tempo
+    from_mspq(time_input_t<T> time, i64 mspq) {
+        Tempo result;
+        result.time = detail::checked_time_input<T>(time, "time");
+        result.mspq
+            = detail::checked_int_range<i32>(mspq, 1, std::numeric_limits<i32>::max(), "mspq");
+        return result;
+    }
 
     /**
      * Convert quarter notes per minute to rounded `mspq` (`>= 1`).
@@ -308,7 +338,9 @@ struct PitchBend : TimeStamp<T> {
      * std::overflow_error
      *     If `time` leaves `T::unit` range.
      */
-    PitchBend(time_input_t<T> time, i64 value);
+    SYMUSIC_DETAIL_ALWAYS_INLINE PitchBend(time_input_t<T> time, i64 value) :
+        time{detail::checked_time_input<T>(time, "time")},
+        value{detail::checked_int_range<i32>(value, -8192, 8191, "value")} {}
 
     /** Format as a human-readable string. */
     [[nodiscard]] std::string to_string() const;
@@ -334,7 +366,8 @@ struct TextEvent : TimeStamp<T> {
      * std::overflow_error
      *     If `time` leaves `T::unit` range.
      */
-    TextEvent(time_input_t<T> time, std::string text);
+    TextEvent(time_input_t<T> time, std::string text) :
+        time{detail::checked_time_input<T>(time, "time")}, text{std::move(text)} {}
 
     /** Format as a human-readable string. */
     [[nodiscard]] std::string to_string() const;
