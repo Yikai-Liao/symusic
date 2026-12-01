@@ -634,13 +634,6 @@
     @deprecated("Score.ticks_per_quarter is deprecated and will be removed in 0.8; use Score.tpq instead.")
     def ticks_per_quarter(self) -> int: ...
 
-^symusic\._core\.Score\.__symusic_c_score__$:
-    def __symusic_c_score__(self) -> object: ...
-
-^symusic\._core\.Score\.from_c_score$:
-    @staticmethod
-    def from_c_score(obj: object) -> Score[Any]: ...
-
 ^symusic\._core\.to_wav$:
     def to_wav(audio: ArrayLike, sample_rate: int, *, encoding: _AudioEncoding = "pcm16") -> bytes: ...
 

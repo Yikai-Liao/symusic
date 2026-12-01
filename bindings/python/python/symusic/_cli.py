@@ -15,11 +15,11 @@ from typing import Any
 
 import click
 
-from . import __version__, get_include
+from . import __version__
 from . import skill as _skill
 
 JSON_SCHEMA_VERSION = 1
-C_ABI_VERSION = 1
+SYMS_VERSION = 1
 
 EXIT_OK = 0
 EXIT_INTERNAL = 1
@@ -53,12 +53,11 @@ def _version_payload() -> dict[str, Any]:
         "schemaVersion": JSON_SCHEMA_VERSION,
         "version": __version__,
         "python": py_ver,
-        "cAbiVersion": C_ABI_VERSION,
+        "symsVersion": SYMS_VERSION,
         "backends": {
             "fluidsynth": _backend_available("symusic_fluidsynth"),
             "abc": _backend_available("symusic_abc"),
         },
-        "includeDir": get_include(),
     }
 
 
@@ -73,7 +72,7 @@ def cli() -> None:
 @cli.command("version")
 @click.option("--json", "as_json", is_flag=True, help="Emit version info as JSON.")
 def version_cmd(as_json: bool) -> None:
-    """Print symusic version, available optional backends, and C ABI include path."""
+    """Print symusic version and available optional backends."""
     payload = _version_payload()
     if as_json:
         click.echo(json.dumps(payload), color=False)
@@ -81,7 +80,7 @@ def version_cmd(as_json: bool) -> None:
     backends = payload["backends"]
     click.echo(f"symusic {payload['version']}", color=False)
     click.echo(f"python: {payload['python']}", color=False)
-    click.echo(f"c_abi: v{payload['cAbiVersion']}", color=False)
+    click.echo(f"syms: v{payload['symsVersion']}", color=False)
     click.echo(
         f"fluidsynth: {'available' if backends['fluidsynth'] else 'not installed'}",
         color=False,
@@ -90,7 +89,6 @@ def version_cmd(as_json: bool) -> None:
         f"abc: {'available' if backends['abc'] else 'not installed'}",
         color=False,
     )
-    click.echo(f"include: {payload['includeDir']}", color=False)
 
 
 @cli.group("skill")

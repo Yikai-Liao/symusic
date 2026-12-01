@@ -1,7 +1,5 @@
 #include "symusic.h"
 #include "symusic/audio.h"
-#include "symusic/c_score.h"
-#include "symusic/c_score_abi.h"
 #include "symusic/conversion.h"
 #include "symusic/event.h"
 #include "symusic/mtype.h"
