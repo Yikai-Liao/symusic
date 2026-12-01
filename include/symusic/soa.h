@@ -15,8 +15,13 @@
 
 namespace symusic {
 
-// Numeric events only (excludes TextEvent). ColumnValue<KeySignature<T>, 2> is u8 so
-// std::vector<bool> never appears.
+/**
+ * Numeric event types supported by columnar (SoA) views (`TimeEvent` excluding `TextEvent`).
+ *
+ * Notes
+ * -----
+ * `detail::ColumnValue<KeySignature<T>, 2>` is `u8` so `std::vector<bool>` never appears.
+ */
 template<typename E>
 concept ColumnEvent = TimeEvent<E> && !std::same_as<E, TextEvent<typename E::ttype>>;
 
@@ -34,6 +39,7 @@ template<ColumnEvent E>
 using ColumnTuple =
     typename ColumnTupleImpl<E, std::make_index_sequence<event_field_count<E>>>::type;
 
+// Also accepts std::span<const bool> for KeySignature::minor alongside its u8 column storage type.
 template<ColumnEvent E, std::size_t I, typename SpanValue>
 inline constexpr bool valid_column_span_type = std::same_as<SpanValue, ColumnValue<E, I>>
                                                || (std::same_as<E, KeySignature<typename E::ttype>>
@@ -69,6 +75,23 @@ template<ColumnEvent E, std::ranges::input_range R>
 
 }   // namespace detail
 
+/**
+ * Construct a `vec<E>` from parallel per-field spans.
+ *
+ * Every row is validated before any event is constructed.
+ *
+ * Parameters
+ * ----------
+ * columns : std::span<const T>...
+ *     Equal-length field spans in `detail::event_fields<E>` order (`bool` or `u8` accepted for
+ *     `KeySignature::minor`).
+ *
+ * Throws
+ * ------
+ * std::invalid_argument
+ *     If span lengths differ or any field violates `E`'s domain constraints (including non-finite
+ *     floats).
+ */
 template<ColumnEvent E, typename... T>
     requires detail::valid_column_spans<E, T...>
 [[nodiscard]] vec<E> events_from_columns(std::span<const T>... columns) {
@@ -94,38 +117,57 @@ template<ColumnEvent E, typename... T>
     return result;
 }
 
+/**
+ * Structure-of-Arrays (SoA) column store for numeric event type `E`.
+ *
+ * Columns follow `detail::event_fields<E>` order, with `KeySignature::minor` stored as `u8`.
+ */
 template<ColumnEvent E>
 class EventColumns {
 public:
     EventColumns() = default;
 
+    /** Deinterleave `events` into owned per-field column vectors. */
     explicit EventColumns(std::span<const E> events) :
         columns_(detail::extract_event_columns<E>(events)) {}
 
+    /** Return the row count (length of column 0). */
     [[nodiscard]] std::size_t size() const noexcept { return std::get<0>(columns_).size(); }
 
+    /** Return a mutable reference to column `I` (`detail::event_fields<E>` order). */
     template<std::size_t I>
     [[nodiscard]] auto& column() noexcept {
         return std::get<I>(columns_);
     }
 
+    /** Return a const reference to column `I` (`detail::event_fields<E>` order). */
     template<std::size_t I>
     [[nodiscard]] const auto& column() const noexcept {
         return std::get<I>(columns_);
     }
 
+    /** Invoke `visit(field_name, column_vec)` for each column in declaration order. */
     void for_each(auto&& visit) {
         [&]<std::size_t... I>(std::index_sequence<I...>) {
             (visit(std::get<I>(detail::event_fields<E>).first, std::get<I>(columns_)), ...);
         }(std::make_index_sequence<detail::event_field_count<E>>{});
     }
 
+    /** Invoke `visit(field_name, column_vec)` for each const column in declaration order. */
     void for_each(auto&& visit) const {
         [&]<std::size_t... I>(std::index_sequence<I...>) {
             (visit(std::get<I>(detail::event_fields<E>).first, std::get<I>(columns_)), ...);
         }(std::make_index_sequence<detail::event_field_count<E>>{});
     }
 
+    /**
+     * Reconstruct and validate a `vec<E>` from the stored columns.
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If column lengths differ or any field violates `E`'s domain constraints.
+     */
     [[nodiscard]] vec<E> to_events() const {
         return [&]<std::size_t... I>(std::index_sequence<I...>) {
             return events_from_columns<E>(
