@@ -12,16 +12,9 @@ find_package(Python REQUIRED COMPONENTS Interpreter Development.Module
 # pyvec v0.2 and nanobind live strictly inside SYMUSIC_BUILD_PYTHON.
 symusic_resolve_python_dependencies()
 
-# Only the C++ core carries LTO objects. The binding and nanobind compile
-# to native objects so wheel builds stay fast.
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 set(_symusic_nb_flags NB_STATIC STABLE_ABI PROTECT_STACK NOSTRIP)
 
-# nanobind v3.1.0 headers use stdio declarations without including <cstdio>;
-# libc++ does not provide them transitively, so limited-API builds against it
-# fail. Upstream commit 942e75d fixes this; remove once nanobind tags it.
-add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/FIcstdio,SHELL:-include cstdio>>")
-
+get_property(_symusic_targets_before DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" PROPERTY BUILDSYSTEM_TARGETS)
 nanobind_add_module(_core ${_symusic_nb_flags} NB_DOMAIN symusic
     src/module.cpp
     src/zpp_pickle.cpp
@@ -31,13 +24,39 @@ nanobind_add_module(_core ${_symusic_nb_flags} NB_DOMAIN symusic
     src/register_scores.cpp
 )
 
+get_target_property(_symusic_nb_libraries _core LINK_LIBRARIES)
+list(FILTER _symusic_nb_libraries INCLUDE REGEX "^nanobind-static($|-)")
+if(NOT _symusic_nb_libraries)
+    message(FATAL_ERROR "Failed to locate nanobind static library target linked by _core")
+endif()
+set(_symusic_nb_targets _core)
+foreach(_symusic_nb_library IN LISTS _symusic_nb_libraries)
+    get_target_property(_symusic_nb_source ${_symusic_nb_library} SOURCE_DIR)
+    if(_symusic_nb_source STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}"
+        AND NOT _symusic_nb_library IN_LIST _symusic_targets_before)
+        list(APPEND _symusic_nb_targets ${_symusic_nb_library})
+    endif()
+endforeach()
+
+# Only the C++ core carries LTO objects. The binding and nanobind compile
+# to native objects so wheel builds stay fast.
+set_target_properties(${_symusic_nb_targets} PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
+
+# nanobind v3.1.0 headers use stdio declarations without including <cstdio>;
+# libc++ does not provide them transitively, so limited-API builds against it
+# fail. Upstream commit 942e75d fixes this; remove once nanobind tags it.
+foreach(_symusic_nb_target IN LISTS _symusic_nb_targets)
+    target_compile_options(${_symusic_nb_target} PRIVATE
+        "$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/FIcstdio,SHELL:-include cstdio>>"
+    )
+endforeach()
+
 target_link_libraries(_core PRIVATE symusic::symusic pyvec::pyvec zpp_bits::zpp_bits)
 target_include_directories(_core PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${PROJECT_SOURCE_DIR}/src"
 )
 set_target_properties(_core PROPERTIES
-    INTERPROCEDURAL_OPTIMIZATION FALSE
     LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
 )
