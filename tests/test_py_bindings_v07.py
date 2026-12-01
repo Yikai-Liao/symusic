@@ -423,6 +423,7 @@ def test_numpy_roundtrip_and_strict_validation() -> None:
     assert kcols["fifths"].dtype == np.int8
     assert kcols["minor"].dtype == np.bool_
     assert list(kcols["minor"]) == [True, False]
+    assert EventList.from_numpy(KeySignature, ttype=Second, **kcols) == keys
 
     # TextEvent raises TypeError for both to_numpy and from_numpy.
     with pytest.raises(TypeError):
@@ -450,6 +451,79 @@ def test_numpy_roundtrip_and_strict_validation() -> None:
         )
     with pytest.raises(ValueError, match="pitch"):
         EventList.from_numpy(Note, time=[0], duration=[10], pitch=[200], velocity=[64])
+
+
+@pytest.mark.parametrize(
+    ("ttype", "column", "values", "dtype", "error"),
+    [
+        (Tick, "duration", [-1], np.int32, ValueError),
+        (Quarter, "duration", [-0.5], np.float32, ValueError),
+        (Tick, "pitch", [-1], np.int8, ValueError),
+        (Tick, "pitch", [128], np.uint8, ValueError),
+        (Second, "time", [np.nan], np.float32, ValueError),
+        (Second, "duration", [np.inf], np.float32, ValueError),
+        (Tick, "time", [True], np.bool_, TypeError),
+        (Tick, "pitch", [True], np.bool_, TypeError),
+        (Tick, "time", [0.0], np.float32, TypeError),
+        (Tick, "time", [0, 1], np.int32, ValueError),
+        (Tick, "time", [2**31], np.int64, OverflowError),
+        (Second, "time", [1e40], np.float64, OverflowError),
+    ],
+)
+def test_from_numpy_note_validation(ttype, column, values, dtype, error) -> None:
+    columns = EventList(Note, [Note(0, 10, 60, ttype=ttype)], ttype=ttype).to_numpy()
+    columns[column] = np.array(values, dtype=dtype)
+    with pytest.raises(error):
+        EventList.from_numpy(Note, ttype=ttype, **columns)
+
+
+def test_from_numpy_time_signature(monkeypatch: pytest.MonkeyPatch) -> None:
+    meters = EventList(
+        TimeSignature, [TimeSignature(0, 3, 4), TimeSignature(480, 5, 8)]
+    )
+    columns = meters.to_numpy()
+    assert columns["numerator"].dtype == np.uint8
+    assert columns["denominator"].dtype == np.uint8
+    monkeypatch.setattr(np, "ascontiguousarray", None)
+    assert EventList.from_numpy(TimeSignature, **columns) == meters
+    columns["denominator"][1] = 7
+    with pytest.raises(ValueError, match="denominator"):
+        EventList.from_numpy(TimeSignature, **columns)
+
+
+def test_from_numpy_minor_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    keys = EventList(KeySignature, [KeySignature(0, 0, True)])
+    columns = keys.to_numpy()
+    columns["minor"] = np.array([1], dtype=np.uint8)
+    with pytest.raises(TypeError, match="bool"):
+        EventList.from_numpy(KeySignature, **columns)
+    columns["minor"] = np.array([2], dtype=np.uint8).view(np.bool_)
+    fallback = {**columns, "time": columns["time"].astype(np.int64)}
+    assert EventList.from_numpy(KeySignature, **fallback)[0].minor is True
+    monkeypatch.setattr(np, "ascontiguousarray", None)
+    rebuilt = EventList.from_numpy(KeySignature, **columns)
+    assert len(rebuilt) == 1
+    assert rebuilt[0].minor is True
+
+
+def test_from_numpy_non_native_byte_order() -> None:
+    notes = EventList(Note, [Note(-1, 10, 60), Note(480, 10, 62)])
+    columns = notes.to_numpy()
+    time = columns["time"]
+    columns["time"] = time.astype(time.dtype.newbyteorder("S"))
+    assert EventList.from_numpy(Note, **columns) == notes
+
+
+@pytest.mark.parametrize("sort", [False, True])
+def test_to_numpy_with_live_reference(sort: bool) -> None:
+    notes = EventList(Note, [Note(480, 10, 60), Note(0, 20, 62)])
+    first = notes[0]
+    if sort:
+        notes.sort()
+    first.pitch = 64
+    columns = notes.to_numpy()
+    np.testing.assert_array_equal(columns["pitch"], [62, 64] if sort else [64, 62])
+    assert EventList.from_numpy(Note, **columns) == notes
 
 
 def test_mutable_sequence_repr_and_strict_inputs(tmp_path: Path) -> None:
