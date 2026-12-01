@@ -33,6 +33,7 @@ add_library(symusic STATIC
 )
 add_library(symusic::symusic ALIAS symusic)
 
+symusic_apply_warnings(symusic)
 target_compile_features(symusic PUBLIC cxx_std_20)
 target_include_directories(symusic
     PUBLIC

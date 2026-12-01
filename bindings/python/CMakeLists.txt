@@ -23,6 +23,7 @@ nanobind_add_module(_core ${_symusic_nb_flags} NB_DOMAIN symusic
     src/register_tracks.cpp
     src/register_scores.cpp
 )
+symusic_apply_warnings(_core)
 
 get_target_property(_symusic_nb_libraries _core LINK_LIBRARIES)
 list(FILTER _symusic_nb_libraries INCLUDE REGEX "^nanobind-static($|-)")
@@ -47,7 +48,7 @@ set_target_properties(${_symusic_nb_targets} PROPERTIES INTERPROCEDURAL_OPTIMIZA
 # fail. Upstream commit 942e75d fixes this; remove once nanobind tags it.
 foreach(_symusic_nb_target IN LISTS _symusic_nb_targets)
     target_compile_options(${_symusic_nb_target} PRIVATE
-        "$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/FIcstdio,SHELL:-include cstdio>>"
+        "$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/FIcstdio,SHELL:-include Python.h -include cstdio>>"
     )
 endforeach()
 
