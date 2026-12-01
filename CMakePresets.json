@@ -22,7 +22,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF",
-        "SYMUSIC_BUILD_TESTS": "ON"
+        "SYMUSIC_BUILD_TESTS": "ON",
+        "SYMUSIC_WARNINGS_AS_ERRORS": "ON"
       }
     },
     {
@@ -42,6 +43,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "SYMUSIC_BUILD_TESTS": "ON",
+        "SYMUSIC_WARNINGS_AS_ERRORS": "ON",
         "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",

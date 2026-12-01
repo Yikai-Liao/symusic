@@ -569,7 +569,7 @@ void bind_event_list(nb::module_& m) {
                );
            },
            "event_type"_a,
-           "items"_a = nb::make_tuple(),
+           "items"_a = nb::tuple(),
            nb::kw_only(),
            "ttype"_a = nb::type<Tick>(),
            nb::sig(
@@ -792,7 +792,7 @@ void bind_track_list(nb::module_& m) {
                                 return TrackListValue(read_track_list_input<T>(items));
                             }));
            },
-           "items"_a = nb::make_tuple(),
+           "items"_a = nb::tuple(),
            nb::kw_only(),
            "ttype"_a = nb::type<Tick>(),
            nb::sig(
