@@ -122,6 +122,8 @@ void write_midi_impl(const ScoreValue& self, nb::handle path_or_io) {
 constexpr const char* C_SCORE_CAPSULE_NAME      = "symusic_c_score";
 constexpr const char* USED_C_SCORE_CAPSULE_NAME = "used_symusic_c_score";
 
+// Unconsumed capsules own both the C ABI payload and the heap shell; consumed capsules already
+// transferred payload ownership, so only the empty shell is deleted.
 void c_score_capsule_destructor(PyObject* capsule) noexcept {
     if (PyCapsule_IsValid(capsule, C_SCORE_CAPSULE_NAME)) {
         auto* raw
@@ -176,6 +178,8 @@ ScoreValue import_c_score_capsule(nb::handle obj) {
         || ptr->abi_version != SYMUSIC_C_ABI_VERSION || ptr->release == nullptr) {
         throw std::invalid_argument("Invalid SymusicCScore capsule header");
     }
+    // Move ownership out and mark the capsule consumed before importing so it stays single-use
+    // even if validation throws; OwnedCScore then releases `local` on any subsequent failure.
     SymusicCScore local{};
     symusic_c_score_move(&local, ptr);
     if (PyCapsule_SetName(capsule.ptr(), USED_C_SCORE_CAPSULE_NAME) != 0) {
@@ -248,6 +252,8 @@ void bind_score_type(nb::module_& m) {
 
     cls.def(
            "__init__",
+           // Parse args/kwargs manually to support deprecated Score(path, ttype=Tick) while
+           // raising targeted TypeErrors for misplaced positional arguments like Score(480).
            [](nb::pointer_and_handle<ScoreValue> self,
               const nb::args&                    args,
               const nb::kwargs&                  kwargs) {

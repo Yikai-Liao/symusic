@@ -38,6 +38,8 @@ namespace symusic::py {
                         nb::str    key(name.data(), name.size());
                         auto       array = nb::cast(to_numpy_array(std::move(std::get<I>(cols))));
                         if constexpr (std::same_as<symusic::detail::EventField<E, I>, bool>) {
+                            // extract_event_columns stores bools as u8 (0/1) to avoid vector<bool>
+                            // bit-packing; reinterpret zero-copy as np.bool_.
                             auto np  = nb::module_::import_("numpy");
                             out[key] = array.attr("view")(np.attr("bool_"));
                         } else {
@@ -89,15 +91,15 @@ template<ColumnEvent E, std::size_t I>
     const std::size_t n          = nb::cast<std::size_t>(arr_obj.attr("shape")[0]);
     nb::object        np         = nb::module_::import_("numpy");
 
-    // Plain empty Python sequences (e.g. `[]`) default to float64 in np.asarray; allow them
-    // for any column type while still rejecting explicitly typed wrong-dtype empty ndarrays.
+    // Plain empty Python sequences (e.g. `[]`) carry no numeric dtype (normalized to object),
+    // so accept them for any column while still rejecting typed wrong-dtype empty ndarrays.
     if (n == 0 && !nb::isinstance(raw_input, np.attr("ndarray"))) { return {}; }
 
     vec<ColVal> out;
     out.reserve(n);
 
     if constexpr (std::same_as<Field, bool>) {
-        // KeySignature.minor: strictly bool column (handles strided bool arrays too!).
+        // Strictly bool column (e.g. KeySignature.minor); strided inputs normalize below.
         if (kind == 'b') {
             const auto  view = contiguous_column<bool>(np, arr_obj, "bool_");
             const bool* data = view.data();
@@ -119,7 +121,7 @@ template<ColumnEvent E, std::size_t I>
             ("from_numpy column '" + std::string(col_name) + "' must have bool dtype").c_str()
         );
     } else if constexpr (std::integral<Field>) {
-        // Tick time/duration or musical integer: reject bool ('b') and float ('f')!
+        // Tick time/duration or musical integer: reject bool ('b'), float ('f'), and complex ('c').
         if (kind == 'b' || kind == 'f' || kind == 'c') {
             throw nb::type_error(("from_numpy column '" + std::string(col_name)
                                   + "' must have integer dtype, not bool or float")
@@ -184,7 +186,7 @@ template<ColumnEvent E, std::size_t I>
             ("from_numpy column '" + std::string(col_name) + "' must have integer dtype").c_str()
         );
     } else {
-        // Floating-point Quarter/Second time or duration: accept 'f', 'i', 'u'; reject 'b'!
+        // Floating-point Quarter/Second time or duration: accept 'f', 'i', 'u'; reject 'b' and 'c'.
         if (kind == 'b' || kind == 'c') {
             throw nb::type_error(("from_numpy column '" + std::string(col_name)
                                   + "' must have numeric dtype, not bool")
@@ -257,8 +259,8 @@ template<ColumnEvent E>
         }
     }
 
-    // Extract & validate every column before constructing any event, then move vec O(1) to flat
-    // PyVec.
+    // Validate every column before constructing events so failures never leave partial state,
+    // then move the built vector into a flat PyVec in O(1).
     auto validated = [&]<std::size_t... I>(std::index_sequence<I...>) {
         return std::make_tuple(
             extract_validated_column<E, I>(

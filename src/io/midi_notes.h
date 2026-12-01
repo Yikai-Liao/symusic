@@ -59,6 +59,8 @@ inline void check_non_negative_export_tick(const Tick::unit tick, const char* co
 }
 
 // FIFO NoteOn/NoteOff pairing per (channel, pitch) across program changes.
+// Common non-overlapping notes stay in the inline slot; overlapping same-pitch notes spill to
+// overflow_. Unmatched NoteOffs are ignored.
 class MidiNotePairing {
 public:
     using Handle = ScoreBuilder<MidiTrackKey>::NoteHandle;
@@ -127,6 +129,11 @@ inline void consume_midi_track(
         return builder.get_or_create_track(key, key.program, key.channel == 9u);
     };
 
+    // Buffer Bank Select (CC0/CC32) so same-tick bank selects before a ProgramChange attach to
+    // the new (channel, program) track. Flushed on NoteOn, NoteOff, ProgramChange (earlier-tick
+    // before switching program, same-tick after), ControlChange (earlier-tick on any CC, same-tick
+    // on non-bank CC), PitchBend, and end of track; PolyphonicAfterTouch and ChannelAfterTouch
+    // (and meta/SysEx events) do not flush it.
     const auto flush_bank = [&](const u8 channel) {
         auto& pending = pending_bank[channel];
         if (pending.empty()) { return; }
@@ -155,6 +162,7 @@ inline void consume_midi_track(
                 const u8 pitch = checked_midi7_byte("pitch", on->pitch, clamp);
                 const u8 vel   = checked_midi7_byte("velocity", on->velocity, clamp);
                 flush_bank(ch);
+                // MIDI treats NoteOn with velocity 0 as NoteOff.
                 if (ch_msg->is_note_off()) {
                     pairing.close_note(ch, pitch, cur_tick, builder);
                 } else {
@@ -324,6 +332,7 @@ inline void write_score_meta_track(minimidi::MidiFileWriter& writer, const Score
         }
     }
 
+    // Preserve list order within (tick, rank) so same-tick Tempo precedence (last wins) survives.
     std::stable_sort(items.begin(), items.end(), [](const MetaItem& lhs, const MetaItem& rhs) {
         return std::tie(lhs.tick, lhs.rank) < std::tie(rhs.tick, rhs.rank);
     });
@@ -373,6 +382,7 @@ inline bool write_instrument_track(
     // Complete deterministic same-tick order (semantics.md#midi-export):
     // 0: TrackName (t=0) -> 1: Lyric -> 2: BankSelect (CC0/CC32) -> 3: ProgramChange ->
     // 4: other ControlChange -> 5: PitchBend -> 6: NoteOff -> 7: NoteOn
+    // NoteOff precedes NoteOn so a touching note's off cannot close a re-struck same pitch.
     enum class EventKind : u8 {
         TrackName     = 0,
         Lyric         = 1,
@@ -405,7 +415,8 @@ inline bool write_instrument_track(
         }
     }
 
-    // Initial ProgramChange at tick 0, plus re-emission at every tick t > 0 with CC0/CC32.
+    // MIDI applies Bank Select (CC0/CC32) on the following ProgramChange, so re-emit it
+    // at every tick t > 0 with a bank select (t == 0 always gets the initial ProgramChange).
     vec<u32> bank_select_ticks;
     for (std::size_t i = 0; i < track.controls.size(); ++i) {
         const auto& cc = track.controls[i];
@@ -440,6 +451,7 @@ inline bool write_instrument_track(
         items.push_back({start_t, EventKind::NoteOn, i});
     }
 
+    // Check before pushing TrackName/ProgramChange so tracks with no exportable events are omitted.
     if (items.empty()) { return false; }
     if (!track.name.empty()) {
         validate_midi_text(track.name, "track name");

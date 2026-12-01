@@ -87,6 +87,7 @@ public:
             from_times_.push_back(static_cast<f64>(t.time));
             mspqs_.push_back(static_cast<f64>(t.mspq));
         }
+        // Trailing +infinity sentinel lets upper_bound lookups clamp to [0, count - 1] cleanly.
         from_times_.push_back(std::numeric_limits<f64>::infinity());
 
         // Integrate seconds and quarters in f64 outward from the origin.
@@ -141,6 +142,7 @@ public:
             return time;
         } else {
             if (time < from_times_.front()) {
+                // Times before the earliest tempo event extrapolate backward at 120 qpm.
                 const f64 q_per_sec = 1000000.0 / static_cast<f64>(DEFAULT_MSPQ);
                 return quarter_times_.front() + q_per_sec * (time - from_times_.front());
             }
@@ -249,8 +251,8 @@ template<TType To, TType From, template<class> class Event, std::ranges::input_r
     return out;
 }
 
-// Convert Note events by mapping onset and end independently
-// (semantics.md#converting-between-units).
+// Convert Note events by mapping onset and end independently so boundaries stay aligned across
+// tempo changes without cumulative rounding drift (semantics.md#converting-between-units).
 template<TType To, TType From, std::ranges::input_range R>
     requires std::same_as<std::ranges::range_value_t<R>, Note<From>>
 [[nodiscard]] inline vec<Note<To>> convert_note_events(
@@ -275,7 +277,7 @@ template<TType To, TType From, std::ranges::input_range R>
         const f64 start_in = static_cast<f64>(note.time);
         f64       end_in{};
         if constexpr (std::same_as<From, Tick>) {
-            // Check 32-bit tick end overflow explicitly per semantics.md.
+            // Check 32-bit tick end overflow explicitly; float units sum in f64 to avoid f32 drift.
             end_in = static_cast<f64>(note.end());
         } else {
             end_in = start_in + static_cast<f64>(note.duration);
@@ -287,6 +289,7 @@ template<TType To, TType From, std::ranges::input_range R>
         if constexpr (std::same_as<To, Tick>) {
             dur_out = sub_time<i32>(end_out, start_out);
         } else if constexpr (std::same_as<To, From>) {
+            // Preserve duration verbatim on same-unit float identity to avoid subtraction drift.
             dur_out = note.duration;
         } else {
             dur_out = checked_f32(
@@ -308,7 +311,7 @@ template<TType To, TType From, std::ranges::input_range R>
 template<TType To, TType From>
 [[nodiscard]] inline auto make_unit_mapper(const i32 tpq, const auto& tempos) {
     if constexpr (std::same_as<To, From>) {
-        // Same-unit identity: validates finiteness without touching tempos.
+        // Same-unit identity: validates finiteness without touching tpq or tempos.
         return [](const f64 time) -> typename To::unit {
             if constexpr (std::same_as<To, Tick>) {
                 return round_to_i32(time);

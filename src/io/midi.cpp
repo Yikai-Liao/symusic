@@ -45,6 +45,7 @@ Score<Tick> parse_midi_tick(const std::span<const u8> bytes, const MidiReadOptio
             detail::consume_midi_track(track_reader, builder, clamp);
         }
         return std::move(builder).finish();
+        // Rethrow our own ParseError/overflow_error verbatim; translate minimidi parse failures.
     } catch (const ParseError&) { throw; } catch (const std::overflow_error&) {
         throw;
     } catch (const minimidi::ParseError& err) { throw ParseError(err.what()); }
@@ -60,6 +61,8 @@ vec<u8> encode_midi_tick(const Score<Tick>& score) {
 
     minimidi::MidiFileWriter writer(1u, static_cast<u32>(tpq));
     detail::write_score_meta_track(writer, score);
+    // GM reserves channel 9 for drums; melodic tracks cycle through the other 15 channels,
+    // advancing only when emitted so omitted empty tracks do not shift channel assignments.
     constexpr std::array<u8, 15> MELODIC_CHANNELS{
         0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15
     };
