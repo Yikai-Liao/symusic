@@ -70,7 +70,7 @@ if(NOT TARGET minimidi::minimidi)
         FetchContent_Declare(
             minimidi
             GIT_REPOSITORY https://github.com/lzqlzzq/minimidi.git
-            GIT_TAG e0a3c83a09f857d9e397cfbf5ebd68ad432b1522
+            GIT_TAG a0827c896f69f10d08366ebc20bc5075b478ff4b
         )
         FetchContent_MakeAvailable(minimidi)
     endif()
