@@ -197,6 +197,9 @@ def public_helpers(synth: Synthesizer, audio: NDArray[np.float32]) -> None:
     assert_type(get_include(), str)
     assert_type(download_soundfont(), Path)
     assert_type(skill.path(), Path)
+    assert_type(ticks.to_bytes(), bytes)
+    assert_type(Score.from_bytes(ticks.to_bytes()), Score[Any])
+    assert_type(Score.from_bytes(ticks.to_bytes(), ttype=Quarter), Score[Quarter])
     assert_type(ticks.__symusic_c_score__(), object)
     assert_type(Score.from_c_score(ticks), Score[Any])
     warn_cls: type[UserWarning] = ABCConversionWarning

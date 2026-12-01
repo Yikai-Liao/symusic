@@ -24,6 +24,7 @@
 
 #include "deepcopy.h"
 #include "repr.h"
+#include "syms_io.h"
 #include "unit_value.h"
 #include "zpp_pickle.h"
 
@@ -431,6 +432,26 @@ void bind_score_type(nb::module_& m) {
                 "overflow: str = 'raise') -> Score"
             ),
             "Read a Standard MIDI File from a path or binary stream."
+        )
+        .def(
+            "to_bytes",
+            [](const ScoreValue& self) { return encode_py_score_bytes(self); },
+            nb::sig("def to_bytes(self) -> bytes"),
+            "Encode this score as SYMS bytes."
+        )
+        .def_static(
+            "from_bytes",
+            [](nb::handle data, nb::handle ttype) {
+                return wrap(decode_py_score_bytes(data, ttype));
+            },
+            "data"_a,
+            nb::kw_only(),
+            "ttype"_a = nb::none(),
+            nb::sig(
+                "def from_bytes(data: object, *, "
+                "ttype: type[Tick] | type[Quarter] | type[Second] | None = None) -> Score"
+            ),
+            "Decode SYMS bytes into a Score."
         )
         .def(
             "to_midi",
