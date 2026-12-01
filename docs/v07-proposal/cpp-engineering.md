@@ -93,7 +93,7 @@ symusic/
       track.h                   # Public single-param using Track<T = Tick> + derived pedals()
       score.h                   # Public single-param using Score<T = Tick> (read-only tpq(), MIDI I/O)
       ops.h                     # Free sort_tracks / sort_events / is_sorted
-      conversion.h              # Free convert_time / convert_times
+      conversion.h              # Free convert_time (point and batch overloads)
       soa.h                     # Header-only inline ColumnEvent + EventColumns<E> + events_from_columns
       pianoroll.h               # TrackPianoroll / ScorePianoroll (vec<u8>, O(1) take())
       audio.h                   # [NEW] Pure-MIT AudioBuffer, RenderOptions, to_wav/write_wav (replaces core synth.h)

@@ -401,7 +401,7 @@ template<TimeEvent E>
 template<TType To, TType From>
 [[nodiscard]] typename To::unit convert_time(time_input_t<From> time, const Score<From>& context);
 template<TType To, TType From>
-[[nodiscard]] vec<typename To::unit> convert_times(std::span<const typename From::unit> times, const Score<From>& context);
+[[nodiscard]] vec<typename To::unit> convert_time(std::span<const typename From::unit> times, const Score<From>& context);
 
 // Numeric events only (excludes TextEvent). ColumnValue<KeySignature<T>, 2> is u8 so std::vector<bool> never appears.
 template<typename E>

@@ -175,7 +175,7 @@ symusic/                              # pure-MIT static core (root LICENSE = MIT
       track.h                         # Single-param using Track<T = Tick> + derived pedals()
       score.h                         # Single-param using Score<T = Tick> (read-only tpq(), MIDI I/O)
       ops.h                           # Free sort_tracks / sort_events / is_sorted
-      conversion.h                    # Free convert_time / convert_times
+      conversion.h                    # Free convert_time (point and batch overloads)
       soa.h                           # Pure header-only ColumnEvent + EventColumns<E> + events_from_columns
       pianoroll.h                     # Copyable TrackPianoroll / ScorePianoroll (vec<u8>, O(1) take())
       audio.h                         # [NEW] Pure-MIT AudioBuffer, RenderOptions, to_wav/write_wav
@@ -692,7 +692,7 @@ template<TType To, TType From>
 );
 
 template<TType To, TType From>
-[[nodiscard]] vec<typename To::unit> convert_times(
+[[nodiscard]] vec<typename To::unit> convert_time(
     std::span<const typename From::unit> times, const Score<From>& context
 );
 

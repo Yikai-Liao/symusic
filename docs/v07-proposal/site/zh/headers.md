@@ -175,7 +175,7 @@ symusic/                              # 纯 MIT 静态核心（根 LICENSE = MIT
       track.h                         # 单参数 using Track<T = Tick> + 按需派生 pedals()
       score.h                         # 单参数 using Score<T = Tick>（只读 tpq()、MIDI I/O）
       ops.h                           # 自由函数 sort_tracks / sort_events / is_sorted
-      conversion.h                    # 自由函数 convert_time / convert_times
+      conversion.h                    # 自由函数 convert_time（单点与批量重载）
       soa.h                           # 纯头文件内联 ColumnEvent + EventColumns<E> + events_from_columns
       pianoroll.h                     # 可拷贝 TrackPianoroll / ScorePianoroll（vec<u8>，O(1) take()）
       audio.h                         # [新增] 纯 MIT AudioBuffer、RenderOptions、to_wav/write_wav
@@ -690,7 +690,7 @@ template<TType To, TType From>
 );
 
 template<TType To, TType From>
-[[nodiscard]] vec<typename To::unit> convert_times(
+[[nodiscard]] vec<typename To::unit> convert_time(
     std::span<const typename From::unit> times, const Score<From>& context
 );
 

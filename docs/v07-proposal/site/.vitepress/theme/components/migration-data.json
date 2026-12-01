@@ -752,8 +752,8 @@
     "cat": "C++ Core & Storage",
     "old": "convert<Second>(score)\nresample(score, 480)",
     "new": "score.to<Second>()\nscore.resample(480)",
-    "note": "自由函数 convert 与 resample 改为 Score<T> 成员函数；单点/批量速度表查询保留为自由函数 convert_time<To>(t, ctx) / convert_times<To>(ts, ctx)。",
-    "noteEn": "Free convert and resample functions become members on Score<T>; point/batch tempo-map queries stay free as convert_time<To>(t, ctx) / convert_times<To>(ts, ctx)."
+    "note": "自由函数 convert 与 resample 改为 Score<T> 成员函数；单点/批量速度表查询保留为自由函数 convert_time<To>(t, ctx) / convert_time<To>(ts, ctx)。",
+    "noteEn": "Free convert and resample functions become members on Score<T>; point/batch tempo-map queries stay free as convert_time<To>(t, ctx) / convert_time<To>(ts, ctx)."
   },
   {
     "lang": "C++",
@@ -814,7 +814,7 @@
     "sev": "C++ Core",
     "cat": "C++ Core & Storage",
     "old": "symusic::ops::*\nconvert_time_events(...)",
-    "new": "Member methods (score.clip, score.adjust_time, ...)\nFree symusic::sort_tracks / sort_events / is_sorted / convert_time / convert_times",
+    "new": "Member methods (score.clip, score.adjust_time, ...)\nFree symusic::sort_tracks / sort_events / is_sorted / convert_time (point and batch overloads)",
     "note": "移除 symusic::ops 子命名空间与 convert_time_events，统一为 Score/Track 成员函数与 symusic:: 顶层自由函数。",
     "noteEn": "Removes the symusic::ops sub-namespace and convert_time_events helper in favor of direct Score/Track members and top-level symusic:: free functions."
   },

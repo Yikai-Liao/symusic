@@ -400,7 +400,7 @@ template<TType T>     void sort_tracks(vec<Track<T>>& tracks, SortOrder = SortOr
 template<TimeEvent E> void sort_events(vec<E>& events, SortOrder = SortOrder::Ascending);
 template<TimeEvent E> [[nodiscard]] bool is_sorted(std::span<const E>, SortOrder = SortOrder::Ascending);
 template<TType To, TType From> [[nodiscard]] typename To::unit      convert_time(time_input_t<From>, const Score<From>&);
-template<TType To, TType From> [[nodiscard]] vec<typename To::unit> convert_times(std::span<const typename From::unit>, const Score<From>&);
+template<TType To, TType From> [[nodiscard]] vec<typename To::unit> convert_time(std::span<const typename From::unit>, const Score<From>&);
 ```
 
 </DetailBox>
