@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 #include "utils.h"
@@ -52,13 +53,16 @@ std::size_t add_checked(const std::size_t a, const std::size_t b) {
 }
 
 // The same section traversal sizes the arena and writes into it. Byte array allocation
-// supplies fundamental alignment, and each typed section is aligned before construction.
+// supplies fundamental alignment, and each typed section is aligned before use.
 class Arena {
 public:
     explicit Arena(std::byte* base = nullptr) : base_(base) {}
 
     template<typename Elem>
     Elem* array(const std::size_t count) {
+        static_assert(
+            std::is_trivially_copyable_v<Elem> && std::is_trivially_default_constructible_v<Elem>
+        );
         if (count == 0) { return nullptr; }
         std::size_t bytes = 0;
         if (symusic_c_mul_overflow(count, sizeof(Elem), &bytes) != 0) {
@@ -67,10 +71,9 @@ public:
         const auto aligned = align_up_checked(size_, alignof(Elem));
         size_              = add_checked(aligned, bytes);
         if (base_ == nullptr) { return nullptr; }
-        auto* result = reinterpret_cast<Elem*>(base_ + aligned);
-        // Construct genuine C ABI objects in the aligned section, including zeroed _pad fields.
-        std::uninitialized_value_construct_n(result, count);
-        return result;
+        // Return aligned uninitialized storage for trivial implicit-lifetime C ABI structs; callers
+        // initialize every field, including _pad.
+        return reinterpret_cast<Elem*>(base_ + aligned);
     }
 
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
@@ -125,7 +128,7 @@ SymusicCTexts pack_texts(const vec<TextEvent<T>>& events, std::size_t total, Are
     auto* offsets = arena.array<std::size_t>(events.size() + 1);
     auto* data    = arena.array<u8>(total);
     if (times != nullptr) {
-        // offsets[0] is already 0 from Arena::array value-construction.
+        offsets[0]         = 0;
         std::size_t cursor = 0;
         for (std::size_t i = 0; i < events.size(); ++i) {
             const auto& event = events[i];
@@ -142,18 +145,19 @@ SymusicCTexts pack_texts(const vec<TextEvent<T>>& events, std::size_t total, Are
 
 // Validate and copy numeric fields with the same field authority as event constructors.
 template<typename Elem, TimeEvent E>
-Elem* pack_events(const vec<E>& events, Arena& arena, auto&& encode) {
+Elem* pack_events(const vec<E>& events, Arena& arena, auto&& write) {
     auto* out = arena.array<Elem>(events.size());
     if (out != nullptr) {
-        for (std::size_t i = 0; i < events.size(); ++i) {
-            const E& event = events[i];
+        auto* dst = out;
+        for (const E& event : events) {
             [&]<std::size_t... I>(std::index_sequence<I...>) {
                 ((void)detail::checked_event_field<E, I>(
                      event.*std::get<I>(detail::event_fields<E>).second
                  ),
                  ...);
             }(std::make_index_sequence<detail::event_field_count<E>>{});
-            out[i] = encode(event);
+            write(*dst, event);
+            ++dst;
         }
     }
     return out;
@@ -206,94 +210,120 @@ vec<TextEvent<T>> import_texts(const SymusicCTexts& texts, const char* name) {
     }
 
     out.reserve(texts.count);
+    out.resize(texts.count);
     for (std::size_t i = 0; i < texts.count; ++i) {
         const auto        time  = decode_time<T>(texts.time_bits[i]);
         const std::size_t start = texts.utf8_offsets[i];
         const std::size_t len   = texts.utf8_offsets[i + 1] - start;
-        std::string       text;
+        auto&             event = out[i];
         if (len > 0) {
             const std::uint8_t* slice = texts.utf8_data + start;
             // Validate the individual slice so a code point cannot straddle two events.
             const std::string_view chars(reinterpret_cast<const char*>(slice), len);
             validate_text(chars, name);
-            text.assign(chars);
+            event.text.assign(chars);
         }
-        out.emplace_back(time, std::move(text));
+        event.time = detail::checked_event_field<TextEvent<T>, 0>(time);
     }
     return out;
 }
 
-template<typename E, typename Elem>
-vec<E> import_events(const Elem* ptr, const std::size_t count, const char* name, auto&& convert) {
+template<TimeEvent E, typename Elem>
+vec<E> import_events(const Elem* ptr, const std::size_t count, const char* name, auto&& read) {
     validate_typed_array(ptr, count, name);
     vec<E> out;
     out.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) { out.push_back(convert(ptr[i])); }
+    for (std::size_t i = 0; i < count; ++i) {
+        E event{};
+        read(event, ptr[i]);
+        out.push_back(event);
+    }
     return out;
 }
 
 template<TType T>
 SymusicCScore pack_score(const Score<T>& score, const vec<std::size_t>& text_sizes, Arena& arena) {
     SymusicCScore out{};
-    out.struct_size     = sizeof(SymusicCScore);
-    out.abi_version     = SYMUSIC_C_ABI_VERSION;
-    out.tpq             = score.tpq();
-    out.ttype           = ttype_code<T>();
-    auto* tracks        = arena.array<SymusicCTrack>(score.tracks.size());
-    out.tracks          = tracks;
-    out.track_count     = score.tracks.size();
-    out.tempos          = pack_events<SymusicCTempo>(score.tempos, arena, [](const auto& ev) {
-        return SymusicCTempo{encode_time<T>(ev.time), ev.mspq};
+    out.struct_size = sizeof(SymusicCScore);
+    out.abi_version = SYMUSIC_C_ABI_VERSION;
+    out.tpq         = score.tpq();
+    out.ttype       = ttype_code<T>();
+    out._pad[0]     = 0;
+    out._pad[1]     = 0;
+    out._pad[2]     = 0;
+    auto* tracks    = arena.array<SymusicCTrack>(score.tracks.size());
+    out.tracks      = tracks;
+    out.track_count = score.tracks.size();
+    out.tempos = pack_events<SymusicCTempo>(score.tempos, arena, [](auto& dst, const auto& ev) {
+        dst.time_bits = encode_time<T>(ev.time);
+        dst.mspq      = ev.mspq;
     });
     out.tempo_count     = score.tempos.size();
     out.time_signatures = pack_events<SymusicCTimeSignature>(
-        score.time_signatures, arena, [](const auto& ev) {
-            return SymusicCTimeSignature{encode_time<T>(ev.time), ev.numerator, ev.denominator, {}};
+        score.time_signatures, arena, [](auto& dst, const auto& ev) {
+            dst.time_bits   = encode_time<T>(ev.time);
+            dst.numerator   = ev.numerator;
+            dst.denominator = ev.denominator;
+            dst._pad[0]     = 0;
+            dst._pad[1]     = 0;
         }
     );
     out.time_signature_count = score.time_signatures.size();
-    out.key_signatures
-        = pack_events<SymusicCKeySignature>(score.key_signatures, arena, [](const auto& ev) {
-              return SymusicCKeySignature{
-                  encode_time<T>(ev.time), ev.fifths, static_cast<u8>(ev.minor), {}
-              };
-          });
+    out.key_signatures       = pack_events<SymusicCKeySignature>(
+        score.key_signatures, arena, [](auto& dst, const auto& ev) {
+            dst.time_bits = encode_time<T>(ev.time);
+            dst.fifths    = ev.fifths;
+            dst.minor     = static_cast<u8>(ev.minor);
+            dst._pad[0]   = 0;
+            dst._pad[1]   = 0;
+        }
+    );
     out.key_signature_count = score.key_signatures.size();
     out.markers             = pack_texts(score.markers, text_sizes.front(), arena);
 
     for (std::size_t i = 0; i < score.tracks.size(); ++i) {
-        const auto& src   = score.tracks[i];
-        auto*       name  = arena.array<char>(src.name.size());
-        const auto* notes = pack_events<SymusicCNote>(src.notes, arena, [](const auto& ev) {
-            return SymusicCNote{
-                encode_time<T>(ev.time), encode_time<T>(ev.duration), ev.pitch, ev.velocity, {}
-            };
-        });
+        const auto& src  = score.tracks[i];
+        auto*       name = arena.array<char>(src.name.size());
+        const auto* notes
+            = pack_events<SymusicCNote>(src.notes, arena, [](auto& dst, const auto& ev) {
+                  dst.time_bits     = encode_time<T>(ev.time);
+                  dst.duration_bits = encode_time<T>(ev.duration);
+                  dst.pitch         = ev.pitch;
+                  dst.velocity      = ev.velocity;
+                  dst._pad[0]       = 0;
+                  dst._pad[1]       = 0;
+              });
         const auto* controls
-            = pack_events<SymusicCControl>(src.controls, arena, [](const auto& ev) {
-                  return SymusicCControl{encode_time<T>(ev.time), ev.number, ev.value, {}};
+            = pack_events<SymusicCControl>(src.controls, arena, [](auto& dst, const auto& ev) {
+                  dst.time_bits = encode_time<T>(ev.time);
+                  dst.number    = ev.number;
+                  dst.value     = ev.value;
+                  dst._pad[0]   = 0;
+                  dst._pad[1]   = 0;
               });
         const auto* bends
-            = pack_events<SymusicCPitchBend>(src.pitch_bends, arena, [](const auto& ev) {
-                  return SymusicCPitchBend{encode_time<T>(ev.time), ev.value};
+            = pack_events<SymusicCPitchBend>(src.pitch_bends, arena, [](auto& dst, const auto& ev) {
+                  dst.time_bits = encode_time<T>(ev.time);
+                  dst.value     = ev.value;
               });
         const auto lyrics = pack_texts(src.lyrics, text_sizes[i + 1], arena);
         if (tracks != nullptr) {
             validate_text(src.name, "track name");
             (void)detail::checked_int_range<u8>(src.program, 0, 127, "program");
             if (name != nullptr) { std::memcpy(name, src.name.data(), src.name.size()); }
-            tracks[i]
-                = {name,
-                   src.name.size(),
-                   src.program,
-                   static_cast<u8>(src.is_drum),
-                   notes,
-                   src.notes.size(),
-                   controls,
-                   src.controls.size(),
-                   bends,
-                   src.pitch_bends.size(),
-                   lyrics};
+            auto& track = tracks[i];
+            std::memset(&track, 0, sizeof(track));
+            track.name             = name;
+            track.name_len         = src.name.size();
+            track.program          = src.program;
+            track.is_drum          = static_cast<u8>(src.is_drum);
+            track.notes            = notes;
+            track.note_count       = src.notes.size();
+            track.controls         = controls;
+            track.control_count    = src.controls.size();
+            track.pitch_bends      = bends;
+            track.pitch_bend_count = src.pitch_bends.size();
+            track.lyrics           = lyrics;
         }
     }
     return out;
@@ -400,35 +430,51 @@ Score<T> score_from_c_score(const SymusicCScore& c) {
         );
     }
 
-    auto tempos = import_events<Tempo<T>>(c.tempos, c.tempo_count, "tempos", [](const auto& ev) {
-        return Tempo<T>::from_mspq(decode_time<T>(ev.time_bits), ev.mspq);
-    });
+    auto tempos
+        = import_events<Tempo<T>>(c.tempos, c.tempo_count, "tempos", [](auto& dst, const auto& ev) {
+              dst.time = detail::checked_event_field<Tempo<T>, 0>(decode_time<T>(ev.time_bits));
+              dst.mspq = detail::checked_event_field<Tempo<T>, 1>(ev.mspq);
+          });
     auto time_signatures = import_events<TimeSignature<T>>(
-        c.time_signatures, c.time_signature_count, "time_signatures", [](const auto& ev) {
-            return TimeSignature<T>(decode_time<T>(ev.time_bits), ev.numerator, ev.denominator);
+        c.time_signatures,
+        c.time_signature_count,
+        "time_signatures",
+        [](auto& dst, const auto& ev) {
+            using E         = TimeSignature<T>;
+            dst.time        = detail::checked_event_field<E, 0>(decode_time<T>(ev.time_bits));
+            dst.numerator   = detail::checked_event_field<E, 1>(ev.numerator);
+            dst.denominator = detail::checked_event_field<E, 2>(ev.denominator);
         }
     );
     auto key_signatures = import_events<KeySignature<T>>(
-        c.key_signatures, c.key_signature_count, "key_signatures", [](const auto& ev) {
+        c.key_signatures, c.key_signature_count, "key_signatures", [](auto& dst, const auto& ev) {
             if (ev.minor > 1u) {
                 throw std::invalid_argument(
                     "key signature minor must be 0 or 1, got " + std::to_string(ev.minor)
                 );
             }
-            return KeySignature<T>(decode_time<T>(ev.time_bits), ev.fifths, ev.minor != 0u);
+            using E    = KeySignature<T>;
+            dst.time   = detail::checked_event_field<E, 0>(decode_time<T>(ev.time_bits));
+            dst.fifths = detail::checked_event_field<E, 1>(ev.fifths);
+            dst.minor  = detail::checked_event_field<E, 2>(ev.minor != 0u);
         }
     );
     auto markers = import_texts<T>(c.markers, "markers");
 
-    auto tracks = import_events<Track<T>>(c.tracks, c.track_count, "tracks", [](const auto& src) {
-        std::string name;
+    validate_typed_array(c.tracks, c.track_count, "tracks");
+    vec<Track<T>> tracks;
+    tracks.reserve(c.track_count);
+    tracks.resize(c.track_count);
+    for (std::size_t i = 0; i < c.track_count; ++i) {
+        const auto& src   = c.tracks[i];
+        auto&       track = tracks[i];
         if (src.name_len != 0) {
             if (src.name == nullptr) {
                 throw std::invalid_argument("track name is null with non-zero name_len");
             }
             const std::string_view chars(src.name, src.name_len);
             validate_text(chars, "track name");
-            name.assign(chars);
+            track.name.assign(chars);
         }
         if (src.is_drum > 1u) {
             throw std::invalid_argument(
@@ -436,29 +482,34 @@ Score<T> score_from_c_score(const SymusicCScore& c) {
             );
         }
 
-        Track<T> track(std::move(name), src.program, src.is_drum != 0u);
-        track.notes
-            = import_events<Note<T>>(src.notes, src.note_count, "notes", [](const auto& ev) {
-                  return Note<T>(
-                      decode_time<T>(ev.time_bits),
-                      decode_time<T>(ev.duration_bits),
-                      ev.pitch,
-                      ev.velocity
-                  );
-              });
+        track.program = detail::checked_int_range<u8>(src.program, 0, 127, "program");
+        track.is_drum = src.is_drum != 0u;
+        track.notes   = import_events<Note<T>>(
+            src.notes, src.note_count, "notes", [](auto& dst, const auto& ev) {
+                using E      = Note<T>;
+                dst.time     = detail::checked_event_field<E, 0>(decode_time<T>(ev.time_bits));
+                dst.duration = detail::checked_event_field<E, 1>(decode_time<T>(ev.duration_bits));
+                dst.pitch    = detail::checked_event_field<E, 2>(ev.pitch);
+                dst.velocity = detail::checked_event_field<E, 3>(ev.velocity);
+            }
+        );
         track.controls = import_events<ControlChange<T>>(
-            src.controls, src.control_count, "controls", [](const auto& ev) {
-                return ControlChange<T>(decode_time<T>(ev.time_bits), ev.number, ev.value);
+            src.controls, src.control_count, "controls", [](auto& dst, const auto& ev) {
+                using E    = ControlChange<T>;
+                dst.time   = detail::checked_event_field<E, 0>(decode_time<T>(ev.time_bits));
+                dst.number = detail::checked_event_field<E, 1>(ev.number);
+                dst.value  = detail::checked_event_field<E, 2>(ev.value);
             }
         );
         track.pitch_bends = import_events<PitchBend<T>>(
-            src.pitch_bends, src.pitch_bend_count, "pitch_bends", [](const auto& ev) {
-                return PitchBend<T>(decode_time<T>(ev.time_bits), ev.value);
+            src.pitch_bends, src.pitch_bend_count, "pitch_bends", [](auto& dst, const auto& ev) {
+                using E   = PitchBend<T>;
+                dst.time  = detail::checked_event_field<E, 0>(decode_time<T>(ev.time_bits));
+                dst.value = detail::checked_event_field<E, 1>(ev.value);
             }
         );
         track.lyrics = import_texts<T>(src.lyrics, "lyrics");
-        return track;
-    });
+    }
 
     return Score<T>(
         c.tpq,
