@@ -30,6 +30,7 @@ import cross_wheels
         (["bindings/python/CMakeLists.txt"], {"python", "wheels"}),
         (["bindings/python/src/module.cpp"], {"python"}),
         (["bindings/python/python/symusic/__init__.py"], {"python"}),
+        (["packages/symusic-fluidsynth/src/fluid_synth.cpp"], set()),
         (["skills/symusic/references/files.md"], {"python", "docs", "wheels"}),
         (["src/score.cpp"], {"python", "cpp"}),
         (["CMakeLists.txt"], set(ci_changes.LANES)),

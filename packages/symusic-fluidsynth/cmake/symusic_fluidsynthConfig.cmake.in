@@ -1,0 +1,9 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+find_dependency(symusic CONFIG)
+
+include("${CMAKE_CURRENT_LIST_DIR}/symusic_fluidsynthTargets.cmake")
+
+check_required_components(symusic_fluidsynth)
