@@ -78,7 +78,68 @@ SYMUSIC_STATIC_ASSERT(ks_off_fifths, offsetof(SymusicCKeySignature, fifths) == 4
 SYMUSIC_STATIC_ASSERT(ks_off_minor, offsetof(SymusicCKeySignature, minor) == 5);
 SYMUSIC_STATIC_ASSERT(ks_off_pad, offsetof(SymusicCKeySignature, _pad) == 6);
 
+enum { PTR_SIZE = sizeof(void*) };
+SYMUSIC_STATIC_ASSERT(pointer_size, PTR_SIZE == 4 || PTR_SIZE == 8);
+SYMUSIC_STATIC_ASSERT(size_t_size, sizeof(size_t) == PTR_SIZE);
+
+SYMUSIC_STATIC_ASSERT(texts_size, sizeof(SymusicCTexts) == 4 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(texts_off_count, offsetof(SymusicCTexts, count) == 0);
+SYMUSIC_STATIC_ASSERT(texts_off_time_bits, offsetof(SymusicCTexts, time_bits) == PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(texts_off_utf8_data, offsetof(SymusicCTexts, utf8_data) == 2 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(
+    texts_off_utf8_offsets, offsetof(SymusicCTexts, utf8_offsets) == 3 * PTR_SIZE
+);
+
+SYMUSIC_STATIC_ASSERT(track_size, sizeof(SymusicCTrack) == 13 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(track_off_name, offsetof(SymusicCTrack, name) == 0);
+SYMUSIC_STATIC_ASSERT(track_off_name_len, offsetof(SymusicCTrack, name_len) == PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(track_off_program, offsetof(SymusicCTrack, program) == 2 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(track_off_is_drum, offsetof(SymusicCTrack, is_drum) == 2 * PTR_SIZE + 1);
+SYMUSIC_STATIC_ASSERT(track_off_notes, offsetof(SymusicCTrack, notes) == 3 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(track_off_note_count, offsetof(SymusicCTrack, note_count) == 4 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(track_off_controls, offsetof(SymusicCTrack, controls) == 5 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(
+    track_off_control_count, offsetof(SymusicCTrack, control_count) == 6 * PTR_SIZE
+);
+SYMUSIC_STATIC_ASSERT(track_off_pitch_bends, offsetof(SymusicCTrack, pitch_bends) == 7 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(
+    track_off_pitch_bend_count, offsetof(SymusicCTrack, pitch_bend_count) == 8 * PTR_SIZE
+);
+SYMUSIC_STATIC_ASSERT(track_off_lyrics, offsetof(SymusicCTrack, lyrics) == 9 * PTR_SIZE);
+
+SYMUSIC_STATIC_ASSERT(score_size, sizeof(SymusicCScore) == 16 + 15 * PTR_SIZE);
 SYMUSIC_STATIC_ASSERT(score_off_size, offsetof(SymusicCScore, struct_size) == 0);
+SYMUSIC_STATIC_ASSERT(score_off_abi_version, offsetof(SymusicCScore, abi_version) == PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(score_off_flags, offsetof(SymusicCScore, flags) == PTR_SIZE + 4);
+SYMUSIC_STATIC_ASSERT(score_off_tpq, offsetof(SymusicCScore, tpq) == PTR_SIZE + 8);
+SYMUSIC_STATIC_ASSERT(score_off_ttype, offsetof(SymusicCScore, ttype) == PTR_SIZE + 12);
+SYMUSIC_STATIC_ASSERT(score_off_pad, offsetof(SymusicCScore, _pad) == PTR_SIZE + 13);
+SYMUSIC_STATIC_ASSERT(score_off_tracks, offsetof(SymusicCScore, tracks) == 16 + PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(
+    score_off_track_count, offsetof(SymusicCScore, track_count) == 16 + 2 * PTR_SIZE
+);
+SYMUSIC_STATIC_ASSERT(score_off_tempos, offsetof(SymusicCScore, tempos) == 16 + 3 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(
+    score_off_tempo_count, offsetof(SymusicCScore, tempo_count) == 16 + 4 * PTR_SIZE
+);
+SYMUSIC_STATIC_ASSERT(
+    score_off_time_signatures, offsetof(SymusicCScore, time_signatures) == 16 + 5 * PTR_SIZE
+);
+SYMUSIC_STATIC_ASSERT(
+    score_off_time_signature_count,
+    offsetof(SymusicCScore, time_signature_count) == 16 + 6 * PTR_SIZE
+);
+SYMUSIC_STATIC_ASSERT(
+    score_off_key_signatures, offsetof(SymusicCScore, key_signatures) == 16 + 7 * PTR_SIZE
+);
+SYMUSIC_STATIC_ASSERT(
+    score_off_key_signature_count, offsetof(SymusicCScore, key_signature_count) == 16 + 8 * PTR_SIZE
+);
+SYMUSIC_STATIC_ASSERT(score_off_markers, offsetof(SymusicCScore, markers) == 16 + 9 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(score_off_release, offsetof(SymusicCScore, release) == 16 + 13 * PTR_SIZE);
+SYMUSIC_STATIC_ASSERT(
+    score_off_private_data, offsetof(SymusicCScore, private_data) == 16 + 14 * PTR_SIZE
+);
 
 static int test_layout_and_alignment(void) {
     CHECK(SYMUSIC_ALIGNOF_DECL(time_bits) == 4);
