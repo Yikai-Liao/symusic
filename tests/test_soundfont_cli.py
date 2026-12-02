@@ -248,7 +248,7 @@ def test_cli_version_plain_and_json() -> None:
     plain = runner.invoke(_cli.cli, ["version"])
     assert plain.exit_code == _cli.EXIT_OK
     assert "symusic " in plain.output
-    assert "c_abi: v1" in plain.output
+    assert "syms: v1" in plain.output
 
     as_json = runner.invoke(_cli.cli, ["version", "--json"])
     assert as_json.exit_code == _cli.EXIT_OK
@@ -258,10 +258,10 @@ def test_cli_version_plain_and_json() -> None:
     assert data["version"]
     assert isinstance(data["python"], str)
     assert "." in data["python"]
-    assert data["cAbiVersion"] == 1
+    assert data["symsVersion"] == 1
     assert isinstance(data["backends"]["fluidsynth"], bool)
     assert isinstance(data["backends"]["abc"], bool)
-    assert Path(data["includeDir"]).is_absolute()
+    assert "includeDir" not in data
 
 
 def test_cli_skill_show_path_and_install(

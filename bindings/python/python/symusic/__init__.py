@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from importlib import import_module
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 from symusic._abc import ABCConversionWarning
@@ -56,7 +55,6 @@ __all__ = [
     "TrackList",
     "__version__",
     "download_soundfont",
-    "get_include",
     "skill",
     "to_wav",
     "write_wav",
@@ -78,15 +76,6 @@ class Synthesizer(Protocol):
         sample_frames: int | None = None,
         tail_seconds: float = 1.0,
     ) -> NDArray[np.float32]: ...
-
-
-def get_include() -> str:
-    """Return the include directory containing ``symusic/c_score_abi.h``."""
-    include = Path(__file__).resolve().parent / "include"
-    if not (include / "symusic" / "c_score_abi.h").is_file():
-        msg = f"C ABI header not found under {include}; reinstall symusic"
-        raise FileNotFoundError(msg)
-    return str(include)
 
 
 def __getattr__(name: str) -> Any:

@@ -14,7 +14,7 @@
 namespace symusic {
 
 // Numeric events inherit empty TimeStamp<T> with `time` as the first data member, preserving
-// std::is_standard_layout_v and std::is_trivially_copyable_v for SoA/C-ABI copies.
+// std::is_standard_layout_v and std::is_trivially_copyable_v for SoA copies.
 
 /** Timed musical note event. */
 template<TType T = Tick>

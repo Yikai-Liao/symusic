@@ -1,6 +1,6 @@
 # Shared Semantics
 
-Rules that every symusic binding reproduces: the C++20 core, the Python package, the frozen `v1` C ABI, and the TypeScript/Wasm and Go bindings that follow. A binding that disagrees with this contract has a bug.
+Rules that every symusic binding reproduces: the C++20 core, the Python package, and the TypeScript/Wasm and Go bindings that follow. A binding that disagrees with this contract has a bug.
 
 ## Time units and precision
 
@@ -129,11 +129,11 @@ Because `ControlChange` sorts stably by `time` alone (neither `number` nor `valu
 ## Copies and references
 
 - Events, tracks and scores compare by value, including their time unit.
-- Reference-semantic bindings (Python via `pyvec v0.2`, JS/TS via native JS object references) allow the same event, track, or container handle to appear in multiple slots, while value-semantic bindings (C++, Go, C ABI) copy elements by value. Across reference-semantic bindings, every operation follows one closed aliasing table:
+- Reference-semantic bindings (Python via `pyvec v0.2`, JS/TS via native JS object references) allow the same event, track, or container handle to appear in multiple slots, while value-semantic bindings (C++, Go) copy elements by value. Across reference-semantic bindings, every operation follows one closed aliasing table:
 
 | Operation | Aliasing & identity contract |
 |---|---|
-| Counting (`len`, `note_count`), `pianoroll`, `render`, MIDI / C ABI export | **Per slot** — two slots pointing to the same `Note` count/render/export twice; MIDI and C ABI exports are value snapshots that intentionally drop alias identity. |
+| Counting (`len`, `note_count`), `pianoroll`, `render`, MIDI / SYMS export | **Per slot** — two slots pointing to the same `Note` count/render/export twice; MIDI and SYMS exports are value snapshots that intentionally drop alias identity. |
 | `shift_time`, `shift_pitch`, `shift_velocity` | **Once per unique reachable handle** (with atomic rollback on any range/overflow failure). |
 | `sort()` | **Once per unique underlying container** (two tracks sharing one `EventList` sort it once). |
 | `filtered(pred)` (Python) / `filter(pred)` (JS) | Returns a **new container sharing the selected element handles**. |
@@ -141,7 +141,7 @@ Because `ControlChange` sorts stably by `time` alone (neither `number` nor `valu
 | Returning transforms (`clip`, `adjust_time`, `to`, `resample`) | **Detached from source with fresh independent elements** (no internal alias sharing in the returned value, even when nothing changes). |
 | `pickle` (Python) | **Same-version value snapshot** (containers as SYMS bytes, single events as constructor arguments; intentionally drops alias identity; a container from another SYMS version raises `ValueError`; no cross-version compatibility promise). |
 
-- In a binding that hands out references into lists (Python via `pyvec`, and JS/TS via native JS object references), a reference keeps pointing at the same element through sorting, insertion and deletion of other elements, and an element removed from its list stays valid and keeps its values. Value-semantic bindings (C++, Go, C ABI) copy elements by value and never hand out a reference that silently moves to another element.
+- In a binding that hands out references into lists (Python via `pyvec`, and JS/TS via native JS object references), a reference keeps pointing at the same element through sorting, insertion and deletion of other elements, and an element removed from its list stays valid and keeps its values. Value-semantic bindings (C++, Go) copy elements by value and never hand out a reference that silently moves to another element.
 
 ## MIDI export
 

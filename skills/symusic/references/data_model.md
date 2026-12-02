@@ -1,6 +1,6 @@
 # Data model
 
-A `Score` holds global events and a `TrackList` of `Track` objects; each `Track` holds the events of one part. Every object has a time unit (`Tick`, `Quarter` or `Second`), described in [time_units.md](time_units.md). How these objects map to MIDI, ABC, pickle and the C ABI is in [files.md](files.md).
+A `Score` holds global events and a `TrackList` of `Track` objects; each `Track` holds the events of one part. Every object has a time unit (`Tick`, `Quarter` or `Second`), described in [time_units.md](time_units.md). How these objects map to MIDI, ABC, pickle and SYMS is in [files.md](files.md).
 
 ## Score
 
@@ -22,7 +22,7 @@ The global lists apply to every track. Create a score with:
 | `Score.from_midi(data, *, ttype=Tick, overflow="raise")` | Load MIDI from bytes |
 | `Score.read_abc(path_or_stream, *, ttype=Tick, tune=None)` | Load ABC from a path or UTF-8 text stream (`symusic[abc]`) |
 | `Score.from_abc(text, *, ttype=Tick, tune=None)` | Load ABC from a string (`symusic[abc]`) |
-| `Score.from_c_score(obj)` | Import from a `SymusicCScore` producer or `PyCapsule("symusic_c_score")` |
+| `Score.from_bytes(data, *, ttype=None)` | Decode SYMS bytes from `bytes` or any buffer; `ttype=None` keeps the stored unit |
 
 ## Track
 

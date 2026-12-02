@@ -52,7 +52,6 @@ def download_soundfont(
     cache_dir: os.PathLike[str] | None = None,
     force: bool = False,
 ) -> Path: ...
-def get_include() -> str: ...
 
 try:  # noqa: SIM105
     from symusic_fluidsynth import FluidSynth as FluidSynth

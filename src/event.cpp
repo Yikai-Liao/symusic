@@ -66,7 +66,7 @@ void throw_denominator_range_error() {
 
 }   // namespace detail
 
-// Layout invariants relied on by NumPy column copies and C ABI snapshot copies.
+// Layout invariants relied on by NumPy column copies.
 static_assert(std::is_standard_layout_v<Note<Tick>> && std::is_trivially_copyable_v<Note<Tick>>);
 static_assert(
     std::is_standard_layout_v<Note<Quarter>> && std::is_trivially_copyable_v<Note<Quarter>>

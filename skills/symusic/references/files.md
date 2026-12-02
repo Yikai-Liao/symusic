@@ -1,6 +1,6 @@
-# Files: MIDI, ABC, pickle and C ABI
+# Files: MIDI, ABC, pickle and SYMS
 
-symusic reads and writes Standard MIDI Files natively, pickles any object for same-version caching or multiprocessing, and exchanges scores through a frozen `v1` C99 ABI. ABC notation is available through the optional `symusic[abc]` package. The objects themselves are described in [data_model.md](data_model.md).
+symusic reads and writes Standard MIDI Files natively, pickles any object for same-version caching or multiprocessing, and exchanges scores with other native libraries as SYMS bytes. ABC notation is available through the optional `symusic[abc]` package. The objects themselves are described in [data_model.md](data_model.md).
 
 ## Loading and saving
 
@@ -83,16 +83,15 @@ assert restored == score
 
 [datasets.md](datasets.md) shows a multiprocessing pipeline.
 
-## C ABI interchange
+## Binary interchange (SYMS)
 
-symusic exposes a frozen `v1` C99 score snapshot protocol (`PyCapsule("symusic_c_score")`) so external C, C++, Rust or Go extensions (such as `symusic-fluidsynth`) can exchange scores without C++ ABI coupling or MIDI serialization:
+`Score.to_bytes()` and `Score.from_bytes(data, *, ttype=None)` write and read a score as SYMS bytes, a versioned pointer-free binary format. Companion packages such as `symusic-fluidsynth` receive scores this way, and caches can use it within one format version:
 
 ```python
-from symusic import Score, get_include
+from symusic import Score
 
 score = Score.read_midi("song.mid")
-capsule = score.__symusic_c_score__()
-rebuilt = Score.from_c_score(capsule)
+payload = score.to_bytes()
+rebuilt = Score.from_bytes(payload)
 assert rebuilt == score
-print(get_include())  # directory containing symusic/c_score_abi.h
 ```
