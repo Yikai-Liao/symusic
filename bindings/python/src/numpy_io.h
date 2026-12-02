@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -80,10 +81,14 @@ auto contiguous_column(nb::handle np, nb::handle arr, const char* dtype) {
 }
 
 inline vec<u8> normalize_bool_column(const bool* data, std::size_t size) {
-    const auto* bytes = reinterpret_cast<const u8*>(data);
-    vec<u8>     out;
+    vec<u8> out;
     out.reserve(size);
-    for (std::size_t i = 0; i < size; ++i) { out.push_back(bytes[i] != 0); }
+    for (std::size_t i = 0; i < size; ++i) {
+        // NumPy bool buffers can hold bytes other than 0 and 1, which a C++ bool cannot.
+        u8 byte;
+        std::memcpy(&byte, data + i, 1);
+        out.push_back(byte != 0);
+    }
     return out;
 }
 
