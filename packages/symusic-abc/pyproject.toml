@@ -1,0 +1,65 @@
+[build-system]
+requires = ["scikit-build-core>=0.10"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "symusic-abc"
+version = "0.7.0"
+description = "GPL-2.0-or-later ABC notation companion package for symusic (zero-temp-file memfs pipe bridge over abcmidi)."
+readme = { file = "README.md", content-type = "text/markdown" }
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Yikai Liao", email = "lyk-boya@outlook.com" },
+    { name = "Zhongqi Luo", email = "luozhongqi@mail.com" },
+    { name = "Nathan Fradet" },
+]
+keywords = ["abc", "midi", "music", "symusic", "abcmidi"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Sound/Audio :: MIDI",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
+[project.urls]
+Homepage = "https://github.com/Yikai-Liao/symusic"
+Repository = "https://github.com/Yikai-Liao/symusic.git"
+Issues = "https://github.com/Yikai-Liao/symusic/issues"
+
+[tool.scikit-build]
+cmake.version = ">=3.21"
+ninja.version = ">=1.11"
+wheel.packages = ["src/symusic_abc"]
+wheel.platlib = true
+wheel.py-api = "py3"
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+filterwarnings = ["error"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "F", "A", "B", "C4", "EM", "FA", "I", "ISC",
+    "PERF", "PIE", "PT", "PTH", "RET", "RSE", "RUF", "SIM", "TC", "TID", "UP", "W",
+]

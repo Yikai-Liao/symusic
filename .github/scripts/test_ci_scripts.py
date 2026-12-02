@@ -26,6 +26,8 @@ import cross_wheels
         (["tests/test_pickle.py"], {"python"}),
         (["tests/cpp/test_io.hpp"], {"cpp"}),
         (["python/symusic/factory.py"], {"python"}),
+        (["packages/symusic-abc/pyproject.toml"], set()),
+        (["packages/symusic-fluidsynth/src/fluid_synth.cpp"], set()),
         (["py_src/bindings/score.cpp"], {"python"}),
         (["py_src/CMakeLists.txt"], {"python", "wheels"}),
         (["skills/symusic/references/files.md"], {"python", "docs", "wheels"}),
