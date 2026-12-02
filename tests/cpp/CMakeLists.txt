@@ -1,4 +1,4 @@
-symusic_resolve_catch2()
+symusic_add_submodule(Catch2)
 
 # --- Core Catch2 unit test suite ---
 add_executable(symusic_test test_main.cpp)

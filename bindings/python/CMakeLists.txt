@@ -9,8 +9,8 @@ endif()
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module
     OPTIONAL_COMPONENTS Development.SABIModule)
 
-# pyvec v0.2 and nanobind live strictly inside SYMUSIC_BUILD_PYTHON.
-symusic_resolve_python_dependencies()
+symusic_add_submodule(nanobind)
+symusic_require_submodules(pyvec zpp_bits)
 
 # Directory scope covers both targets created below: _core and the static
 # library nanobind_add_module() adds for it.
@@ -42,10 +42,14 @@ nanobind_add_module(_core ${_symusic_nb_flags} NB_DOMAIN symusic
 )
 symusic_apply_warnings(_core)
 
-target_link_libraries(_core PRIVATE symusic::symusic pyvec::pyvec zpp_bits::zpp_bits)
+target_link_libraries(_core PRIVATE symusic::symusic)
 target_include_directories(_core PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${PROJECT_SOURCE_DIR}/src"
+)
+target_include_directories(_core SYSTEM PRIVATE
+    "${PROJECT_SOURCE_DIR}/3rdparty/pyvec/include"
+    "${PROJECT_SOURCE_DIR}/3rdparty/zpp_bits"
 )
 set_target_properties(_core PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
