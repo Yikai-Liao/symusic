@@ -22,7 +22,13 @@ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 # nanobind v3.1.0 headers use stdio declarations without including <cstdio>;
 # libc++ does not provide them transitively, so limited-API builds against it
 # fail. Upstream commit 942e75d fixes this; remove once nanobind tags it.
-add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/FIcstdio,SHELL:-include cstdio>>")
+# Python.h goes first because it redefines feature macros that newer glibc
+# headers set to other values (_POSIX_C_SOURCE), which is a warning.
+if(MSVC)
+    add_compile_options(/FIcstdio)
+else()
+    add_compile_options("SHELL:-include Python.h" "SHELL:-include cstdio")
+endif()
 
 set(_symusic_nb_flags NB_STATIC STABLE_ABI PROTECT_STACK NOSTRIP)
 
