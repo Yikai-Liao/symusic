@@ -416,13 +416,16 @@ private:
 template<TimeEvent E>
     requires FIXED_SIZE_RECORD<E>
 [[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE E read_record(const u8* const src) {
-    return [&]<std::size_t... I>(std::index_sequence<I...>) {
-        return make_event_from_validated<E>(
-            checked_event_field<E, I>(std::bit_cast<ColumnValue<E, I>>(
-                load_le<WireScalar<ColumnValue<E, I>>>(src + FIELD_OFFSET<E, I>)
-            ))...
-        );
+    // Assigning fields checks each value once; the constructors would check it again.
+    E event;
+    [&]<std::size_t... I>(std::index_sequence<I...>) {
+        ((event.*std::get<I>(event_fields<E>).second
+          = checked_event_field<E, I>(std::bit_cast<ColumnValue<E, I>>(
+              load_le<WireScalar<ColumnValue<E, I>>>(src + FIELD_OFFSET<E, I>)
+          ))),
+         ...);
     }(std::make_index_sequence<event_field_count<E>>{});
+    return event;
 }
 
 template<TimeEvent E>
