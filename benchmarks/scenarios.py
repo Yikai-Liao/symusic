@@ -110,36 +110,6 @@ def _():
     return lambda: symusic.Score.from_bytes(data)
 
 
-@scenario("abc_parse", 10)
-def _():
-    text = ABC.read_text(encoding="utf-8")
-    return lambda: symusic.Score.from_abc(text)
-
-
-@scenario("to_quarter", 100)
-def _():
-    score = _load(PIANO)
-    return lambda: score.to("quarter")
-
-
-@scenario("to_second", 60)
-def _():
-    score = _load(PIANO)
-    return lambda: score.to("second")
-
-
-@scenario("quarter_to_tick", 20)
-def _():
-    score = _load(PIANO).to("quarter")
-    return lambda: score.to("tick")
-
-
-@scenario("second_to_tick", 15)
-def _():
-    score = _load(PIANO).to("second")
-    return lambda: score.to("tick")
-
-
 @scenario("resample", 20)
 def _():
     score = _load(PIANO)
@@ -159,15 +129,6 @@ def _():
     return lambda: score.clip(end // 4, end)
 
 
-@scenario("trim", 100)
-def _():
-    track = _load(PIANO).tracks[0]
-    end = track.end() // 2
-    return lambda: track.trim(
-        end // 4, end, min_overlap=1, start_mode="truncate", end_mode="truncate"
-    )
-
-
 @scenario("adjust_time", 20)
 def _():
     score = _load(PIANO)
@@ -175,37 +136,6 @@ def _():
     original = [0, end // 3, end]
     adjusted = [0, end // 4, end]
     return lambda: score.adjust_time(original, adjusted)
-
-
-@scenario("sort", 40)
-def _():
-    score = _load(PIANO)
-    return lambda: score.sort(inplace=False)
-
-
-@scenario("track_shift_clip_sort", 2000)
-def _():
-    track = _load(MULTITRACK).tracks[0]
-    end = track.end() // 2
-
-    def run():
-        shifted = track.shift_time(240)
-        clipped = shifted.clip(0, end)
-        return clipped.sort(inplace=False)
-
-    return run
-
-
-@scenario("notes_to_numpy", 60)
-def _():
-    notes = _load(PIANO).tracks[0].notes
-    return lambda: notes.numpy()
-
-
-@scenario("notes_from_numpy", 150)
-def _():
-    arrays = _load(PIANO).tracks[0].notes.numpy()
-    return lambda: symusic.Note.from_numpy(**arrays)
 
 
 @scenario("pianoroll", 1)
