@@ -115,21 +115,33 @@ template<TType T, typename Fn>
 }
 
 template<std::integral Int>
-inline void store_le(u8* const dst, const Int value) noexcept {
-    using U = std::make_unsigned_t<Int>;
-    for (std::size_t i = 0; i < sizeof(Int); ++i) {
-        dst[i] = static_cast<u8>(static_cast<U>(value) >> (8 * i));
+[[nodiscard]] constexpr Int swap_to_little(const Int value) noexcept {
+    if constexpr (std::endian::native == std::endian::little || sizeof(Int) == 1) {
+        return value;
+    } else {
+        using U = std::make_unsigned_t<Int>;
+        U swapped{};
+        for (std::size_t i = 0; i < sizeof(Int); ++i) {
+            swapped = static_cast<U>(
+                swapped | static_cast<U>(((static_cast<U>(value) >> (8 * i)) & 0xFFu)
+                                         << (8 * (sizeof(Int) - 1 - i)))
+            );
+        }
+        return static_cast<Int>(swapped);
     }
 }
 
 template<std::integral Int>
+inline void store_le(u8* const dst, const Int value) noexcept {
+    const Int wire = swap_to_little(value);
+    std::memcpy(dst, &wire, sizeof(Int));
+}
+
+template<std::integral Int>
 [[nodiscard]] inline Int load_le(const u8* const src) noexcept {
-    using U = std::make_unsigned_t<Int>;
-    U value = 0;
-    for (std::size_t i = 0; i < sizeof(Int); ++i) {
-        value = static_cast<U>(value | static_cast<U>(static_cast<U>(src[i]) << (8 * i)));
-    }
-    return static_cast<Int>(value);
+    Int value;
+    std::memcpy(&value, src, sizeof(Int));
+    return swap_to_little(value);
 }
 
 // Wire form of a scalar field: integers as themselves, f32 times and durations as their bits.
@@ -148,6 +160,16 @@ inline constexpr std::size_t RECORD_SIZE = []<std::size_t... I>(std::index_seque
         + ...
     );
 }(std::make_index_sequence<event_field_count<E>>{});
+
+template<TimeEvent E>
+inline constexpr bool FIXED_SIZE_RECORD = !std::same_as<E, TextEvent<typename E::ttype>>;
+
+/** Byte offset of field `I` within a fixed-size record of `E`. */
+template<TimeEvent E, std::size_t I>
+    requires FIXED_SIZE_RECORD<E>
+inline constexpr std::size_t FIELD_OFFSET = []<std::size_t... J>(std::index_sequence<J...>) {
+    return (std::size_t{0} + ... + sizeof(WireScalar<ColumnValue<E, J>>));
+}(std::make_index_sequence<I>{});
 
 /** Encoded size of an empty track: name length, program, is_drum, and four list lengths. */
 inline constexpr std::size_t MIN_TRACK_SIZE = sizeof(u64) + 2 + 4 * sizeof(u64);
@@ -197,6 +219,13 @@ struct WriteSink {
         store_le(cursor, value);
         cursor += sizeof(Int);
     }
+    // Reserve `size` bytes for the caller to fill, so a list of fixed-size records advances
+    // the cursor once instead of once per field.
+    [[nodiscard]] u8* claim(const std::size_t size) noexcept {
+        u8* const start = cursor;
+        cursor += size;
+        return start;
+    }
     void put_string(const std::string_view text, const char* const field) {
         if (!is_valid_utf8(text)) [[unlikely]] {
             throw std::invalid_argument(std::string("SYMS ") + field + " must be valid UTF-8");
@@ -207,31 +236,41 @@ struct WriteSink {
     }
 };
 
-template<TimeEvent E, typename Sink>
-void put_event(Sink& sink, const E& event) {
+template<TimeEvent E, std::size_t I>
+[[nodiscard]] auto wire_field(const E& event) {
+    const auto column = static_cast<ColumnValue<E, I>>(
+        checked_event_field<E, I>(event.*std::get<I>(event_fields<E>).second)
+    );
+    return std::bit_cast<WireScalar<ColumnValue<E, I>>>(column);
+}
+
+template<TimeEvent E>
+    requires FIXED_SIZE_RECORD<E>
+void write_record(u8* const dst, const E& event) {
     [&]<std::size_t... I>(std::index_sequence<I...>) {
-        (
-            [&] {
-                const auto& value = event.*std::get<I>(event_fields<E>).second;
-                if constexpr (std::same_as<EventField<E, I>, std::string>) {
-                    sink.put_string(value, "text");
-                } else {
-                    const auto column
-                        = static_cast<ColumnValue<E, I>>(checked_event_field<E, I>(value));
-                    sink.put(std::bit_cast<WireScalar<ColumnValue<E, I>>>(column));
-                }
-            }(),
-            ...);
+        (store_le(dst + FIELD_OFFSET<E, I>, wire_field<E, I>(event)), ...);
     }(std::make_index_sequence<event_field_count<E>>{});
+}
+
+template<TType T, typename Sink>
+void put_text_event(Sink& sink, const TextEvent<T>& event) {
+    sink.put(wire_field<TextEvent<T>, 0>(event));
+    sink.put_string(event.text, "text");
 }
 
 template<TimeEvent E, typename Sink, typename Events>
 void put_events(Sink& sink, const Events& events) {
     sink.put(static_cast<u64>(events.size()));
-    if constexpr (Sink::SIZES_ONLY && !std::same_as<E, TextEvent<typename E::ttype>>) {
+    if constexpr (!FIXED_SIZE_RECORD<E>) {
+        for_each_item(events, [&](const E& event) { put_text_event(sink, event); });
+    } else if constexpr (Sink::SIZES_ONLY) {
         sink.skip_records(events.size(), RECORD_SIZE<E>);
     } else {
-        for_each_item(events, [&](const E& event) { put_event(sink, event); });
+        u8* dst = sink.claim(events.size() * RECORD_SIZE<E>);
+        for_each_item(events, [&](const E& event) {
+            write_record(dst, event);
+            dst += RECORD_SIZE<E>;
+        });
     }
 }
 
@@ -354,32 +393,32 @@ public:
 
     void finish() const;
 
+    [[nodiscard]] const u8* take(const std::size_t size, const char* const field) {
+        if (size > remaining()) [[unlikely]] { throw_truncated(field); }
+        const u8* const start = cursor_;
+        cursor_ += size;
+        return start;
+    }
+
 private:
     [[nodiscard]] std::size_t remaining() const noexcept {
         return static_cast<std::size_t>(end_ - cursor_);
     }
-    [[nodiscard]] const u8* take(std::size_t size, const char* field);
+    [[noreturn]] static void throw_truncated(const char* field);
 
     const u8* cursor_;
     const u8* end_;
 };
 
-template<TimeEvent E, std::size_t I>
-[[nodiscard]] EventField<E, I> get_field(Reader& reader) {
-    const char* const name = std::get<I>(event_fields<E>).first.data();
-    if constexpr (std::same_as<EventField<E, I>, std::string>) {
-        return reader.string(name);
-    } else {
-        return checked_event_field<E, I>(reader.template get<ColumnValue<E, I>>(name));
-    }
-}
-
 template<TimeEvent E>
-[[nodiscard]] E get_event(Reader& reader) {
+    requires FIXED_SIZE_RECORD<E>
+[[nodiscard]] E read_record(const u8* const src) {
     return [&]<std::size_t... I>(std::index_sequence<I...>) {
-        // Braced initialization reads the fields in order.
-        std::tuple<EventField<E, I>...> fields{get_field<E, I>(reader)...};
-        return make_event_from_validated<E>(std::move(std::get<I>(fields))...);
+        return make_event_from_validated<E>(checked_event_field<E, I>(
+            std::bit_cast<ColumnValue<E, I>>(
+                load_le<WireScalar<ColumnValue<E, I>>>(src + FIELD_OFFSET<E, I>)
+            )
+        )...);
     }(std::make_index_sequence<event_field_count<E>>{});
 }
 
@@ -388,7 +427,20 @@ template<TimeEvent E>
     const std::size_t count = reader.count(RECORD_SIZE<E>, field);
     vec<E>            events;
     events.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) { events.push_back(get_event<E>(reader)); }
+    if constexpr (FIXED_SIZE_RECORD<E>) {
+        // `count` already passed `count <= remaining / RECORD_SIZE`, so the product fits.
+        const u8* src = reader.take(count * RECORD_SIZE<E>, field);
+        for (std::size_t i = 0; i < count; ++i, src += RECORD_SIZE<E>) {
+            events.push_back(read_record<E>(src));
+        }
+    } else {
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto time
+                = checked_event_field<E, 0>(reader.template get<ColumnValue<E, 0>>("time"));
+            auto text = reader.string("text");
+            events.push_back(make_event_from_validated<E>(time, std::move(text)));
+        }
+    }
     return events;
 }
 

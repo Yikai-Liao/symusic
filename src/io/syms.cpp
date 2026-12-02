@@ -66,13 +66,8 @@ Header parse_header(const std::span<const u8> bytes, const std::optional<RootKin
     return Header{tpq, static_cast<WireTType>(raw_ttype), root};
 }
 
-const u8* Reader::take(const std::size_t size, const char* const field) {
-    if (size > remaining()) [[unlikely]] {
-        throw std::invalid_argument(std::string("SYMS buffer is truncated in ") + field);
-    }
-    const u8* const start = cursor_;
-    cursor_ += size;
-    return start;
+void Reader::throw_truncated(const char* const field) {
+    throw std::invalid_argument(std::string("SYMS buffer is truncated in ") + field);
 }
 
 std::size_t Reader::count(const std::size_t min_item_size, const char* const field) {
@@ -90,9 +85,7 @@ std::string Reader::string(const char* const field) {
     const u64 length = get<u64>(field);
     // Compare in u64 before narrowing: on a 32-bit size_t the cast below could wrap a huge
     // length into a small one that `take` would accept.
-    if (length > remaining()) [[unlikely]] {
-        throw std::invalid_argument(std::string("SYMS buffer is truncated in ") + field);
-    }
+    if (length > remaining()) [[unlikely]] { throw_truncated(field); }
     const std::string_view text(
         reinterpret_cast<const char*>(take(static_cast<std::size_t>(length), field)),
         static_cast<std::size_t>(length)
