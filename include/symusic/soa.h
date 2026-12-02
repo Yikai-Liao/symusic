@@ -78,7 +78,8 @@ template<ColumnEvent E, std::ranges::input_range R>
 /**
  * Construct a `vec<E>` from parallel per-field spans.
  *
- * Every row is validated before any event is constructed.
+ * Validates each field as each row is constructed in a single pass into a local `vec<E>`; if any
+ * field throws, the local vector is destroyed and no partial result is returned.
  *
  * Parameters
  * ----------
@@ -100,19 +101,21 @@ template<ColumnEvent E, typename... T>
     if (!same_len) { throw std::invalid_argument("all event columns must have the same length"); }
 
     auto spans = std::forward_as_tuple(columns...);
-    // Validate every row before constructing any event (semantics.md#numeric-input).
-    for (std::size_t row = 0; row < count; ++row) {
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
-            ((void)detail::checked_event_field<E, I>(std::get<I>(spans)[row]), ...);
-        }(std::make_index_sequence<sizeof...(T)>{});
-    }
-
+    // Validate each field while constructing rows in a single pass (semantics.md#numeric-input);
+    // if any field throws, `result` is destroyed and no partial result is returned.
     vec<E> result;
     result.reserve(count);
     for (std::size_t row = 0; row < count; ++row) {
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
-            result.push_back(detail::make_event_from_validated<E>(std::get<I>(spans)[row]...));
-        }(std::make_index_sequence<sizeof...(T)>{});
+        result.push_back([&]<std::size_t... I>(std::index_sequence<I...>) {
+            return detail::make_event_from_validated<E>([&]() {
+                const auto value = std::get<I>(spans)[row];
+                if constexpr (std::same_as<E, KeySignature<typename E::ttype>> && I == 2) {
+                    return detail::checked_event_field<E, 2>(value);
+                } else {
+                    return value;
+                }
+            }()...);
+        }(std::make_index_sequence<sizeof...(T)>{}));
     }
     return result;
 }

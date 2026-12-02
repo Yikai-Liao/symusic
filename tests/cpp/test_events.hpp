@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <deque>
 #include <limits>
@@ -12,7 +13,9 @@
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 
 #include "symusic.h"
 
@@ -305,6 +308,77 @@ TEST_CASE("EventColumns and events_from_columns", "[core][soa]") {
                 std::span<const f32>(bad_ft), std::span<const f32>(fd)
             ),
             std::invalid_argument
+        );
+    }
+}
+
+TEMPLATE_TEST_CASE(
+    "Float event column boundary values", "[core][soa]", symusic::Quarter, symusic::Second
+) {
+    using namespace symusic;
+    using Catch::Matchers::Message;
+
+    const auto from_columns = [](const f32 time, const f32 duration) {
+        return events_from_columns<Pedal<TestType>>(
+            std::span<const f32>(&time, 1), std::span<const f32>(&duration, 1)
+        );
+    };
+    const auto valid_durations = std::array{
+        0.0f, -0.0f, std::numeric_limits<f32>::denorm_min(), std::numeric_limits<f32>::max()
+    };
+    for (const f32 value : valid_durations) {
+        const auto events = from_columns(value, value);
+        REQUIRE(std::bit_cast<u32>(events.at(0).time) == std::bit_cast<u32>(value));
+        REQUIRE(std::bit_cast<u32>(events.at(0).duration) == std::bit_cast<u32>(value));
+    }
+
+    const auto negative_times = std::array{-1.0f, std::numeric_limits<f32>::lowest()};
+    const f32  inf            = std::numeric_limits<f32>::infinity();
+    for (const f32 value : negative_times) {
+        REQUIRE(from_columns(value, 0.0f).at(0).time == value);
+    }
+    for (const f32 value : {-1.0f, std::numeric_limits<f32>::lowest(), -inf}) {
+        REQUIRE_THROWS_MATCHES(
+            from_columns(0.0f, value),
+            std::invalid_argument,
+            Message("duration must be non-negative, got " + std::to_string(static_cast<f64>(value)))
+        );
+    }
+
+    const f32 nan = std::numeric_limits<f32>::quiet_NaN();
+    for (const f32 value : {inf, -inf, nan}) {
+        REQUIRE_THROWS_MATCHES(
+            from_columns(value, 0.0f), std::invalid_argument, Message("time must be finite")
+        );
+    }
+    for (const f32 value : {inf, nan}) {
+        REQUIRE_THROWS_MATCHES(
+            from_columns(0.0f, value), std::invalid_argument, Message("duration must be finite")
+        );
+    }
+}
+
+TEST_CASE("Time signature denominator column boundary values", "[core][soa]") {
+    using namespace symusic;
+    using Catch::Matchers::Message;
+
+    const auto from_columns = [](const u8 denominator) {
+        const i32 time      = 0;
+        const u8  numerator = 4;
+        return events_from_columns<TimeSignature<Tick>>(
+            std::span<const i32>(&time, 1),
+            std::span<const u8>(&numerator, 1),
+            std::span<const u8>(&denominator, 1)
+        );
+    };
+    for (const u8 value : std::array<u8, 8>{1, 2, 4, 8, 16, 32, 64, 128}) {
+        REQUIRE(from_columns(value).at(0).denominator == value);
+    }
+    for (const u8 value : std::array<u8, 3>{0, 129, 255}) {
+        REQUIRE_THROWS_MATCHES(
+            from_columns(value),
+            std::invalid_argument,
+            Message("denominator must be a power of 2 in [1, 128], got " + std::to_string(value))
         );
     }
 }
