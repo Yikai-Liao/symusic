@@ -15,11 +15,11 @@ namespace symusic::py {
 
 namespace {
 
-constexpr std::array<u8, 4> kSymzMagic = {'S', 'Y', 'M', 'Z'};
+constexpr std::array<u8, 4> SYMZ_MAGIC = {'S', 'Y', 'M', 'Z'};
 
 struct SymzHeader {
-    std::array<u8, 4> magic   = kSymzMagic;
-    u32               version = kSymzSchemaVersion;
+    std::array<u8, 4> magic   = SYMZ_MAGIC;
+    u32               version = SYMZ_SCHEMA_VERSION;
 };
 
 // The wire uses one byte for bool so malformed bool representations are checked before assignment.
@@ -55,15 +55,16 @@ auto archive_event(Archive& ar, E& event) {
 template<TimeEvent E>
 void validate_loaded_event(const E& event) {
     [&]<std::size_t... I>(std::index_sequence<I...>) {
-        const auto validate = [&]<std::size_t J>() {
-            using Field = detail::EventField<E, J>;
-            if constexpr (!std::same_as<Field, std::string> && !std::same_as<Field, bool>) {
-                static_cast<void>(detail::checked_event_field<E, J>(
-                    event.*std::get<J>(detail::event_fields<E>).second
-                ));
-            }
-        };
-        (validate.template operator()<I>(), ...);
+        (
+            [&]() {
+                using Field = detail::EventField<E, I>;
+                if constexpr (!std::same_as<Field, std::string> && !std::same_as<Field, bool>) {
+                    static_cast<void>(detail::checked_event_field<E, I>(
+                        event.*std::get<I>(detail::event_fields<E>).second
+                    ));
+                }
+            }(),
+            ...);
     }(std::make_index_sequence<detail::event_field_count<E>>{});
 }
 
@@ -89,7 +90,7 @@ constexpr std::size_t event_wire_minimum() {
 }
 
 // An empty track still has its name length, program, drum flag and four event counts.
-constexpr std::size_t kTrackWireMinimum = sizeof(u32) + 2 * sizeof(u8) + 4 * sizeof(u64);
+constexpr std::size_t TRACK_WIRE_MINIMUM = sizeof(u32) + 2 * sizeof(u8) + 4 * sizeof(u64);
 
 template<class Archive, class E>
 auto read_items(Archive& in, vec<E>& items, std::size_t minimum_size, auto&& decode) {
@@ -189,13 +190,13 @@ template<typename ReadFn>
 void decode_symz(const std::span<const u8> bytes, ReadFn&& read_body) {
     auto       in = zpp::bits::in(bytes);
     SymzHeader header{};
-    if (zpp::bits::failure(in(header.magic, header.version)) || header.magic != kSymzMagic) {
+    if (zpp::bits::failure(in(header.magic, header.version)) || header.magic != SYMZ_MAGIC) {
         throw std::invalid_argument("Invalid SYMZ pickle payload: missing SYMZ header");
     }
-    if (header.version != kSymzSchemaVersion) {
+    if (header.version != SYMZ_SCHEMA_VERSION) {
         throw std::invalid_argument(
             "Incompatible SYMZ pickle schema version: expected "
-            + std::to_string(kSymzSchemaVersion) + ", got " + std::to_string(header.version)
+            + std::to_string(SYMZ_SCHEMA_VERSION) + ", got " + std::to_string(header.version)
         );
     }
     if (zpp::bits::failure(read_body(in)) || in.position() != bytes.size()) {
@@ -259,7 +260,7 @@ template<TType T>
 PyVec<Track<T>> load_zpp_track_vec(const std::span<const u8> bytes) {
     vec<Track<T>> items;
     decode_symz(bytes, [&](auto& in) {
-        return read_items(in, items, kTrackWireMinimum, [](auto& ar, Track<T>& track) {
+        return read_items(in, items, TRACK_WIRE_MINIMUM, [](auto& ar, Track<T>& track) {
             return read_track(ar, track);
         });
     });
@@ -302,7 +303,7 @@ Score<T> load_zpp_score(const std::span<const u8> bytes) {
         if (auto rc = read_items(
                 in,
                 tracks,
-                kTrackWireMinimum,
+                TRACK_WIRE_MINIMUM,
                 [](auto& ar, Track<T>& track) { return read_track(ar, track); }
             );
             zpp::bits::failure(rc)) {
@@ -331,29 +332,27 @@ Score<T> load_zpp_score(const std::span<const u8> bytes) {
     return out;
 }
 
-// Explicit instantiations for all 8 events x 3 units, plus Track and Score x 3 units.
-#define SYMUSIC_INST_ZPP_EVENT(E, T)                                \
-    template vec<u8>     dump_zpp_event<E<T>>(const E<T>&);         \
-    template E<T>        load_zpp_event<E<T>>(std::span<const u8>); \
-    template vec<u8>     dump_zpp_event_vec<E<T>>(PyVec<E<T>>&);    \
-    template PyVec<E<T>> load_zpp_event_vec<E<T>>(std::span<const u8>);
+// Event type
+#define SYMUSIC_ZPP_EVENTS(X, T) \
+    X(Note<T>)                   \
+    X(Pedal<T>)                  \
+    X(ControlChange<T>)          \
+    X(PitchBend<T>)              \
+    X(TimeSignature<T>)          \
+    X(KeySignature<T>)           \
+    X(Tempo<T>)                  \
+    X(TextEvent<T>)
 
-#define SYMUSIC_INST_ZPP_UNITS(E)      \
-    SYMUSIC_INST_ZPP_EVENT(E, Tick)    \
-    SYMUSIC_INST_ZPP_EVENT(E, Quarter) \
-    SYMUSIC_INST_ZPP_EVENT(E, Second)
-
-SYMUSIC_INST_ZPP_UNITS(Note)
-SYMUSIC_INST_ZPP_UNITS(Pedal)
-SYMUSIC_INST_ZPP_UNITS(ControlChange)
-SYMUSIC_INST_ZPP_UNITS(PitchBend)
-SYMUSIC_INST_ZPP_UNITS(TimeSignature)
-SYMUSIC_INST_ZPP_UNITS(KeySignature)
-SYMUSIC_INST_ZPP_UNITS(Tempo)
-SYMUSIC_INST_ZPP_UNITS(TextEvent)
-
-#undef SYMUSIC_INST_ZPP_UNITS
-#undef SYMUSIC_INST_ZPP_EVENT
+#define SYMUSIC_ZPP_INSTANTIATE(E)                            \
+    template vec<u8>  dump_zpp_event<E>(const E&);            \
+    template E        load_zpp_event<E>(std::span<const u8>); \
+    template vec<u8>  dump_zpp_event_vec<E>(PyVec<E>&);       \
+    template PyVec<E> load_zpp_event_vec<E>(std::span<const u8>);
+SYMUSIC_ZPP_EVENTS(SYMUSIC_ZPP_INSTANTIATE, Tick)
+SYMUSIC_ZPP_EVENTS(SYMUSIC_ZPP_INSTANTIATE, Quarter)
+SYMUSIC_ZPP_EVENTS(SYMUSIC_ZPP_INSTANTIATE, Second)
+#undef SYMUSIC_ZPP_INSTANTIATE
+#undef SYMUSIC_ZPP_EVENTS
 
 template vec<u8>               dump_zpp_track<Tick>(const Track<Tick>&);
 template vec<u8>               dump_zpp_track<Quarter>(const Track<Quarter>&);

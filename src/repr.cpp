@@ -42,24 +42,25 @@ std::string format_event(const E& event) {
     std::string out(detail::event_name<E>);
     out += '(';
     [&]<std::size_t... I>(std::index_sequence<I...>) {
-        const auto append = [&]<std::size_t Index>() {
-            const auto [name, member] = std::get<Index>(detail::event_fields<E>);
-            if constexpr (Index != 0) { out += ", "; }
-            if constexpr (std::same_as<E, Tempo<T>>) {
-                if constexpr (Index == 1) { out += fmt::format("qpm={}, ", event.qpm()); }
-            }
-            out += name;
-            out += '=';
-            const auto& value = event.*member;
-            if constexpr (Index == 0 || (HasDuration<E> && Index == 1)) {
-                out += format_time(value);
-            } else if constexpr (std::same_as<E, TextEvent<T>>) {
-                out += fmt::format("'{}'", value);
-            } else {
-                out += fmt::format("{}", value);
-            }
-        };
-        (append.template operator()<I>(), ...);
+        (
+            [&]() {
+                const auto [name, member] = std::get<I>(detail::event_fields<E>);
+                if constexpr (I != 0) { out += ", "; }
+                if constexpr (std::same_as<E, Tempo<T>>) {
+                    if constexpr (I == 1) { out += fmt::format("qpm={}, ", event.qpm()); }
+                }
+                out += name;
+                out += '=';
+                const auto& value = event.*member;
+                if constexpr (I == 0 || (HasDuration<E> && I == 1)) {
+                    out += format_time(value);
+                } else if constexpr (std::same_as<E, TextEvent<T>>) {
+                    out += fmt::format("'{}'", value);
+                } else {
+                    out += fmt::format("{}", value);
+                }
+            }(),
+            ...);
     }(std::make_index_sequence<detail::event_field_count<E>>{});
     out += fmt::format(", ttype='{}')", ttype_name<T>());
     return out;

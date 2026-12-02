@@ -60,7 +60,7 @@ void sort_events(vec<E>& events, const SortOrder order) {
 
 template<TimeEvent E>
 bool is_sorted(const std::span<const E> events, const SortOrder order) {
-    return detail::is_sorted_range<E>(events, order);
+    return detail::is_sorted_by(events, detail::event_less<E>(order));
 }
 
 template class Score<Tick>;

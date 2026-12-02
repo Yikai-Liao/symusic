@@ -6,7 +6,7 @@
 
 namespace symusic::py {
 
-inline constexpr u32 kSymzSchemaVersion = 2U;
+inline constexpr u32 SYMZ_SCHEMA_VERSION = 2U;
 
 // Private SYMZ v2 binary pickle codec (bindings/python/ only; never exposed in C++ core).
 // Serializes events, event lists, Track, TrackList, and Score with an 8-byte "SYMZ" + v2 header,

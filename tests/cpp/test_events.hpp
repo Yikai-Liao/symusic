@@ -63,8 +63,8 @@ static_assert(!std::is_constructible_v<symusic::Tempo<symusic::Tick>, int, int>)
 static_assert(!std::is_aggregate_v<symusic::Tempo<symusic::Tick>>);
 
 // constexpr mspq_to_qpm works at compile time.
-constexpr symusic::f64 kDefaultQpm = symusic::Tempo<symusic::Tick>::mspq_to_qpm(500000);
-static_assert(kDefaultQpm == 120.0);
+constexpr symusic::f64 DEFAULT_QPM = symusic::Tempo<symusic::Tick>::mspq_to_qpm(500000);
+static_assert(DEFAULT_QPM == 120.0);
 
 }   // namespace
 

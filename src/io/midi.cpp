@@ -32,7 +32,7 @@ Score<Tick> parse_midi_tick(const std::span<const u8> bytes, const MidiReadOptio
         const auto* tpq_div = std::get_if<minimidi::TpqDivision>(&hdr.division);
         if (tpq_div == nullptr) { throw ParseError("SMPTE MIDI time division is not supported"); }
         if (tpq_div->ticks_per_quarter == 0u
-            || tpq_div->ticks_per_quarter > static_cast<u16>(detail::kMaxMidiTpq)) {
+            || tpq_div->ticks_per_quarter > static_cast<u16>(detail::MAX_MIDI_TPQ)) {
             throw ParseError(
                 "MIDI tpq must be in [1, 32767], got " + std::to_string(tpq_div->ticks_per_quarter)
             );
@@ -52,7 +52,7 @@ Score<Tick> parse_midi_tick(const std::span<const u8> bytes, const MidiReadOptio
 
 vec<u8> encode_midi_tick(const Score<Tick>& score) {
     const i32 tpq = score.tpq();
-    if (tpq < 1 || tpq > detail::kMaxMidiTpq) {
+    if (tpq < 1 || tpq > detail::MAX_MIDI_TPQ) {
         throw std::invalid_argument(
             "MIDI export requires tpq in [1, 32767], got " + std::to_string(tpq)
         );
@@ -60,15 +60,14 @@ vec<u8> encode_midi_tick(const Score<Tick>& score) {
 
     minimidi::MidiFileWriter writer(1u, static_cast<u32>(tpq));
     detail::write_score_meta_track(writer, score);
-
-    constexpr std::array<u8, 15> kMelodicChannels{
+    constexpr std::array<u8, 15> MELODIC_CHANNELS{
         0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15
     };
     std::size_t melodic_idx = 0;
 
     for (const Track<Tick>& track : score.tracks) {
         const u8 channel
-            = track.is_drum ? u8{9} : kMelodicChannels[melodic_idx % kMelodicChannels.size()];
+            = track.is_drum ? u8{9} : MELODIC_CHANNELS[melodic_idx % MELODIC_CHANNELS.size()];
         if (detail::write_instrument_track(writer, track, channel) && !track.is_drum) {
             ++melodic_idx;
         }

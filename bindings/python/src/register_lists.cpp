@@ -168,15 +168,11 @@ void collect_handles_from_iterable(
 }
 
 template<class E>
-const shared<E>* find_item_handle(nb::handle item) {
-    using Wrapper = WrapperForT<E>;
-    if (!nb::isinstance<Wrapper>(item)) { return nullptr; }
-    return nb::cast<const Wrapper&>(item).template find<typename E::ttype>();
-}
-
-template<class E>
 auto matches_item(nb::handle item) {
-    const auto* handle = find_item_handle<E>(item);
+    using Wrapper      = WrapperForT<E>;
+    const auto* handle = nb::isinstance<Wrapper>(item) ?
+                             nb::cast<const Wrapper&>(item).template find<typename E::ttype>() :
+                             nullptr;
     const E*    target = handle ? handle->get() : nullptr;
     return [target](const E& element) {
         return target && (std::addressof(element) == target || element == *target);
@@ -213,7 +209,7 @@ void extend_list(const ListValue& list, nb::handle items) {
 template<class E>
 auto default_list_less(SortOrder order) {
     if constexpr (TimeEvent<E>) {
-        return detail::event_less<E>(order);
+        return symusic::detail::event_less<E>(order);
     } else {
         return track_less<typename E::ttype>(order);
     }
@@ -252,7 +248,7 @@ void bind_list_sort(nb::class_<ListValue>& cls, const char* sort_doc, const char
                     static_cast<void>(ptr->try_flatten());
                     if (!key.is_none()) { return is_sorted_with_py_key(*ptr, key, rev); }
                     const auto order = rev ? SortOrder::Descending : SortOrder::Ascending;
-                    return detail::is_sorted_by(
+                    return symusic::detail::is_sorted_by(
                         *ptr, default_list_less<ElementOf<decltype(ptr)>>(order)
                     );
                 });
@@ -611,7 +607,12 @@ void bind_event_list(nb::module_& m) {
         .def(
             "__repr__",
             [](const EventListValue& self) {
-                return self.visit([](const auto& ptr) { return event_list_repr(*ptr); });
+                return self.visit([](const auto& ptr) {
+                    using E = ElementOf<decltype(ptr)>;
+                    return "EventList(" + std::string(symusic::detail::event_name<E>) + ", "
+                           + event_sequence_repr(*ptr)
+                           + ", ttype=" + unit_name<UnitOf<decltype(ptr)>>() + ')';
+                });
             }
         )
         .def(
@@ -623,7 +624,7 @@ void bind_event_list(nb::module_& m) {
                     const auto delta = read_time<T>(offset, "offset");
                     static_cast<void>(ptr->try_flatten());
                     UniqueFieldUpdates<typename T::unit> updates;
-                    detail::plan_shift_time<T>(*ptr, delta, updates);
+                    symusic::detail::plan_shift_time<T>(*ptr, delta, updates);
                     updates.apply();
                 });
             },
@@ -644,7 +645,7 @@ void bind_event_list(nb::module_& m) {
                     } else {
                         static_cast<void>(ptr->try_flatten());
                         UniqueFieldUpdates<i8> updates;
-                        detail::plan_shift_pitch(*ptr, delta, updates);
+                        symusic::detail::plan_shift_pitch(*ptr, delta, updates);
                         updates.apply();
                     }
                 });
@@ -666,7 +667,7 @@ void bind_event_list(nb::module_& m) {
                     } else {
                         static_cast<void>(ptr->try_flatten());
                         UniqueFieldUpdates<i8> updates;
-                        detail::plan_shift_velocity(*ptr, delta, updates);
+                        symusic::detail::plan_shift_velocity(*ptr, delta, updates);
                         updates.apply();
                     }
                 });
@@ -685,10 +686,10 @@ void bind_event_list(nb::module_& m) {
                     using T       = typename Elem::ttype;
                     const auto o  = read_times<T>(original, "original");
                     const auto tg = read_times<T>(target, "target");
-                    detail::validate_adjust_anchors<T>(o, tg);
+                    symusic::detail::validate_adjust_anchors<T>(o, tg);
                     static_cast<void>(ptr->try_flatten());
                     return wrap(EventListValue(
-                        make_pyvec_from_vec(detail::adjust_time_events<Elem>(*ptr, o, tg))
+                        make_pyvec_from_vec(symusic::detail::adjust_time_events<Elem>(*ptr, o, tg))
                     ));
                 });
             },
@@ -808,7 +809,10 @@ void bind_track_list(nb::module_& m) {
         .def(
             "__repr__",
             [](const TrackListValue& self) {
-                return self.visit([](const auto& ptr) { return track_list_repr(*ptr); });
+                return self.visit([](const auto& ptr) {
+                    return "TrackList(" + track_sequence_repr(*ptr)
+                           + ", ttype=" + unit_name<UnitOf<decltype(ptr)>>() + ')';
+                });
             }
         )
         .def(

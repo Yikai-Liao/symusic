@@ -9,7 +9,7 @@ namespace symusic::detail {
 
 namespace {
 
-constexpr std::string_view kReplacementChar = "\xEF\xBF\xBD";
+constexpr std::string_view REPLACEMENT_CHAR = "\xEF\xBF\xBD";
 
 // Valid sequences return their width. Invalid sequences return the negative length of
 // their maximal valid prefix, or -1 for an invalid leading byte.
@@ -47,7 +47,7 @@ std::string decode_utf8_lossy(std::string_view input) {
     while (!input.empty()) {
         const int width = utf8_width(input);
         if (width < 0) {
-            out.append(kReplacementChar);
+            out.append(REPLACEMENT_CHAR);
             input.remove_prefix(static_cast<std::size_t>(-width));
         } else {
             const auto size = static_cast<std::size_t>(width);

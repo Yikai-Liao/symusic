@@ -67,12 +67,6 @@ template<std::ranges::input_range R>
     return true;
 }
 
-template<TimeEvent E, std::ranges::input_range R>
-    requires std::same_as<std::ranges::range_value_t<R>, E>
-[[nodiscard]] inline bool is_sorted_range(const R& events, const SortOrder order) {
-    return is_sorted_by(events, event_less<E>(order));
-}
-
 template<TimeEvent E>
 [[nodiscard]] inline wide_time_t<typename E::unit> wide_end(const E& event) {
     using wide = wide_time_t<typename E::unit>;
@@ -247,18 +241,6 @@ template<TType T, std::ranges::input_range R>
         result.push_back(clipped);
     }
     return result;
-}
-
-template<TType T, std::ranges::input_range R>
-    requires std::same_as<std::ranges::range_value_t<R>, Note<T>>
-[[nodiscard]] inline auto clip_note_envelope(
-    const R& notes, typename T::unit start, wide_time_t<typename T::unit> end
-) {
-    for (const auto& note : notes) {
-        start = std::min(start, note.time);
-        end   = std::max(end, wide_end(note));
-    }
-    return std::pair{start, end};
 }
 
 // Select the last active event at or before the left boundary (last in list order on ties).

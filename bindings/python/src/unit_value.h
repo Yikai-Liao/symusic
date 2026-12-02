@@ -391,17 +391,6 @@ public:
 
 // Non-callable GenericAlias subclass so Score[Second]() raises TypeError per python-api.md §1
 // while typing.get_origin / get_args / isinstance(..., Score[Tick]) behave identically to PEP 585.
-inline nb::object make_non_callable_generic_alias(nb::handle origin, nb::handle args) {
-    nb::object types_mod = nb::module_::import_("types");
-    nb::object base_cls  = types_mod.attr("GenericAlias");
-    // Retrieve or create the lightweight subclass on the types module? No, keep it on symusic._core
-    // via a local module attribute set once in NB_MODULE(_core, m) to avoid any C++ static
-    // nb::object!
-    nb::object core_mod  = nb::module_::import_("symusic._core");
-    nb::object alias_cls = core_mod.attr("_GenericAlias");
-    return alias_cls(origin, args);
-}
-
 inline void register_generic_alias_type(nb::module_& m) {
     // Define a tiny non-callable types.GenericAlias subclass in Python with zero C++ static state.
     nb::dict ns;
@@ -436,9 +425,11 @@ auto bind_final_generic(
     );
     type.def_static(
         "__class_getitem__",
-        [name](nb::handle item) {
-            nb::handle cls = nb::type<Value>();
-            return make_non_callable_generic_alias(cls, item);
+        [](nb::handle item) {
+            nb::handle cls       = nb::type<Value>();
+            nb::object core_mod  = nb::module_::import_("symusic._core");
+            nb::object alias_cls = core_mod.attr("_GenericAlias");
+            return alias_cls(cls, item);
         },
         nb::sig("def __class_getitem__(cls, item: object, /) -> object")
     );
