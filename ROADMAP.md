@@ -122,7 +122,7 @@ Existing code that breaks the [code conventions](docs/development/conventions.md
 - **Header hygiene.** Headers carry both `#pragma once` and an `#ifndef` guard, some with wrong names (`LIBSYMUSIC_TRACK_HSCORE_H` in `score.h`, `SYNTH_H` in `synth.h`). `event.h` includes `"iostream"` with quotes; about 40 `typedef`s, reserved identifiers (`_Ty` in `mtype.h`, `__COUNT` in the macros), camelCase names (`sfPath`, `timeDim`, `getBanks`) and comments that contradict the signature ("inplace sort, and return self reference" on `void` functions in `track.h` and `score.h`) remain.
 - **Namespaces.** Core internals use both `symusic::details` and `symusic::ops::details`; binding code is split across `pyutils` and `symusic`, with docstrings in five more `*_docstrings` namespaces.
 - **Binding layer.** Every transformation repeats the copy-or-in-place lambda for each type (`py_src/bindings/score/score_bindings.h`, `track/track_bindings.h`, `events/event_bindings.h`). Signatures are assembled by hand with `fmt::format` into `nb::sig`. Bytes-to-span conversion and pickle state handling are written inline per class. The `RW_COPY`, `NDARR`, `TO_NUMPY` and `BIND_*` macros generate binding code. ABC file staging, format detection by extension (`get_format`) and the `from_file` dispatch are implemented in `score_bindings.h` instead of the core.
-- **Style sweep.** Bring the 0.7 tree to the current conventions: interface comments take the [NumPy form](docs/development/conventions.md#comments). The Python `repr` of `Score` and `Track` becomes the summary form, a behavior change with its own test.
+- **Style sweep.** Bring the 0.7 tree to the current conventions: interface comments take the [NumPy form](docs/development/conventions.md#comments).
 
 ## Features
 

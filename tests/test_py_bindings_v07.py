@@ -502,6 +502,7 @@ def test_mutable_sequence_repr_and_strict_inputs(tmp_path: Path) -> None:
     # Escaped round-trippable repr.
     ev = TextEvent(12, "hi 'there'\n\"ok\"")
     ns = {
+        "EventList": EventList,
         "TextEvent": TextEvent,
         "Note": Note,
         "KeySignature": KeySignature,
@@ -509,18 +510,8 @@ def test_mutable_sequence_repr_and_strict_inputs(tmp_path: Path) -> None:
         "Tick": Tick,
         "Second": Second,
     }
-    ns.update(Track=Track, TrackList=TrackList, EventList=EventList, Score=Score)
     assert eval(repr(ev), ns) == ev
-    repr_score = Score(
-        tracks=[Track("a'\nb", notes=[Note(i, 1, 60) for i in range(8)])]
-    )
-    for value in (
-        repr_score,
-        repr_score.tracks,
-        repr_score.tracks[0],
-        repr_score.tracks[0].notes,
-    ):
-        assert eval(repr(value), ns) == value
+    assert eval(repr(tr.notes), ns) == tr.notes
     assert eval(repr(Note(0, 480, 60, 80)), ns) == Note(0, 480, 60, 80)
     assert eval(repr(KeySignature(0, -1, minor=True)), ns) == KeySignature(
         0, -1, minor=True
@@ -531,6 +522,27 @@ def test_mutable_sequence_repr_and_strict_inputs(tmp_path: Path) -> None:
         Score.read_midi(tmp_path / "does_not_exist.mid")
     with pytest.raises(ParseError):
         Score.from_midi(b"not a midi file")
+
+
+@pytest.mark.parametrize("unit", [Tick, Quarter, Second])
+def test_score_and_track_repr(unit: type) -> None:
+    piano = Track("a'\nb", program=5, notes=[Note(0, 1, 60, ttype=unit)], ttype=unit)
+    drums = Track(
+        "drums",
+        is_drum=True,
+        notes=[Note(0, 1, 36, ttype=unit), Note(1, 1, 38, ttype=unit)],
+        ttype=unit,
+    )
+    score = Score(tpq=480, tracks=[piano, drums], ttype=unit)
+
+    ttype = unit.__name__
+    piano_repr = f'<Track ttype={ttype} name="a\'\\nb" program=5 is_drum=False notes=1>'
+    drums_repr = f"<Track ttype={ttype} name='drums' program=0 is_drum=True notes=2>"
+    tracks_repr = f"TrackList([{piano_repr}, {drums_repr}], ttype={ttype})"
+    assert repr(piano) == piano_repr
+    assert repr(drums) == drums_repr
+    assert repr(score.tracks) == tracks_repr
+    assert repr(score) == f"<Score ttype={ttype} tpq=480 tracks=2 notes=3>"
 
 
 def test_zero_nanobind_leak_warnings_on_exit() -> None:
