@@ -171,8 +171,8 @@ public:
      * Throws
      * ------
      * std::invalid_argument
-     *     If `start` or a metadata time is non-finite, a time signature has zero numerator or
-     *     denominator, or `tempos` contains `mspq <= 0` (when `T` is `Second`).
+     *     If `start` is non-finite, a time signature has a non-finite time or a zero numerator or
+     *     denominator, or, when `T` is `Second`, a tempo has a non-finite time or `mspq <= 0`.
      * std::overflow_error
      *     If `start` or a computed beat time leaves `T::unit` range.
      */
