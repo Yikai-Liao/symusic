@@ -17,7 +17,6 @@ set(_symusic_nb_flags NB_STATIC STABLE_ABI PROTECT_STACK NOSTRIP)
 get_property(_symusic_targets_before DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" PROPERTY BUILDSYSTEM_TARGETS)
 nanobind_add_module(_core ${_symusic_nb_flags} NB_DOMAIN symusic
     src/module.cpp
-    src/zpp_pickle.cpp
     src/register_events.cpp
     src/register_lists.cpp
     src/register_tracks.cpp
@@ -52,7 +51,7 @@ foreach(_symusic_nb_target IN LISTS _symusic_nb_targets)
     )
 endforeach()
 
-target_link_libraries(_core PRIVATE symusic::symusic pyvec::pyvec zpp_bits::zpp_bits)
+target_link_libraries(_core PRIVATE symusic::symusic pyvec::pyvec)
 target_include_directories(_core PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${PROJECT_SOURCE_DIR}/src"

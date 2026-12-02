@@ -83,7 +83,6 @@ symusic was presented as an [ISMIR 2024 late-breaking demo](https://ismir2024pro
 
 - [minimidi](https://github.com/lzqlzzq/minimidi): fast, lightweight MIDI parsing, the foundation of this project.
 - [nanobind](https://github.com/wjakob/nanobind): C++/Python binding.
-- [zpp_bits](https://github.com/eyalz800/zpp_bits): serialization for pickling.
 - [abcmidi](https://github.com/sshlien/abcmidi): ABC conversion.
 - [pyvec](https://github.com/Yikai-Liao/pyvec): lists that keep Python references valid.
 - [fmt](https://github.com/fmtlib/fmt): text formatting.

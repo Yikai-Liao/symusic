@@ -94,17 +94,6 @@ macro(symusic_resolve_python_dependencies)
     if(NOT COMMAND nanobind_add_module)
         message(FATAL_ERROR "Missing nanobind_add_module. Install nanobind or run python3 scripts/update_submodules.py.")
     endif()
-
-    if(NOT TARGET zpp_bits::zpp_bits)
-        find_package(zpp_bits QUIET CONFIG)
-    endif()
-    if(NOT TARGET zpp_bits::zpp_bits AND EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/zpp_bits/zpp_bits.h")
-        add_library(zpp_bits::zpp_bits INTERFACE IMPORTED)
-        target_include_directories(zpp_bits::zpp_bits SYSTEM INTERFACE "${PROJECT_SOURCE_DIR}/3rdparty/zpp_bits")
-    endif()
-    if(NOT TARGET zpp_bits::zpp_bits)
-        message(FATAL_ERROR "Missing zpp_bits::zpp_bits. Install zpp_bits or run python3 scripts/update_submodules.py.")
-    endif()
 endmacro()
 
 # Helper for tests/cpp/: resolves Catch2 via the same 4-tier pipeline.
