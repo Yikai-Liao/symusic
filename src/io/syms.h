@@ -18,6 +18,7 @@
 
 #include "score_impl.h"
 #include "symusic/detail/event_fields.h"
+#include "symusic/detail/field_checks.h"
 #include "symusic/score.h"
 #include "utils.h"
 
@@ -123,8 +124,10 @@ template<std::integral Int>
         U swapped{};
         for (std::size_t i = 0; i < sizeof(Int); ++i) {
             swapped = static_cast<U>(
-                swapped | static_cast<U>(((static_cast<U>(value) >> (8 * i)) & 0xFFu)
-                                         << (8 * (sizeof(Int) - 1 - i)))
+                swapped
+                | static_cast<U>(
+                    ((static_cast<U>(value) >> (8 * i)) & 0xFFu) << (8 * (sizeof(Int) - 1 - i))
+                )
             );
         }
         return static_cast<Int>(swapped);
@@ -132,13 +135,13 @@ template<std::integral Int>
 }
 
 template<std::integral Int>
-inline void store_le(u8* const dst, const Int value) noexcept {
+SYMUSIC_DETAIL_ALWAYS_INLINE void store_le(u8* const dst, const Int value) noexcept {
     const Int wire = swap_to_little(value);
     std::memcpy(dst, &wire, sizeof(Int));
 }
 
 template<std::integral Int>
-[[nodiscard]] inline Int load_le(const u8* const src) noexcept {
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE Int load_le(const u8* const src) noexcept {
     Int value;
     std::memcpy(&value, src, sizeof(Int));
     return swap_to_little(value);
@@ -237,7 +240,7 @@ struct WriteSink {
 };
 
 template<TimeEvent E, std::size_t I>
-[[nodiscard]] auto wire_field(const E& event) {
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE auto wire_field(const E& event) {
     const auto column = static_cast<ColumnValue<E, I>>(
         checked_event_field<E, I>(event.*std::get<I>(event_fields<E>).second)
     );
@@ -246,7 +249,7 @@ template<TimeEvent E, std::size_t I>
 
 template<TimeEvent E>
     requires FIXED_SIZE_RECORD<E>
-void write_record(u8* const dst, const E& event) {
+SYMUSIC_DETAIL_ALWAYS_INLINE void write_record(u8* const dst, const E& event) {
     [&]<std::size_t... I>(std::index_sequence<I...>) {
         (store_le(dst + FIELD_OFFSET<E, I>, wire_field<E, I>(event)), ...);
     }(std::make_index_sequence<event_field_count<E>>{});
@@ -412,13 +415,13 @@ private:
 
 template<TimeEvent E>
     requires FIXED_SIZE_RECORD<E>
-[[nodiscard]] E read_record(const u8* const src) {
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE E read_record(const u8* const src) {
     return [&]<std::size_t... I>(std::index_sequence<I...>) {
-        return make_event_from_validated<E>(checked_event_field<E, I>(
-            std::bit_cast<ColumnValue<E, I>>(
+        return make_event_from_validated<E>(
+            checked_event_field<E, I>(std::bit_cast<ColumnValue<E, I>>(
                 load_le<WireScalar<ColumnValue<E, I>>>(src + FIELD_OFFSET<E, I>)
-            )
-        )...);
+            ))...
+        );
     }(std::make_index_sequence<event_field_count<E>>{});
 }
 
