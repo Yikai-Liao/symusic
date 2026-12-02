@@ -71,7 +71,7 @@ def _():
 @scenario("midi_dump_bytes", 4)
 def _():
     score = _load(PIANO)
-    return lambda: score.dumps_midi()
+    return lambda: score.to_midi()
 
 
 @scenario("syms_encode_piano", 12)
