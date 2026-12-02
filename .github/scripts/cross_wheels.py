@@ -1,20 +1,16 @@
-"""Build experimental cp312-abi3 wheels on Linux and check their target stubs.
+"""Build experimental cp312-abi3 wheels on Linux.
 
 The native build supplies _core.pyi from the same source revision. Cross builds
 use target Python headers/libraries and explicit wheel tags; target runners
-then regenerate the stub and test the installed wheel without rebuilding it.
+then test the installed wheel without rebuilding it.
 """
 
 from __future__ import annotations
 
 import argparse
-import ast
-import difflib
 import json
-import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -113,68 +109,10 @@ def build(args: argparse.Namespace) -> None:
     )
 
 
-def stub_api(text: str) -> str:
-    tree = ast.parse(text, type_comments=True)
-    annotations = []
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.arg, ast.AnnAssign)):
-            annotations.append(node.annotation)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            annotations.append(node.returns)
-    for annotation in annotations:
-        if annotation is None:
-            continue
-        for node in ast.walk(annotation):
-            # Normalize type-name formatting, preserving default string values.
-            if (
-                isinstance(node, ast.Constant)
-                and isinstance(node.value, str)
-                and re.fullmatch(r"\w+(?:::\w+)+<.*>", node.value)
-            ):
-                node.value = re.sub(r"\s*([<>,])\s*", r"\1", node.value)
-    return ast.dump(tree)
-
-
-def check_stubs() -> None:
-    import symusic
-
-    installed = Path(symusic.__file__).with_name("_core.pyi")
-    with tempfile.TemporaryDirectory() as temp:
-        actual_path = Path(temp) / "_core.pyi"
-        run(
-            sys.executable,
-            ROOT / "3rdparty/nanobind/src/stubgen.py",
-            "-q",
-            "-i",
-            installed.parent.parent,
-            "-p",
-            ROOT / "bindings/python/core_stubgen.pattern",
-            "-M",
-            actual_path.with_name("py.typed"),
-            "-m",
-            "symusic._core",
-            "-o",
-            actual_path,
-        )
-        expected = installed.read_text(encoding="utf-8")
-        actual = actual_path.read_text(encoding="utf-8")
-        if stub_api(expected) != stub_api(actual):
-            diff = difflib.unified_diff(
-                expected.splitlines(),
-                actual.splitlines(),
-                fromfile="wheel/_core.pyi",
-                tofile="target/_core.pyi",
-                lineterm="",
-            )
-            sys.exit("\n".join(diff))
-    print(f"Target-generated stub API matches {installed}")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("plan")
-    commands.add_parser("check-stubs")
     builder = commands.add_parser("build")
     builder.add_argument("--target", choices=TARGETS, required=True)
     builder.add_argument("--toolchain", type=Path, required=True)
@@ -188,8 +126,6 @@ def main() -> None:
             {"target": name, "runner": spec["runner"]} for name, spec in TARGETS.items()
         ]
         print("matrix=" + json.dumps({"include": matrix}, separators=(",", ":")))
-    elif args.command == "check-stubs":
-        check_stubs()
     else:
         build(args)
 

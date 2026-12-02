@@ -65,7 +65,7 @@ ABC already works this way: `abc2midi` renders ABC to MIDI, which enters through
 
 ## Python typing
 
-The extension registers one class per type (`Score`, `Track`, `Note`, `EventList`, ...). Each instance holds one time unit (`bindings/python/src/unit_value.h`), and type checkers see the class as a generic over the marker classes `Tick`, `Quarter` and `Second`, so `Score[Tick]` and `Score[Second]` are distinct types. At install time nanobind's stub generator writes `_core.pyi`, using `core_stubgen.pattern` for the signatures it cannot derive; `symusic/__init__.pyi` is maintained by hand. Cross builds consume the generated `_core.pyi` from a native build of the same revision through `SYMUSIC_PYTHON_STUB`, because the host cannot import the target extension. The experimental wheel workflow regenerates it on the target and compares declaration syntax trees, ignoring demangler whitespace around C++ template delimiters. `tests/typecheck/` checks the result with mypy.
+The extension registers one class per type (`Score`, `Track`, `Note`, `EventList`, ...). Each instance holds one time unit (`bindings/python/src/unit_value.h`), and type checkers see the class as a generic over the marker classes `Tick`, `Quarter` and `Second`, so `Score[Tick]` and `Score[Second]` are distinct types. At install time nanobind's stub generator writes `_core.pyi`, using `core_stubgen.pattern` for the signatures it cannot derive; `symusic/__init__.pyi` is maintained by hand. Cross builds consume the generated `_core.pyi` from a native build of the same revision through `SYMUSIC_PYTHON_STUB`, because the host cannot import the target extension. `tests/typecheck/` checks the result with mypy, and the experimental wheel workflow runs those checks on every target.
 
 ## Contracts
 
