@@ -7,7 +7,6 @@ file(REMOVE_RECURSE "${scratch}")
 
 set(extra_args
     "-DSYMUSIC_SOURCE_DIR=@PROJECT_SOURCE_DIR@"
-    "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
 )
 
 if(consumer STREQUAL "find_package")
@@ -26,7 +25,7 @@ if(consumer STREQUAL "find_package")
             message(FATAL_ERROR "Forbidden private/third-party header path installed: ${forbidden}")
         endif()
     endforeach()
-    list(APPEND extra_args "-DCMAKE_PREFIX_PATH=${prefix}" "-DCMAKE_DISABLE_FIND_PACKAGE_fmt=ON")
+    list(APPEND extra_args "-DCMAKE_PREFIX_PATH=${prefix}")
 elseif(consumer STREQUAL "host_fmt")
     list(APPEND extra_args "-DSYMUSIC_FMT_DIR=@PROJECT_SOURCE_DIR@/3rdparty/fmt")
 endif()

@@ -42,18 +42,16 @@ target_include_directories(symusic
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
+
+# fmt and minimidi are used header-only and only inside src/, so the installed
+# library exports no third-party target or header. Include paths instead of
+# their CMake targets leave a host project free to define its own fmt target.
+symusic_require_submodules(fmt minimidi)
+target_include_directories(symusic SYSTEM PRIVATE 3rdparty/fmt/include 3rdparty/minimidi/include)
+target_compile_definitions(symusic PRIVATE FMT_HEADER_ONLY=1)
 if(MSVC)
     target_compile_options(symusic PRIVATE /utf-8 /bigobj /Gm-)
 endif()
-
-# fmt (FMT_HEADER_ONLY inside src/repr.cpp) and minimidi (header-only inside src/io/) are
-# build-time PRIVATE dependencies; installed static symusic::symusic stays self-contained
-# with zero exported third-party targets or headers.
-target_link_libraries(symusic
-    PRIVATE
-        $<BUILD_INTERFACE:fmt::fmt-header-only>
-        $<BUILD_INTERFACE:minimidi::minimidi>
-)
 
 if(SYMUSIC_BUILD_PYTHON)
     add_subdirectory(bindings/python)
