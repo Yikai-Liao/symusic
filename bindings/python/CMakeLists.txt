@@ -30,9 +30,7 @@ else()
     add_compile_options("SHELL:-include Python.h" "SHELL:-include cstdio")
 endif()
 
-set(_symusic_nb_flags NB_STATIC STABLE_ABI PROTECT_STACK NOSTRIP)
-
-nanobind_add_module(_core ${_symusic_nb_flags} NB_DOMAIN symusic
+nanobind_add_module(_core NB_STATIC STABLE_ABI PROTECT_STACK NOSTRIP NB_DOMAIN symusic
     src/module.cpp
     src/zpp_pickle.cpp
     src/register_events.cpp
