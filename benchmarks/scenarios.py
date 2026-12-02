@@ -74,6 +74,42 @@ def _():
     return lambda: score.dumps_midi()
 
 
+@scenario("syms_encode_piano", 12)
+def _():
+    score = _load(PIANO)
+    return lambda: score.to_bytes()
+
+
+@scenario("syms_decode_piano", 5)
+def _():
+    data = _load(PIANO).to_bytes()
+    return lambda: symusic.Score.from_bytes(data)
+
+
+@scenario("syms_encode_multitrack", 60)
+def _():
+    score = _load(MULTITRACK)
+    return lambda: score.to_bytes()
+
+
+@scenario("syms_decode_multitrack", 20)
+def _():
+    data = _load(MULTITRACK).to_bytes()
+    return lambda: symusic.Score.from_bytes(data)
+
+
+@scenario("syms_encode_quarter", 14)
+def _():
+    score = _load(PIANO).to(symusic.Quarter)
+    return lambda: score.to_bytes()
+
+
+@scenario("syms_decode_quarter", 5)
+def _():
+    data = _load(PIANO).to(symusic.Quarter).to_bytes()
+    return lambda: symusic.Score.from_bytes(data)
+
+
 @scenario("abc_parse", 10)
 def _():
     text = ABC.read_text(encoding="utf-8")
@@ -182,6 +218,18 @@ def _():
 def _():
     score = _load(PIANO)
     return lambda: pickle.loads(pickle.dumps(score, protocol=pickle.HIGHEST_PROTOCOL))
+
+
+@scenario("pickle_track", 3)
+def _():
+    track = _load(PIANO).tracks[0]
+    return lambda: pickle.loads(pickle.dumps(track, protocol=pickle.HIGHEST_PROTOCOL))
+
+
+@scenario("pickle_notes", 6)
+def _():
+    notes = _load(PIANO).tracks[0].notes
+    return lambda: pickle.loads(pickle.dumps(notes, protocol=pickle.HIGHEST_PROTOCOL))
 
 
 def measure(sc: Scenario, samples: int) -> list[float]:
