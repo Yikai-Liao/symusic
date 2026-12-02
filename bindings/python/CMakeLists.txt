@@ -1,4 +1,3 @@
-set(SYMUSIC_PYTHON_STUB "" CACHE FILEPATH "Pre-generated _core.pyi for cross-compilation")
 if(SYMUSIC_PYTHON_STUB AND NOT EXISTS "${SYMUSIC_PYTHON_STUB}")
     message(FATAL_ERROR "SYMUSIC_PYTHON_STUB must name an existing generated _core.pyi")
 elseif(CMAKE_CROSSCOMPILING AND NOT SYMUSIC_PYTHON_STUB)
@@ -10,40 +9,28 @@ endif()
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module
     OPTIONAL_COMPONENTS Development.SABIModule)
 
-# pyvec v0.2 and nanobind live strictly inside SYMUSIC_BUILD_PYTHON.
-set(PYVEC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(PYVEC_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
-set(PYVEC_INSTALL OFF CACHE BOOL "" FORCE)
-if(NOT TARGET pyvec::pyvec)
-    if(SYMUSIC_USE_SYSTEM_DEPS)
-        find_package(pyvec CONFIG REQUIRED)
-    elseif(EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/pyvec/CMakeLists.txt")
-        add_subdirectory("${PROJECT_SOURCE_DIR}/3rdparty/pyvec" "${CMAKE_CURRENT_BINARY_DIR}/pyvec" EXCLUDE_FROM_ALL)
-    else()
-        find_package(pyvec CONFIG REQUIRED)
-    endif()
-endif()
-if(NOT COMMAND nanobind_add_module)
-    if(SYMUSIC_USE_SYSTEM_DEPS)
-        find_package(nanobind CONFIG REQUIRED)
-    elseif(EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/nanobind/CMakeLists.txt")
-        add_subdirectory("${PROJECT_SOURCE_DIR}/3rdparty/nanobind" "${CMAKE_CURRENT_BINARY_DIR}/nanobind" EXCLUDE_FROM_ALL)
-    else()
-        find_package(nanobind CONFIG REQUIRED)
-    endif()
-endif()
+symusic_add_submodule(nanobind)
+symusic_require_submodules(pyvec zpp_bits)
+
+# Directory scope covers both targets created below: _core and the static
+# library nanobind_add_module() adds for it.
 
 # Only the C++ core carries LTO objects. The binding and nanobind compile
 # to native objects so wheel builds stay fast.
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
-set(_symusic_nb_flags NB_STATIC STABLE_ABI PROTECT_STACK NOSTRIP)
 
 # nanobind v3.1.0 headers use stdio declarations without including <cstdio>;
 # libc++ does not provide them transitively, so limited-API builds against it
 # fail. Upstream commit 942e75d fixes this; remove once nanobind tags it.
-add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/FIcstdio,SHELL:-include cstdio>>")
+# Python.h goes first because it redefines feature macros that newer glibc
+# headers set to other values (_POSIX_C_SOURCE), which is a warning.
+if(MSVC)
+    add_compile_options(/FIcstdio)
+else()
+    add_compile_options("SHELL:-include Python.h" "SHELL:-include cstdio")
+endif()
 
-nanobind_add_module(_core ${_symusic_nb_flags} NB_DOMAIN symusic
+nanobind_add_module(_core NB_STATIC STABLE_ABI PROTECT_STACK NOSTRIP NB_DOMAIN symusic
     src/module.cpp
     src/zpp_pickle.cpp
     src/register_events.cpp
@@ -51,15 +38,18 @@ nanobind_add_module(_core ${_symusic_nb_flags} NB_DOMAIN symusic
     src/register_tracks.cpp
     src/register_scores.cpp
 )
+symusic_apply_warnings(_core)
 
-target_link_libraries(_core PRIVATE symusic::symusic pyvec::pyvec)
+target_link_libraries(_core PRIVATE symusic::symusic)
 target_include_directories(_core PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${PROJECT_SOURCE_DIR}/src"
+)
+target_include_directories(_core SYSTEM PRIVATE
+    "${PROJECT_SOURCE_DIR}/3rdparty/pyvec/include"
     "${PROJECT_SOURCE_DIR}/3rdparty/zpp_bits"
 )
 set_target_properties(_core PROPERTIES
-    INTERPROCEDURAL_OPTIMIZATION FALSE
     LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
 )
@@ -74,10 +64,8 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/skills/symusic"
 
 if(SYMUSIC_PYTHON_STUB)
     install(FILES "${SYMUSIC_PYTHON_STUB}" DESTINATION symusic RENAME _core.pyi)
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/py.typed" "")
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/py.typed" DESTINATION symusic)
 else()
     nanobind_add_stub(symusic_core_stub INSTALL_TIME MODULE symusic._core
-        OUTPUT symusic/_core.pyi MARKER_FILE symusic/py.typed PYTHON_PATH "."
+        OUTPUT symusic/_core.pyi PYTHON_PATH "."
         PATTERN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/core_stubgen.pattern")
 endif()

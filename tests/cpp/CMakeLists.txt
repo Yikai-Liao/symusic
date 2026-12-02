@@ -1,7 +1,8 @@
-symusic_resolve_catch2()
+symusic_add_submodule(Catch2)
 
 # --- Core Catch2 unit test suite ---
 add_executable(symusic_test test_main.cpp)
+symusic_apply_warnings(symusic_test)
 target_link_libraries(symusic_test PRIVATE Catch2::Catch2WithMain symusic::symusic)
 set_property(TARGET symusic_test PROPERTY RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 add_custom_command(TARGET symusic_test POST_BUILD
@@ -16,6 +17,7 @@ if(NOT CMAKE_C_COMPILER_LOADED)
     enable_language(C)
 endif()
 add_executable(symusic_c_abi_test test_c_score_abi.c)
+symusic_apply_warnings(symusic_c_abi_test)
 target_include_directories(symusic_c_abi_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
 set_target_properties(symusic_c_abi_test PROPERTIES
     C_STANDARD 99
@@ -24,14 +26,15 @@ set_target_properties(symusic_c_abi_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
 )
 if(MSVC)
-    target_compile_options(symusic_c_abi_test PRIVATE /W4 /WX)
+    target_compile_options(symusic_c_abi_test PRIVATE /WX)
 else()
-    target_compile_options(symusic_c_abi_test PRIVATE -pedantic-errors -Wall -Wextra -Werror)
+    target_compile_options(symusic_c_abi_test PRIVATE -pedantic-errors -Werror)
 endif()
 add_test(NAME symusic_c_abi_ctest COMMAND symusic_c_abi_test)
 
 # --- Stdlib-only public C++20 header audit (zero third-party include paths) ---
 add_executable(symusic_header_audit header_audit.cpp)
+symusic_apply_warnings(symusic_header_audit)
 target_include_directories(symusic_header_audit PRIVATE "${PROJECT_SOURCE_DIR}/include")
 set_target_properties(symusic_header_audit PROPERTIES
     CXX_STANDARD 20
@@ -40,9 +43,9 @@ set_target_properties(symusic_header_audit PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
 )
 if(MSVC)
-    target_compile_options(symusic_header_audit PRIVATE /W4 /WX)
+    target_compile_options(symusic_header_audit PRIVATE /WX)
 else()
-    target_compile_options(symusic_header_audit PRIVATE -pedantic-errors -Wall -Wextra -Werror)
+    target_compile_options(symusic_header_audit PRIVATE -pedantic-errors -Werror)
 endif()
 add_test(NAME symusic_header_audit_ctest COMMAND symusic_header_audit)
 
