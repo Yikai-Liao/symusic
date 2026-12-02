@@ -28,7 +28,9 @@ SYMUSIC_DETAIL_COLD_NORETURN void throw_f32_field_error(const char* field_name, 
 SYMUSIC_DETAIL_COLD_NORETURN void throw_f32_duration_error(f64 value);
 SYMUSIC_DETAIL_COLD_NORETURN void throw_tick_range_overflow(const char* field_name, i64 value);
 SYMUSIC_DETAIL_COLD_NORETURN void throw_negative_duration_i64(i64 value);
-SYMUSIC_DETAIL_COLD_NORETURN void throw_int_range_oom(const char* field_name, i64 low, i64 high);
+SYMUSIC_DETAIL_COLD_NORETURN void throw_int_range_too_large(
+    const char* field_name, i64 low, i64 high
+);
 SYMUSIC_DETAIL_COLD_NORETURN void throw_int_range_error(
     const char* field_name, i64 low, i64 high, i64 value
 );
@@ -130,7 +132,9 @@ template<typename Target, typename Input>
 checked_int_range(const Input value, const i64 low, const i64 high, const char* field_name) {
     static_assert(std::integral<Target> && std::integral<Input>);
     if constexpr (std::is_unsigned_v<Input> && sizeof(Input) >= sizeof(i64)) {
-        if (!std::in_range<i64>(value)) [[unlikely]] { throw_int_range_oom(field_name, low, high); }
+        if (!std::in_range<i64>(value)) [[unlikely]] {
+            throw_int_range_too_large(field_name, low, high);
+        }
     }
     const auto wide = static_cast<i64>(value);
     if (low > high
