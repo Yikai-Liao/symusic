@@ -66,10 +66,8 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/skills/symusic"
 
 if(SYMUSIC_PYTHON_STUB)
     install(FILES "${SYMUSIC_PYTHON_STUB}" DESTINATION symusic RENAME _core.pyi)
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/py.typed" "")
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/py.typed" DESTINATION symusic)
 else()
     nanobind_add_stub(symusic_core_stub INSTALL_TIME MODULE symusic._core
-        OUTPUT symusic/_core.pyi MARKER_FILE symusic/py.typed PYTHON_PATH "."
+        OUTPUT symusic/_core.pyi PYTHON_PATH "."
         PATTERN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/core_stubgen.pattern")
 endif()
