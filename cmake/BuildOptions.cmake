@@ -3,6 +3,7 @@ option(SYMUSIC_BUILD_PYTHON "Build the nanobind Python extension" OFF)
 option(SYMUSIC_BUILD_TESTS "Build the C++20 Catch2 test suite and audits" OFF)
 option(SYMUSIC_BUILD_BENCHMARKS "Build the C++20 microbenchmarks" OFF)
 option(SYMUSIC_BUILD_EXAMPLES "Build the C++20 examples" OFF)
+option(SYMUSIC_BUILD_FUZZERS "Build libFuzzer targets (requires Clang)" OFF)
 option(SYMUSIC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(SYMUSIC_INSTALL "Generate install() rules and symusicConfig.cmake" ${PROJECT_IS_TOP_LEVEL})
 set(SYMUSIC_PYTHON_STUB "" CACHE FILEPATH
