@@ -1,268 +1,235 @@
 #pragma once
 
-#ifndef LIBSYMUSIC_EVENT_H
-#define LIBSYMUSIC_EVENT_H
-
+#include <concepts>
+#include <iosfwd>
 #include <stdexcept>
 #include <string>
-#include <span>
-#include <cmath>
+#include <type_traits>
 
 #include "symusic/mtype.h"
-#include "symusic/io/iodef.h"
-#include "symusic/time_unit.h"
-#include "symusic/utils.h"
-#include "iostream"
 
 namespace symusic {
 
-// Default Methods Macro
-#define COMPILER_DEFAULT_METHODS(T)                  \
-    T()         = default;                           \
-    T(const T&) = default;                           \
-    T    copy() const { return {*this}; }            \
-    T    deepcopy() const { return {*this}; }        \
-    T&   operator=(const T&)              = default; \
-    bool operator==(const T& other) const = default; \
-    bool operator!=(const T& other) const = default;
+// Every numeric event inherits empty TimeStamp<T> and declares `time` as its first member,
+// keeping std::is_standard_layout_v and std::is_trivially_copyable_v true.
+template<TType T = Tick>
+struct Note : TimeStamp<T> {
+    typename T::unit time{0};
+    typename T::unit duration{0};
+    i8               pitch{0};
+    i8               velocity{64};   // MIDI 1.0 default 0x40
 
-// * -> operator for EVENT
-#define POINTER_METHODS(EVENT)                                     \
-    [[nodiscard]] const EVENT* operator->() const { return this; } \
-    [[nodiscard]] EVENT*       operator->() { return this; }       \
-    [[nodiscard]] const EVENT& operator*() const { return *this; } \
-    [[nodiscard]] EVENT&       operator*() { return *this; }
+    Note() = default;
+    Note(time_input_t<T> time, time_input_t<T> duration, i64 pitch, i64 velocity = 64);
 
-// Define Basic Declarations for TimeStamp
-#define BASIC_TIMESTAMP_METHODS(EVENT, T)                        \
-    COMPILER_DEFAULT_METHODS(EVENT)                              \
-    POINTER_METHODS(EVENT)                                       \
-    typedef T                 ttype;                             \
-    typedef typename T::unit  unit;                              \
-    [[nodiscard]] std::string to_string() const;                 \
-    template<DataFormat F>                                       \
-    [[nodiscard]] static EVENT parse(std::span<const u8> bytes); \
-    template<DataFormat F>                                       \
-    [[nodiscard]] vec<u8> dumps() const;                         \
-    EVENT                 shift_time(unit offset) const;         \
-    EVENT&                shift_time_inplace(unit offset);       \
-/*                                                               \
- *  List of all the events (based on TimeStamp):                 \
- *  - Note(duration: unit, pitch: i8, velocity: i8)              \
- *  - Pedal(duration: unit)                                      \
- *  - ControlChange(number: u8, value: u8)                       \
- *  - TimeSignature(numerator: u8, denominator: u8)              \
- *  - KeySignature(key: i8, tonality: u8)                        \
- *  - Tempo(mspq: i32)                                           \
- *  - PitchBend(value: i32)                                      \
- *  - TextMeta(text: string)                                     \
- */
-
-// Define TimeStamp for events like Note
-template<TType T>
-struct TimeStamp {
-    typedef T                ttype;
-    typedef typename T::unit unit;
-    unit                     time = 0;
-
-    COMPILER_DEFAULT_METHODS(TimeStamp)
-
-    explicit TimeStamp(const unit& time) : time(time) {};
+    [[nodiscard]] typename T::unit end() const;
+    [[nodiscard]] bool             is_silent() const;   // duration == 0 || velocity == 0
+    void                           shift_pitch(i64 offset);
+    void                           shift_velocity(i64 offset);
+    [[nodiscard]] std::string      to_string() const;
+    bool                           operator==(const Note&) const = default;
 };
 
-// Define TimeEvent concept, representing events with time
-template<typename T>
-concept TimeEvent = std::is_base_of_v<TimeStamp<typename T::ttype>, T>;
+template<TType T = Tick>
+struct Pedal : TimeStamp<T> {   // derived on demand by Track::pedals(); never stored
+    typename T::unit time{0};
+    typename T::unit duration{0};
+
+    Pedal() = default;
+    Pedal(time_input_t<T> time, time_input_t<T> duration);
+
+    [[nodiscard]] typename T::unit end() const;
+    [[nodiscard]] std::string      to_string() const;
+    bool                           operator==(const Pedal&) const = default;
+};
+
+template<TType T = Tick>
+struct ControlChange : TimeStamp<T> {
+    typename T::unit time{0};
+    u8               number{0};
+    u8               value{0};
+
+    ControlChange() = default;
+    ControlChange(time_input_t<T> time, i64 number, i64 value);
+
+    [[nodiscard]] std::string to_string() const;
+    bool                      operator==(const ControlChange&) const = default;
+};
+
+template<TType T = Tick>
+struct TimeSignature : TimeStamp<T> {
+    typename T::unit time{0};
+    u8               numerator{4};
+    u8               denominator{4};
+
+    TimeSignature() = default;
+    TimeSignature(time_input_t<T> time, i64 numerator, i64 denominator);
+
+    [[nodiscard]] std::string to_string() const;
+    bool                      operator==(const TimeSignature&) const = default;
+};
+
+template<TType T = Tick>
+struct KeySignature : TimeStamp<T> {
+    typename T::unit time{0};
+    i8               fifths{0};   // -7..7 sharps/flats
+    bool             minor{false};
+
+    KeySignature() = default;
+    KeySignature(time_input_t<T> time, i64 fifths, bool minor = false);
+
+    [[nodiscard]] u8          tonic() const;   // (7 * fifths + 9 * minor) mod 12 floored, 0..11
+    [[nodiscard]] std::string to_string() const;
+    bool                      operator==(const KeySignature&) const = default;
+};
+
+template<TType T = Tick>
+struct Tempo : TimeStamp<T> {
+    typename T::unit time{0};
+    i32              mspq{500000};   // microseconds per quarter (> 0)
+
+    Tempo() = default;   // no two-number constructor: Tempo<Tick>{0, 120} does not compile
+    [[nodiscard]] static Tempo         from_qpm(time_input_t<T> time, f64 qpm);
+    [[nodiscard]] static Tempo         from_mspq(time_input_t<T> time, i64 mspq);
+    [[nodiscard]] static i32           qpm_to_mspq(f64 qpm);
+    [[nodiscard]] static constexpr f64 mspq_to_qpm(i32 mspq) {
+        if (mspq <= 0) { throw std::invalid_argument("mspq must be positive"); }
+        return 60000000.0 / static_cast<f64>(mspq);
+    }
+
+    [[nodiscard]] f64         qpm() const;
+    void                      set_qpm(f64 qpm);
+    [[nodiscard]] std::string to_string() const;
+    bool                      operator==(const Tempo&) const = default;
+};
+
+template<TType T = Tick>
+struct PitchBend : TimeStamp<T> {
+    typename T::unit time{0};
+    i32              value{0};
+
+    PitchBend() = default;
+    PitchBend(time_input_t<T> time, i64 value);   // -8192..8191
+
+    [[nodiscard]] std::string to_string() const;
+    bool                      operator==(const PitchBend&) const = default;
+};
+
+template<TType T = Tick>
+struct TextEvent : TimeStamp<T> {
+    typename T::unit time{0};
+    std::string      text{};   // UTF-8
+
+    TextEvent() = default;
+    TextEvent(time_input_t<T> time, std::string text);
+
+    [[nodiscard]] std::string to_string() const;
+    bool                      operator==(const TextEvent&) const = default;
+};
+
+// Closed event concept: only the 8 concrete event templates over TType.
+template<typename E>
+concept TimeEvent
+    = requires { typename E::ttype; } && TType<typename E::ttype>
+      && (std::same_as<E, Note<typename E::ttype>> || std::same_as<E, Pedal<typename E::ttype>>
+          || std::same_as<E, ControlChange<typename E::ttype>>
+          || std::same_as<E, TimeSignature<typename E::ttype>>
+          || std::same_as<E, KeySignature<typename E::ttype>>
+          || std::same_as<E, Tempo<typename E::ttype>>
+          || std::same_as<E, PitchBend<typename E::ttype>>
+          || std::same_as<E, TextEvent<typename E::ttype>>);
 
 template<typename T>
-concept HashDuration = requires(T t) {
+concept HasDuration = TimeEvent<T> && requires(T t) {
     { t.duration } -> std::convertible_to<typename T::unit>;
 };
 
-template<TType T>
-struct Note : TimeStamp<T> {
-    BASIC_TIMESTAMP_METHODS(Note, T);
+template<TimeEvent E>
+void shift_time(E& event, time_input_t<typename E::ttype> offset);
 
-    unit duration{0};
-    i8   pitch{0}, velocity{0};
+template<TimeEvent E>
+std::ostream& operator<<(std::ostream& os, const E& event);
 
-    Note(const unit time, const unit duration, const i8 pitch, const i8 velocity) :
-        TimeStamp<T>{time}, duration{duration}, pitch{pitch}, velocity{velocity} {}
+extern template struct Note<Tick>;
+extern template struct Note<Quarter>;
+extern template struct Note<Second>;
 
-    template<TType U>
-    Note(const unit time, const unit duration, const Note<U>& other) :
-        TimeStamp<T>{time}, duration{duration}, pitch{other.pitch}, velocity{other.velocity} {}
+extern template struct Pedal<Tick>;
+extern template struct Pedal<Quarter>;
+extern template struct Pedal<Second>;
 
-    [[nodiscard]] unit start() const { return this->time; }
-    [[nodiscard]] unit end() const { return details::add_time(this->time, duration); }
+extern template struct ControlChange<Tick>;
+extern template struct ControlChange<Quarter>;
+extern template struct ControlChange<Second>;
 
-    [[nodiscard]] bool empty() const { return duration <= 0 || velocity <= 0; }
+extern template struct TimeSignature<Tick>;
+extern template struct TimeSignature<Quarter>;
+extern template struct TimeSignature<Second>;
 
-    auto default_key() const { return std::tie(this->time, duration, pitch, velocity); }
+extern template struct KeySignature<Tick>;
+extern template struct KeySignature<Quarter>;
+extern template struct KeySignature<Second>;
 
-    Note  shift_pitch(i8 offset) const;
-    Note& shift_pitch_inplace(i8 offset);
+extern template struct Tempo<Tick>;
+extern template struct Tempo<Quarter>;
+extern template struct Tempo<Second>;
 
-    Note  shift_velocity(i8 offset) const;
-    Note& shift_velocity_inplace(i8 offset);
-};
+extern template struct PitchBend<Tick>;
+extern template struct PitchBend<Quarter>;
+extern template struct PitchBend<Second>;
 
-template<TType T>
-struct Pedal : TimeStamp<T> {
-    BASIC_TIMESTAMP_METHODS(Pedal, T);
+extern template struct TextEvent<Tick>;
+extern template struct TextEvent<Quarter>;
+extern template struct TextEvent<Second>;
 
-    unit duration;
+extern template void shift_time(Note<Tick>&, time_input_t<Tick>);
+extern template void shift_time(Note<Quarter>&, time_input_t<Quarter>);
+extern template void shift_time(Note<Second>&, time_input_t<Second>);
+extern template void shift_time(Pedal<Tick>&, time_input_t<Tick>);
+extern template void shift_time(Pedal<Quarter>&, time_input_t<Quarter>);
+extern template void shift_time(Pedal<Second>&, time_input_t<Second>);
+extern template void shift_time(ControlChange<Tick>&, time_input_t<Tick>);
+extern template void shift_time(ControlChange<Quarter>&, time_input_t<Quarter>);
+extern template void shift_time(ControlChange<Second>&, time_input_t<Second>);
+extern template void shift_time(TimeSignature<Tick>&, time_input_t<Tick>);
+extern template void shift_time(TimeSignature<Quarter>&, time_input_t<Quarter>);
+extern template void shift_time(TimeSignature<Second>&, time_input_t<Second>);
+extern template void shift_time(KeySignature<Tick>&, time_input_t<Tick>);
+extern template void shift_time(KeySignature<Quarter>&, time_input_t<Quarter>);
+extern template void shift_time(KeySignature<Second>&, time_input_t<Second>);
+extern template void shift_time(Tempo<Tick>&, time_input_t<Tick>);
+extern template void shift_time(Tempo<Quarter>&, time_input_t<Quarter>);
+extern template void shift_time(Tempo<Second>&, time_input_t<Second>);
+extern template void shift_time(PitchBend<Tick>&, time_input_t<Tick>);
+extern template void shift_time(PitchBend<Quarter>&, time_input_t<Quarter>);
+extern template void shift_time(PitchBend<Second>&, time_input_t<Second>);
+extern template void shift_time(TextEvent<Tick>&, time_input_t<Tick>);
+extern template void shift_time(TextEvent<Quarter>&, time_input_t<Quarter>);
+extern template void shift_time(TextEvent<Second>&, time_input_t<Second>);
 
-    Pedal(const unit time, const unit duration) : TimeStamp<T>{time}, duration{duration} {}
-
-    template<class U>
-    Pedal(const unit time, const unit duration, const Pedal<U>& other) :
-        TimeStamp<T>{time}, duration{duration} {}
-
-    [[nodiscard]] unit start() const { return this->time; }
-    [[nodiscard]] unit end() const { return details::add_time(this->time, duration); }
-
-    auto default_key() const { return std::tie(this->time, duration); }
-};
-
-template<TType T>
-struct ControlChange : TimeStamp<T> {
-    BASIC_TIMESTAMP_METHODS(ControlChange, T);
-
-    u8 number{0}, value{0};
-
-    ControlChange(const unit time, const u8 number, const u8 value) :
-        TimeStamp<T>{time}, number{number}, value{value} {}
-
-    template<class U>
-    ControlChange(const unit time, const ControlChange<U>& other) :
-        TimeStamp<T>{time}, number{other.number}, value{other.value} {}
-
-    auto default_key() const { return std::tie(this->time, number, value); }
-};
-
-template<TType T>
-struct TimeSignature : TimeStamp<T> {
-    BASIC_TIMESTAMP_METHODS(TimeSignature, T);
-
-    u8 numerator{4}, denominator{4};
-
-    TimeSignature(const unit time, const u8 numerator, const u8 denominator) :
-        TimeStamp<T>{time}, numerator{numerator}, denominator{denominator} {}
-
-    template<class U>
-    TimeSignature(const unit time, const TimeSignature<U>& other) :
-        TimeStamp<T>{time}, numerator{other.numerator}, denominator{other.denominator} {}
-
-    auto default_key() const { return this->time; }
-};
-
-template<TType T>
-struct KeySignature : TimeStamp<T> {
-    BASIC_TIMESTAMP_METHODS(KeySignature, T);
-
-    i8 key{0}, tonality{0};
-
-    KeySignature(const unit time, const i8 key, const i8 tonality) :
-        TimeStamp<T>{time}, key{key}, tonality{tonality} {}
-
-    template<class U>
-    KeySignature(const unit time, const KeySignature<U>& other) :
-        TimeStamp<T>{time}, key{other.key}, tonality{other.tonality} {}
-
-    [[nodiscard]] u8 degree() const { return (key * 5) % 12 + tonality * 12; }
-
-    auto default_key() const { return this->time; }
-};
-
-template<TType T>
-struct Tempo : TimeStamp<T> {
-    BASIC_TIMESTAMP_METHODS(Tempo, T);
-    // store mspq (i32) instead of qpm (f64) to avoid floating point error
-    i32 mspq{};   // microseconds per quarter note
-
-    // qpm must be positive and finite, and the rounded mspq must be in [1, INT32_MAX].
-    static i32 qpm2mspq(const f64 qpm) {
-        if (!(qpm > 0.) || std::isinf(qpm)) {
-            throw std::invalid_argument("qpm must be positive and finite");
-        }
-        const i32 mspq = details::round_to_i32(60000000. / qpm);
-        if (mspq < 1) { throw std::invalid_argument("qpm is too large: mspq would be zero"); }
-        return mspq;
-    }
-
-    static constexpr f64 mspq2qpm(const i32 mspq) { return 60000000. / static_cast<f64>(mspq); }
-
-    Tempo(const unit time, const i32 mspq) : TimeStamp<T>{time}, mspq{mspq} {}
-
-    template<class U>
-    Tempo(const unit time, const Tempo<U>& other) : TimeStamp<T>{time}, mspq{other.mspq} {}
-
-    // create a tempo event from qpm
-    [[nodiscard]] static Tempo from_qpm(const unit time, const f64 qpm) {
-        return Tempo(time, qpm2mspq(qpm));
-    }
-
-    // return qpm based on mspq
-    [[nodiscard]] f64 qpm() const { return mspq2qpm(mspq); }
-
-    // set mspq based on qpm
-    Tempo& set_qpm(const f64 t_qpm) {
-        mspq = qpm2mspq(t_qpm);
-        return *this;
-    }
-
-    auto default_key() const { return std::tie(this->time); }
-};
-
-template<TType T>
-struct PitchBend : TimeStamp<T> {
-    BASIC_TIMESTAMP_METHODS(PitchBend, T);
-
-    i32 value{0};
-
-    PitchBend(const unit time, const i32 value) : TimeStamp<T>{time}, value{value} {}
-
-    template<class U>
-    PitchBend(const unit time, const PitchBend<U>& other) :
-        TimeStamp<T>{time}, value{other.value} {}
-
-    auto default_key() const { return this->time; }
-};
-
-template<TType T>
-struct TextMeta : TimeStamp<T> {
-    BASIC_TIMESTAMP_METHODS(TextMeta, T);
-
-    std::string text{};
-
-    TextMeta(const unit time, std::string text) : TimeStamp<T>{time}, text{std::move(text)} {}
-
-    template<class U>
-    TextMeta(const unit time, const TextMeta<U>& other) : TimeStamp<T>{time}, text{other.text} {}
-
-    auto default_key() const { return this->time; }
-};
-
-#undef COMPILER_DEFAULT_METHODS
-#undef BASIC_TIMESTAMP_METHODS
-
-#define ERROR_PARSE_DUMPS(__COUNT, EVENT)           \
-    template<TType T>                               \
-    template<DataFormat>                            \
-    EVENT<T> EVENT<T>::parse(std::span<const u8>) { \
-        static_assert(true, "Not Implemented");     \
-        return {};                                  \
-    }                                               \
-    template<TType T>                               \
-    template<DataFormat>                            \
-    vec<u8> EVENT<T>::dumps() const {               \
-        static_assert(true, "Not Implemented");     \
-        return {};                                  \
-    }
-
-#undef ERROR_PARSE_DUMPS
+extern template std::ostream& operator<<(std::ostream&, const Note<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const Note<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const Note<Second>&);
+extern template std::ostream& operator<<(std::ostream&, const Pedal<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const Pedal<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const Pedal<Second>&);
+extern template std::ostream& operator<<(std::ostream&, const ControlChange<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const ControlChange<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const ControlChange<Second>&);
+extern template std::ostream& operator<<(std::ostream&, const TimeSignature<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const TimeSignature<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const TimeSignature<Second>&);
+extern template std::ostream& operator<<(std::ostream&, const KeySignature<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const KeySignature<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const KeySignature<Second>&);
+extern template std::ostream& operator<<(std::ostream&, const Tempo<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const Tempo<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const Tempo<Second>&);
+extern template std::ostream& operator<<(std::ostream&, const PitchBend<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const PitchBend<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const PitchBend<Second>&);
+extern template std::ostream& operator<<(std::ostream&, const TextEvent<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const TextEvent<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const TextEvent<Second>&);
 
 }   // namespace symusic
-
-#endif   // LIBSYMUSIC_EVENT_H
