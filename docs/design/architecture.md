@@ -6,7 +6,7 @@ symusic is a C++20 library for note-level symbolic music with a nanobind Python 
 
 | Layer | Location | Owns |
 |---|---|---|
-| Core library | `include/symusic/`, `src/` | Data model, transformations, time conversion, MIDI I/O, piano rolls, WAV encoding, the C score ABI |
+| Core library | `include/symusic/`, `src/` | Data model, transformations, time conversion, MIDI I/O, the SYMS binary format, piano rolls, WAV encoding, the C score ABI |
 | Binding | `bindings/python/src/` | The `symusic._core` extension: one Python class per type that holds any time unit, docstrings, NumPy and pickle bridges |
 | Python package | `bindings/python/python/symusic/` | Re-exports, the `Synthesizer` protocol, `get_include()`, SoundFont downloads (`_soundfont.py`), the `symusic` command (`_cli.py`), the bundled skill (`skill.py`), and the delegation to the optional `symusic-abc` and `symusic-fluidsynth` packages |
 | Type stubs | `bindings/python/CMakeLists.txt`, `bindings/python/core_stubgen.pattern`, `symusic/__init__.pyi` | `symusic/_core.pyi`, generated at install time; `__init__.pyi` is written by hand |
@@ -56,6 +56,7 @@ ABC already works this way: `abc2midi` renders ABC to MIDI, which enters through
 | MIDI read | `minimidi` parses bytes; `src/io/midi.cpp` builds a `Score<Tick>`. Other units convert after parsing |
 | MIDI write | Converts to ticks, then `minimidi` encodes (`src/io/midi.cpp`) |
 | ABC read/write | The ABC methods of `Score` call `symusic._abc`, which delegates to the optional `symusic-abc` package; without it they raise `ImportError` with the install command. Diagnostics from a conversion that still produced a score become `ABCConversionWarning`. The core has no ABC parser |
+| SYMS | `Score<T>::to_bytes` and `from_bytes` in `src/io/syms.cpp`; the layout and its validation are in [SYMS binary format](syms.md) |
 | Pickle | A codec private to the binding (`bindings/python/src/zpp_pickle.cpp`): a `SYMZ` header and schema version, then each field written by name through `zpp_bits` |
 | Time units | `convert_time` in `include/symusic/conversion.h`, and `Score.to` and `Score.resample` in Python; the tempo map drives seconds |
 | NumPy | Structure-of-arrays types in `include/symusic/soa.h`; `to_numpy`/`from_numpy` in the list bindings (`register_lists.cpp`) |

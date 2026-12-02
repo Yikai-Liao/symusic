@@ -10,4 +10,5 @@
 #include "test_midi_io.hpp"
 #include "test_pianoroll.hpp"
 #include "test_repr.hpp"
+#include "test_syms.hpp"
 #include "test_track_score.hpp"
