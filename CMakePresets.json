@@ -1,31 +1,32 @@
 {
   "version": 3,
-  "cmakeMinimumRequired": {
-    "major": 3,
-    "minor": 21,
-    "patch": 0
-  },
   "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
     {
       "name": "dev",
       "displayName": "Dev (RelWithDebInfo + tests)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/dev",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "SYMUSIC_BUILD_TESTS": "ON"
+        "SYMUSIC_BUILD_TESTS": "ON",
+        "SYMUSIC_WARNINGS_AS_ERRORS": "ON"
       }
     },
     {
       "name": "debug",
       "displayName": "Debug (+ tests + examples)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/debug",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "SYMUSIC_BUILD_TESTS": "ON",
         "SYMUSIC_BUILD_EXAMPLES": "ON"
       }
@@ -33,12 +34,11 @@
     {
       "name": "asan-ubsan",
       "displayName": "ASan + UBSan (Debug + tests)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/asan-ubsan",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "SYMUSIC_BUILD_TESTS": "ON",
+        "SYMUSIC_WARNINGS_AS_ERRORS": "ON",
         "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
@@ -48,8 +48,7 @@
     {
       "name": "coverage",
       "displayName": "Coverage (Debug + tests)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/coverage",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "SYMUSIC_BUILD_TESTS": "ON",
@@ -61,8 +60,7 @@
     {
       "name": "release",
       "displayName": "Release (IPO ON)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/release",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "ON"
@@ -71,14 +69,25 @@
     {
       "name": "wasm",
       "displayName": "WebAssembly (Emscripten)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/wasm",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
         "CMAKE_BUILD_TYPE": "Release",
         "SYMUSIC_BUILD_TESTS": "OFF",
         "SYMUSIC_BUILD_EXAMPLES": "OFF",
         "SYMUSIC_INSTALL": "OFF"
+      }
+    },
+    {
+      "name": "lint",
+      "displayName": "Lint (compile_commands.json for clice)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "SYMUSIC_BUILD_PYTHON": "ON",
+        "SYMUSIC_BUILD_TESTS": "ON",
+        "SYMUSIC_BUILD_EXAMPLES": "ON",
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "OFF"
       }
     }
   ],

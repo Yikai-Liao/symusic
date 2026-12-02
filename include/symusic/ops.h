@@ -7,13 +7,43 @@
 
 namespace symusic {
 
-// Vector/span operations with default keys from semantics.md#sort-keys.
+/**
+ * Stably sort `tracks` in place by `(is_drum, program, name, notes.size())`.
+ *
+ * `name` compares lexicographically by unsigned UTF-8 byte (Unicode scalar value)
+ * order. Events inside each track are not sorted.
+ *
+ * Parameters
+ * ----------
+ * order : SortOrder
+ *     `Ascending` (default) or `Descending`; descending reverses the key comparison
+ *     while keeping equal-key tracks in their original relative order.
+ */
 template<TType T>
 void sort_tracks(vec<Track<T>>& tracks, SortOrder order = SortOrder::Ascending);
 
+/**
+ * Stably sort `events` in place by the default event sort key.
+ *
+ * `Note` sorts by `(time, duration, pitch, velocity)`; every other `TimeEvent`
+ * (including `ControlChange`) sorts by `time` alone so same-time controller
+ * sequences keep their relative order.
+ *
+ * Parameters
+ * ----------
+ * order : SortOrder
+ *     `Ascending` (default) or `Descending`; descending reverses the key comparison
+ *     while keeping equal-key events in their original relative order.
+ */
 template<TimeEvent E>
 void sort_events(vec<E>& events, SortOrder order = SortOrder::Ascending);
 
+/**
+ * Return whether `events` is ordered under `sort_events`'s default key.
+ *
+ * Empty and single-element spans return `true`. `Ascending` checks non-decreasing
+ * order; `Descending` checks non-increasing order.
+ */
 template<TimeEvent E>
 [[nodiscard]] bool is_sorted(std::span<const E> events, SortOrder order = SortOrder::Ascending);
 

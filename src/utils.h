@@ -22,9 +22,9 @@ namespace symusic::detail {
 #define SYMUSIC_COLD
 #endif
 
-[[noreturn]] SYMUSIC_COLD void throw_i32_overflow(i64 value);
-[[noreturn]] SYMUSIC_COLD void throw_f64_not_i32(f64 value);
-[[noreturn]] SYMUSIC_COLD void throw_non_finite(const char* field_name);
+[[noreturn]] SYMUSIC_COLD void    throw_i32_overflow(i64 value);
+[[noreturn]] SYMUSIC_COLD void    throw_f64_not_i32(f64 value);
+SYMUSIC_DETAIL_COLD_NORETURN void throw_non_finite(const char* field_name);
 
 // Lossy UTF-8 decoding using the Unicode / WHATWG maximal-subpart rule:
 // valid UTF-8 (including leading U+FEFF) is preserved verbatim; each maximal
@@ -48,6 +48,8 @@ inline i32 round_to_i32(const f64 value) { return f64_to_i32(std::round(value));
 
 inline i32 round_to_i32(const f32 value) {
     const f32 rounded = std::roundf(value);
+    // INT32_MAX (2^31 - 1) rounds up to 2^31 in f32; strict `< 2147483648.0f` excludes 2^31
+    // while accepting the largest f32 < 2^31, and `!(...)` rejects NaN.
     if (!(rounded >= -2147483648.0f && rounded < 2147483648.0f)) [[unlikely]] {
         throw_f64_not_i32(static_cast<f64>(rounded));
     }
@@ -115,6 +117,7 @@ inline U narrow_time(const wide_time_t<U> value) {
 }
 
 inline i8 checked_shift_midi7(const i8 base, const i64 offset, const char* const field_name) {
+    // Reject out-of-band offsets before adding to prevent signed i64 overflow on extreme inputs.
     if (offset < -256 || offset > 256) [[unlikely]] {
         throw std::invalid_argument(
             std::string(field_name) + " shift offset " + std::to_string(offset) + " leaves [0, 127]"

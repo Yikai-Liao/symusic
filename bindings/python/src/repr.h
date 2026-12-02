@@ -17,6 +17,7 @@ inline std::string py_repr_str(const std::string& text) {
 template<typename U>
 inline std::string py_repr_time(const U value) {
     if constexpr (std::floating_point<U>) {
+        // Delegate floats to PyObject_Repr for Python's shortest round-tripping literal.
         nb::object f = nb::steal<nb::object>(PyFloat_FromDouble(static_cast<double>(value)));
         if (!f.is_valid()) { nb::raise_python_error(); }
         nb::object r = nb::steal<nb::object>(PyObject_Repr(f.ptr()));

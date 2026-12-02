@@ -102,7 +102,7 @@ test = [
     "pytest-cov",
     "pytest-xdist[psutil]",
     "mypy",
-    "pyright",
+    "pyright[nodejs]",
     "pretty_midi",
     "typing-extensions",
 ]

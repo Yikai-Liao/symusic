@@ -1,2 +1,4 @@
 *.mid binary
 *.midi binary
+# The skill ships in the wheel byte for byte, so every checkout uses LF.
+skills/** text eol=lf

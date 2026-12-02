@@ -52,6 +52,7 @@ inline void scan_pianoroll_notes(
                 "pianoroll: note velocity " + std::to_string(note.velocity) + " is negative"
             );
         }
+        // Widen pitch (i8) and high (u8, up to 128) to int to avoid signed/narrow comparison bugs.
         if (note.velocity > 0 && note.pitch >= static_cast<i8>(low)
             && static_cast<int>(note.pitch) < static_cast<int>(high)) {
             last_note_end = std::max(last_note_end, static_cast<i64>(note.end()));
@@ -59,6 +60,8 @@ inline void scan_pianoroll_notes(
     }
 }
 
+// Allocate last_note_end + 1 columns so an Offset impulse at end_t == last_note_end fits in bounds
+// (and an empty roll has time_dim == 1).
 [[nodiscard]] inline std::size_t pianoroll_time_dim(const i64 last_note_end) {
     if (last_note_end >= static_cast<i64>(std::numeric_limits<i32>::max())) {
         throw std::overflow_error(
@@ -87,6 +90,7 @@ inline void paint_pianoroll(const NoteRange& notes, const PianorollOptions& opts
 
         for (std::size_t m = 0; m < mode_dim; ++m) {
             pianoroll_t* const row = row_at(m, pitch_idx);
+            // Frame fills half-open [start_t, end_t); overlapping notes overwrite (last wins).
             switch (opts.modes[m]) {
             case PianorollMode::Onset: row[start_t] = val; break;
             case PianorollMode::Frame: std::fill_n(row + start_t, dur_t, val); break;

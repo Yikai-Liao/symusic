@@ -1,21 +1,25 @@
 #pragma once
 
-#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <limits>
-#include <stdexcept>
-#include <string>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
 
+#include "symusic/detail/field_checks.h"
 #include "symusic/event.h"
 
 namespace symusic::detail {
 
-// Single-authority event field descriptors. Order matches EventColumns / NumPy columns.
+/**
+ * Single-authority `(name, member_ptr)` descriptors for each `TimeEvent`.
+ *
+ * Notes
+ * -----
+ * Field order defines the column layout of `EventColumns`, `events_from_columns`, and NumPy views.
+ */
 template<TimeEvent E>
 inline constexpr auto event_fields = std::tuple{};
 
@@ -84,6 +88,7 @@ inline constexpr auto event_fields<TextEvent<T>> = std::tuple{
     std::pair<std::string_view, decltype(&TextEvent<T>::text)>{"text", &TextEvent<T>::text},
 };
 
+/** Unqualified type name of `E` (e.g., `"Note"`), used for formatting and diagnostics. */
 template<TimeEvent E>
 inline constexpr std::string_view event_name{};
 
@@ -111,12 +116,12 @@ template<TimeEvent E, std::size_t I>
 using EventField
     = std::remove_cvref_t<decltype(std::declval<E>().*std::get<I>(event_fields<E>).second)>;
 
-// Column storage type for EventColumns<E>: stores KeySignature::minor as u8 so std::vector<bool>
-// never appears in columnar APIs.
+/** Column storage type for `EventColumns<E>` (`KeySignature::minor` is `u8`, not `bool`). */
 template<TimeEvent E, std::size_t I>
 using ColumnValue = std::
     conditional_t<std::same_as<E, KeySignature<typename E::ttype>> && I == 2, u8, EventField<E, I>>;
 
+/** Invoke `visit(field_name, member_ptr)` for each field of `E` in descriptor order. */
 template<TimeEvent E>
 constexpr void for_event_field(auto&& visit) {
     std::apply(
@@ -124,90 +129,33 @@ constexpr void for_event_field(auto&& visit) {
     );
 }
 
-[[nodiscard]] inline f32 checked_f32(const f64 value, const char* field_name) {
-    if (!std::isfinite(value)) {
-        throw std::invalid_argument(std::string(field_name) + " must be finite");
-    }
-    if (value < static_cast<f64>(std::numeric_limits<f32>::lowest())
-        || value > static_cast<f64>(std::numeric_limits<f32>::max())) {
-        throw std::overflow_error(
-            std::string(field_name) + " exceeds finite float32 range, got " + std::to_string(value)
-        );
-    }
-    return static_cast<f32>(value);
-}
-
-template<TType T>
-[[nodiscard]] inline typename T::unit checked_time_input(
-    const time_input_t<T> value, const char* const field_name
-) {
-    if constexpr (std::same_as<T, Tick>) {
-        if (!std::in_range<i32>(value)) {
-            throw std::overflow_error(
-                std::string(field_name) + " must fit in 32-bit Tick range, got "
-                + std::to_string(value)
-            );
-        }
-        return static_cast<i32>(value);
-    } else {
-        return checked_f32(value, field_name);
-    }
-}
-
-template<TType T>
-[[nodiscard]] inline typename T::unit checked_duration_input(const time_input_t<T> value) {
-    if (value < 0) {
-        throw std::invalid_argument("duration must be non-negative, got " + std::to_string(value));
-    }
-    return checked_time_input<T>(value, "duration");
-}
-
-template<typename Target, typename Input>
-[[nodiscard]] inline Target checked_int_range(
-    const Input value, const i64 low, const i64 high, const char* const field_name
-) {
-    static_assert(std::integral<Target> && std::integral<Input>);
-    if (!std::in_range<i64>(value)) {
-        throw std::invalid_argument(
-            std::string(field_name) + " must be in [" + std::to_string(low) + ", "
-            + std::to_string(high) + "]"
-        );
-    }
-    const auto wide = static_cast<i64>(value);
-    if (wide < low || wide > high || !std::in_range<Target>(wide)) {
-        throw std::invalid_argument(
-            std::string(field_name) + " must be in [" + std::to_string(low) + ", "
-            + std::to_string(high) + "], got " + std::to_string(wide)
-        );
-    }
-    return static_cast<Target>(wide);
-}
-
-[[nodiscard]] inline u8 checked_time_signature_denominator(const i64 value) {
-    if (value < 1 || value > 128 || (value & (value - 1)) != 0) {
-        throw std::invalid_argument(
-            "denominator must be a power of 2 in [1, 128], got " + std::to_string(value)
-        );
-    }
-    return static_cast<u8>(value);
-}
-
-// Single-authority field validator for event constructors and EventColumns / events_from_columns.
+/**
+ * Single-authority validator for field `I` of event `E`.
+ *
+ * Shared by event constructors and `events_from_columns`.
+ *
+ * Throws
+ * ------
+ * std::invalid_argument
+ *     If `value` violates the field's domain constraint or is non-finite.
+ * std::overflow_error
+ *     If a time or duration input leaves the range of `E::unit`.
+ */
 template<TimeEvent E, std::size_t I, typename Input>
-[[nodiscard]] inline EventField<E, I> checked_event_field(const Input value) {
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE EventField<E, I> checked_event_field(const Input value) {
     using T = typename E::ttype;
     if constexpr (I == 0) {
-        return checked_time_input<T>(static_cast<time_input_t<T>>(value), "time");
+        return checked_time_value<T>(value, "time");
     } else if constexpr (std::same_as<E, Note<T>>) {
         if constexpr (I == 1) {
-            return checked_duration_input<T>(static_cast<time_input_t<T>>(value));
+            return checked_duration_value<T>(value);
         } else if constexpr (I == 2) {
             return checked_int_range<i8>(value, 0, 127, "pitch");
         } else {
             return checked_int_range<i8>(value, 0, 127, "velocity");
         }
     } else if constexpr (std::same_as<E, Pedal<T>>) {
-        return checked_duration_input<T>(static_cast<time_input_t<T>>(value));
+        return checked_duration_value<T>(value);
     } else if constexpr (std::same_as<E, ControlChange<T>>) {
         if constexpr (I == 1) {
             return checked_int_range<u8>(value, 0, 127, "number");
@@ -217,10 +165,13 @@ template<TimeEvent E, std::size_t I, typename Input>
     } else if constexpr (std::same_as<E, TimeSignature<T>>) {
         if constexpr (I == 1) {
             return checked_int_range<u8>(value, 1, 255, "numerator");
-        } else {
-            if (!std::in_range<i64>(value)) {
-                throw std::invalid_argument("denominator must be a power of 2 in [1, 128]");
+        } else if constexpr (std::same_as<Input, u8>) {
+            if (value == 0 || (value & (value - 1)) != 0) [[unlikely]] {
+                throw_denominator_error(static_cast<i64>(value));
             }
+            return value;
+        } else {
+            if (!std::in_range<i64>(value)) [[unlikely]] { throw_denominator_range_error(); }
             return checked_time_signature_denominator(static_cast<i64>(value));
         }
     } else if constexpr (std::same_as<E, KeySignature<T>>) {
@@ -240,8 +191,9 @@ template<TimeEvent E, std::size_t I, typename Input>
     }
 }
 
+/** Construct `E` from validated field values, routing `Tempo` through `Tempo::from_mspq`. */
 template<TimeEvent E>
-[[nodiscard]] inline E make_event_from_validated(auto&&... args) {
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE E make_event_from_validated(auto&&... args) {
     using T = typename E::ttype;
     if constexpr (std::same_as<E, Tempo<T>>) {
         return Tempo<T>::from_mspq(std::forward<decltype(args)>(args)...);

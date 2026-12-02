@@ -40,6 +40,8 @@ auto archive_event(Archive& ar, E& event) {
             } else if constexpr (
                 !std::is_const_v<E> && std::same_as<Event, TextEvent<typename Event::ttype>>
             ) {
+                // Decode strings via a borrowed span first so corrupt huge lengths fail bounds
+                // checks before allocating a std::string.
                 std::span<const u8> text;
                 auto                status = ar(event.time, text);
                 if (!zpp::bits::failure(status)) { event.text.assign(text.begin(), text.end()); }
@@ -96,6 +98,7 @@ template<class Archive, class E>
 auto read_items(Archive& in, vec<E>& items, std::size_t minimum_size, auto&& decode) {
     u64 count = 0;
     if (auto rc = in(count); zpp::bits::failure(rc)) { return rc; }
+    // Bound count by remaining payload bytes before reserve() to block crafted OOM counts.
     if (count > items.max_size() || count > in.remaining_data().size() / minimum_size) {
         throw std::invalid_argument("Invalid SYMZ pickle payload: count exceeds remaining data");
     }
@@ -199,6 +202,7 @@ void decode_symz(const std::span<const u8> bytes, ReadFn&& read_body) {
             + std::to_string(SYMZ_SCHEMA_VERSION) + ", got " + std::to_string(header.version)
         );
     }
+    // Reject trailing garbage bytes as well as truncated payloads.
     if (zpp::bits::failure(read_body(in)) || in.position() != bytes.size()) {
         throw std::invalid_argument("Invalid SYMZ pickle payload: truncated or trailing data");
     }
@@ -332,7 +336,7 @@ Score<T> load_zpp_score(const std::span<const u8> bytes) {
     return out;
 }
 
-// Event type
+// Event types instantiated for SYMZ pickle helpers: X(EventType).
 #define SYMUSIC_ZPP_EVENTS(X, T) \
     X(Note<T>)                   \
     X(Pedal<T>)                  \

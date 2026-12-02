@@ -13,6 +13,7 @@ namespace symusic {
 namespace {
 
 std::size_t checked_volume(const std::initializer_list<std::size_t> dims) {
+    // Detect any zero dimension first so shapes like (0, SIZE_MAX, 1) do not spuriously overflow.
     for (const std::size_t dim : dims) {
         if (dim == 0) { return 0; }
     }
@@ -39,6 +40,7 @@ void check_index(const char* const name, const std::size_t index, const std::siz
 }
 
 void check_time_span(const std::size_t start, const std::size_t duration, const std::size_t dim) {
+    // Check `duration > dim - start` rather than `start + duration > dim` to avoid unsigned wrap.
     if (start > dim || duration > dim - start) {
         throw std::out_of_range(
             "pianoroll time span [" + std::to_string(start) + ", +" + std::to_string(duration)
@@ -55,6 +57,7 @@ TrackPianoroll::TrackPianoroll(
     mode_dim_{mode_dim}, pitch_dim_{pitch_dim}, time_dim_{time_dim},
     data_(checked_volume({mode_dim, pitch_dim, time_dim}), pianoroll_t{0}) {}
 
+// Zero moved-from dims so bounds checks stay consistent with the emptied backing vector.
 TrackPianoroll::TrackPianoroll(TrackPianoroll&& other) noexcept :
     mode_dim_{std::exchange(other.mode_dim_, 0)}, pitch_dim_{std::exchange(other.pitch_dim_, 0)},
     time_dim_{std::exchange(other.time_dim_, 0)}, data_{std::move(other.data_)} {}

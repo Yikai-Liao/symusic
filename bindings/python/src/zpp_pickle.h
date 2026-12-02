@@ -9,8 +9,8 @@ namespace symusic::py {
 inline constexpr u32 SYMZ_SCHEMA_VERSION = 2U;
 
 // Private SYMZ v2 binary pickle codec (bindings/python/ only; never exposed in C++ core).
-// Serializes events, event lists, Track, TrackList, and Score with an 8-byte "SYMZ" + v2 header,
-// zeroed padding, and full validation on load (rejecting version mismatches, NaN/Inf, and
+// Serializes events, event lists, Track, TrackList, and Score field-by-field after an 8-byte
+// "SYMZ" + v2 header, with full validation on load (rejecting version mismatches, NaN/Inf, and
 // out-of-range fields with std::invalid_argument -> Python ValueError).
 
 template<TimeEvent E>

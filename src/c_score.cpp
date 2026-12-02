@@ -21,6 +21,7 @@ namespace {
 void release_c_score_arena(SymusicCScore* self) noexcept {
     if (self == nullptr) { return; }
     const std::unique_ptr<std::byte[]> arena(static_cast<std::byte*>(self->private_data));
+    // Zeroing clears `release`, making repeated release a safe no-op per the C ABI.
     *self = SymusicCScore{};
 }
 
@@ -124,6 +125,7 @@ SymusicCTexts pack_texts(const vec<TextEvent<T>>& events, std::size_t total, Are
     auto* offsets = arena.array<std::size_t>(events.size() + 1);
     auto* data    = arena.array<u8>(total);
     if (times != nullptr) {
+        // offsets[0] is already 0 from Arena::array value-construction.
         std::size_t cursor = 0;
         for (std::size_t i = 0; i < events.size(); ++i) {
             const auto& event = events[i];
@@ -163,6 +165,7 @@ void validate_typed_array(const Elem* ptr, const std::size_t count, const char* 
     if (ptr == nullptr) {
         throw std::invalid_argument(std::string(name) + " pointer is null with non-zero count");
     }
+    // Enforce natural alignment so typed reads from foreign C buffers remain well-defined.
     if (reinterpret_cast<std::uintptr_t>(ptr) % alignof(Elem) != 0) {
         throw std::invalid_argument(
             std::string(name) + " pointer is not naturally aligned to "
@@ -300,6 +303,7 @@ SymusicCScore pack_score(const Score<T>& score, const vec<std::size_t>& text_siz
 
 OwnedCScore OwnedCScore::from_raw(SymusicCScore&& raw) noexcept {
     OwnedCScore out;
+    // Per C ABI, release == nullptr means non-owning/empty; clear raw without taking ownership.
     if (raw.release != nullptr) {
         symusic_c_score_move(&out.raw_, &raw);
     } else {
@@ -341,6 +345,8 @@ OwnedCScore to_c_score(const Score<T>& score) {
         text_sizes.push_back(text_size(track.lyrics, "lyrics"));
     }
 
+    // Two-pass packing: null-base sizing pass, then single-arena write pass so release frees
+    // everything in one delete[]. Transfer arena ownership only after all throws can occur.
     Arena planner;
     (void)pack_score(score, text_sizes, planner);
     std::unique_ptr<std::byte[]> arena;

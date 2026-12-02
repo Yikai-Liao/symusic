@@ -39,7 +39,8 @@ namespace {
     return static_cast<std::size_t>(index);
 }
 
-// Convert a Python slice into a normalized pyvec::Slice.
+// Convert a Python slice into a normalized pyvec::Slice. Empty slices clamp `start` into [0, size]
+// because nb::slice::compute can leave `start` out of bounds for slice assignment insertion points.
 [[nodiscard]] inline pyvec::Slice normalize_slice(
     const nb::slice& py_slice, const std::size_t size
 ) {
@@ -80,6 +81,7 @@ template<typename Elem>
 void sort_with_py_key(PyVec<Elem>& list, const nb::object& key_fn, const bool reverse) {
     const std::size_t n = list.size();
     if (n < 2) {
+        // Still invoke key_fn on 1-element lists to match Python list.sort(key=...) semantics.
         if (n == 1) {
             ReentrancyGuard guard(&list);
             using Wrapper = WrapperForT<Elem>;
@@ -175,6 +177,7 @@ auto matches_item(nb::handle item) {
                              nullptr;
     const E*    target = handle ? handle->get() : nullptr;
     return [target](const E& element) {
+        // Check identity before value equality (matches Python `in` semantics, even for NaN).
         return target && (std::addressof(element) == target || element == *target);
     };
 }
@@ -566,7 +569,7 @@ void bind_event_list(nb::module_& m) {
                );
            },
            "event_type"_a,
-           "items"_a = nb::make_tuple(),
+           "items"_a = nb::tuple(),
            nb::kw_only(),
            "ttype"_a = nb::type<Tick>(),
            nb::sig(
@@ -789,7 +792,7 @@ void bind_track_list(nb::module_& m) {
                                 return TrackListValue(read_track_list_input<T>(items));
                             }));
            },
-           "items"_a = nb::make_tuple(),
+           "items"_a = nb::tuple(),
            nb::kw_only(),
            "ttype"_a = nb::type<Tick>(),
            nb::sig(

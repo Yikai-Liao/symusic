@@ -33,7 +33,9 @@ nb::object deepcopy_obj(
     return self.visit([&](const auto& ptr) {
         const auto key = memo_key(tag, ptr.get());
         if (!memo.contains(key)) { static_cast<void>(copy_handle(ptr, memo)); }
-        nb::object result                                               = nb::borrow(memo[key]);
+        nb::object result = nb::borrow(memo[key]);
+        // Also key by Python wrapper id so copy.deepcopy skips re-entering __deepcopy__ on the
+        // same wrapper, while (tag, cpp_ptr) merges distinct wrappers aliasing the same C++ handle.
         memo[nb::int_(reinterpret_cast<std::uintptr_t>(py_self.ptr()))] = result;
         return result;
     });
@@ -216,6 +218,8 @@ template<TType T>
 template<class Value>
 Value deep_copy_model(const Value& self, auto copy_handle) {
     return self.visit([&](const auto& ptr) {
+        // Destroy memo before try_flatten() so its temporary wrappers release shared handle refs
+        // and allow copied lists to collapse back to contiguous storage.
         auto copied = [&] {
             nb::dict memo;
             return copy_handle(ptr, memo);

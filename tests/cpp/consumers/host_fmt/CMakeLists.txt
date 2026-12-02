@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(symusic_consumer_host_fmt LANGUAGES CXX)
 
-# Host adds its own fmt target before embedding symusic; Tier-1 TARGET reuse avoids collisions.
+# The host defines its own fmt targets; symusic defines none, so they do not collide.
 set(FMT_DOC OFF CACHE BOOL "" FORCE)
 set(FMT_TEST OFF CACHE BOOL "" FORCE)
 set(FMT_INSTALL OFF CACHE BOOL "" FORCE)

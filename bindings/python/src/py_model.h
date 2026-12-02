@@ -46,6 +46,8 @@ inline void check_list_mutation(const void* list) {
     }
 }
 
+// Deduplicates planned field updates by address so aliased events or shared PyVecs are never
+// double-shifted, while preserving strong exception safety before apply().
 template<class V>
 class UniqueFieldUpdates : public detail::FieldUpdates<V> {
     std::unordered_set<const V*> seen_;
@@ -76,6 +78,8 @@ template<typename T>
     return std::make_shared<PyVec<T>>();
 }
 
+// Check callback locks across all lists before mutating any, and deduplicate by address so
+// shared event lists are sorted only once.
 inline void sort_shared_event_lists(auto visit_lists, const SortOrder order) {
     visit_lists([](const auto& list) { check_list_mutation(list.get()); });
     std::unordered_set<const void*> seen;
