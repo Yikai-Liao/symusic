@@ -70,16 +70,11 @@ inline std::string event_sequence_repr(const auto& list) {
 
 template<TType T>
 [[nodiscard]] inline std::string track_repr(const Track<T>& track) {
-    std::string out = "Track(name=" + py_repr_str(track.name);
-    out += ", program=" + field_repr(track.program);
-    out += ", is_drum=" + field_repr(track.is_drum);
-    out += ", notes=" + event_sequence_repr(std::as_const(*track.notes));
-    out += ", controls=" + event_sequence_repr(std::as_const(*track.controls));
-    out += ", pitch_bends=" + event_sequence_repr(std::as_const(*track.pitch_bends));
-    out += ", lyrics=" + event_sequence_repr(std::as_const(*track.lyrics));
-    out += ", ttype=";
-    out += unit_name<T>();
-    return out + ')';
+    std::string out = std::string("<Track ttype=") + unit_name<T>();
+    out += " name=" + py_repr_str(track.name);
+    out += " program=" + field_repr(track.program);
+    out += " is_drum=" + field_repr(track.is_drum);
+    return out + " notes=" + std::to_string(track.notes->size()) + '>';
 }
 
 template<TType T>
@@ -89,24 +84,10 @@ template<TType T>
 
 template<TType T>
 [[nodiscard]] inline std::string score_repr(const Score<T>& score) {
-    std::string out = "Score(tpq=" + std::to_string(score.tpq) + ", ttype=" + unit_name<T>();
-    out += ", tracks=" + track_sequence_repr(std::as_const(*score.tracks));
-    out += ", tempos=" + event_sequence_repr(std::as_const(*score.tempos));
-    out += ", time_signatures=" + event_sequence_repr(std::as_const(*score.time_signatures));
-    out += ", key_signatures=" + event_sequence_repr(std::as_const(*score.key_signatures));
-    out += ", markers=" + event_sequence_repr(std::as_const(*score.markers));
-    return out + ')';
-}
-
-template<TimeEvent E>
-[[nodiscard]] inline std::string event_list_repr(const PyVec<E>& list) {
-    return "EventList(" + std::string(symusic::detail::event_name<E>) + ", "
-           + event_sequence_repr(list) + ", ttype=" + unit_name<typename E::ttype>() + ')';
-}
-
-template<TType T>
-[[nodiscard]] inline std::string track_list_repr(const PyVec<Track<T>>& list) {
-    return "TrackList(" + track_sequence_repr(list) + ", ttype=" + unit_name<T>() + ')';
+    std::string out = std::string("<Score ttype=") + unit_name<T>();
+    out += " tpq=" + std::to_string(score.tpq);
+    out += " tracks=" + std::to_string(score.tracks->size());
+    return out + " notes=" + std::to_string(score.note_count()) + '>';
 }
 
 }   // namespace symusic::py

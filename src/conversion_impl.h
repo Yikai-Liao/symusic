@@ -203,10 +203,6 @@ public:
         }
     }
 
-    [[nodiscard]] Tick::unit resample_scalar_f64(const f64 time, const f64 target_tpq) const {
-        return round_to_i32(to_ticks_f64(time, target_tpq));
-    }
-
 private:
     [[nodiscard]] std::size_t from_segment(const f64 time) const noexcept {
         const auto pos
@@ -359,7 +355,7 @@ template<TType From>
     } else {
         TempoMap<Second> map(src_tpq, tempos);
         return [map = std::move(map), target_d](const f64 time) -> Tick::unit {
-            return map.resample_scalar_f64(time, target_d);
+            return round_to_i32(map.to_ticks_f64(time, target_d));
         };
     }
 }

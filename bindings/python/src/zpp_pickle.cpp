@@ -55,15 +55,16 @@ auto archive_event(Archive& ar, E& event) {
 template<TimeEvent E>
 void validate_loaded_event(const E& event) {
     [&]<std::size_t... I>(std::index_sequence<I...>) {
-        const auto validate = [&]<std::size_t J>() {
-            using Field = detail::EventField<E, J>;
-            if constexpr (!std::same_as<Field, std::string> && !std::same_as<Field, bool>) {
-                static_cast<void>(detail::checked_event_field<E, J>(
-                    event.*std::get<J>(detail::event_fields<E>).second
-                ));
-            }
-        };
-        (validate.template operator()<I>(), ...);
+        (
+            [&]() {
+                using Field = detail::EventField<E, I>;
+                if constexpr (!std::same_as<Field, std::string> && !std::same_as<Field, bool>) {
+                    static_cast<void>(detail::checked_event_field<E, I>(
+                        event.*std::get<I>(detail::event_fields<E>).second
+                    ));
+                }
+            }(),
+            ...);
     }(std::make_index_sequence<detail::event_field_count<E>>{});
 }
 
