@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -29,7 +30,8 @@ def test_generated_types(checker: str, valid: bool) -> None:
     case = CASES / ("valid.py" if valid else "invalid.py")
     args = [sys.executable, "-m", checker]
     if checker == "mypy":
-        args.extend(("--strict", "--no-color-output"))
+        # Parallel runs must not share a cache: mypy crashes when its database is locked.
+        args.extend(("--strict", "--no-color-output", f"--cache-dir={os.devnull}"))
     else:
         args.extend(("--pythonpath", sys.executable, "--outputjson"))
     result = subprocess.run(
