@@ -1,6 +1,6 @@
-# Files: MIDI, ABC, pickle and SYMS
+# Files: MIDI, ABC, pickle and Apache Arrow
 
-symusic reads and writes Standard MIDI Files natively, pickles any object for same-version caching or multiprocessing, and exchanges scores with other native libraries as SYMS bytes. ABC notation is available through the optional `symusic[abc]` package. The objects themselves are described in [data_model.md](data_model.md).
+symusic reads and writes Standard MIDI Files natively, pickles any object for same-version caching or multiprocessing, and exposes zero-dependency Apache Arrow C Data / Stream capsules for DataFrame and Parquet workflows. ABC notation is available through the optional `symusic[abc]` package. The objects themselves are described in [data_model.md](data_model.md).
 
 ## Loading and saving
 
@@ -70,7 +70,7 @@ score.write_abc("out.abc")
 
 ## Pickle
 
-Scores, tracks, events and lists support `pickle`. Containers pickle as SYMS bytes, which unpickling validates in full; a single event pickles as its constructor arguments. Pickles are fast for multiprocessing and local caches within one symusic minor release; unpickling a container from another SYMS version raises `ValueError`, and alias identity is not preserved. Use MIDI for cross-version storage.
+Scores, tracks, events and lists support `pickle`. Containers pickle into validated contiguous column buffers; a single event pickles as its constructor arguments. Pickles are fast for multiprocessing and local caches within one symusic release; unpickling a container from an incompatible version raises `ValueError`, and alias identity is not preserved. Use MIDI or Parquet (via Apache Arrow) for cross-version storage.
 
 ```python
 import pickle
@@ -83,15 +83,15 @@ assert restored == score
 
 [datasets.md](datasets.md) shows a multiprocessing pipeline.
 
-## Binary interchange (SYMS)
+## Apache Arrow and Parquet interchange
 
-`Score.to_bytes()` and `Score.from_bytes(data, *, ttype=None)` write and read a score as SYMS bytes, a versioned pointer-free binary format. Companion packages such as `symusic-fluidsynth` receive scores this way, and caches can use it within one format version:
+`Score`, `EventList` and `score.notes_arrow()` implement the zero-dependency Apache Arrow PyCapsule protocol (`__arrow_c_array__` and `__arrow_c_stream__`), interoperating directly with PyArrow, Polars, DuckDB and Parquet:
 
 ```python
-from symusic import Score
+from symusic import EventList, Note, Score
 
 score = Score.read_midi("song.mid")
-payload = score.to_bytes()
-rebuilt = Score.from_bytes(payload)
-assert rebuilt == score
+rebuilt = Score.from_arrow(score)
+notes = EventList.from_arrow(Note, score.tracks[0].notes)
+assert rebuilt == score and notes == score.tracks[0].notes
 ```

@@ -153,10 +153,6 @@ template<TType T, std::ranges::input_range TsRange, std::ranges::input_range Tem
     return result;
 }
 
-inline i32 checked_tpq(i64 value) {
-    return checked_int_range<i32>(value, 1, std::numeric_limits<i32>::max(), "tpq");
-}
-
 template<class Score>
 auto score_event_lists(Score& score) {
     return std::tie(score.time_signatures, score.key_signatures, score.tempos, score.markers);
@@ -342,10 +338,24 @@ Score<T> clip_score(
     result.tracks.reserve(stored_range(source.tracks).size());
 
     if (s == e) {
-        // Empty window: keep track metadata (indexes aligned) with zero events anywhere.
+        // Empty window: validate stored tracks and events, keeping track metadata with zero events.
         for (const auto& track : stored_range(source.tracks)) {
-            result.tracks.emplace_back(track.name, track.program, track.is_drum);
+            result.tracks.push_back(detail::clip_track<T>(track, s, e, opts));
         }
+        const auto check_finite = [](const auto& list) {
+            using E = std::ranges::range_value_t<decltype(list)>;
+            if constexpr (std::floating_point<typename E::unit>) {
+                for (const E& event : list) {
+                    if (!std::isfinite(event.time)) {
+                        throw std::invalid_argument("clip: event time must be finite");
+                    }
+                }
+            }
+        };
+        check_finite(stored_range(source.time_signatures));
+        check_finite(stored_range(source.key_signatures));
+        check_finite(stored_range(source.tempos));
+        check_finite(stored_range(source.markers));
         return result;
     }
 

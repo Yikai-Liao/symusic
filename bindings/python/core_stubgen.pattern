@@ -5,7 +5,7 @@
     \from typing import Any, BinaryIO, ClassVar, Generic, Literal, NoReturn, TextIO, TypeVar, overload
     \import numpy as np
     \from numpy.typing import ArrayLike, NDArray
-    \from typing_extensions import Buffer, Self, deprecated
+    \from typing_extensions import Self, deprecated
 
     _Unit = TypeVar("_Unit", "Tick", "Quarter", "Second")
     _Target = TypeVar("_Target", "Tick", "Quarter", "Second")
@@ -51,6 +51,10 @@
         | Tempo[Second]
         | TextEvent[Second]
     )
+
+    class _ArrowScoreNotes:
+        def __arrow_c_array__(self, requested_schema: object = None) -> tuple[object, object]: ...
+        def __arrow_c_stream__(self, requested_schema: object = None) -> object: ...
 
     class _TimeField:
         @overload
@@ -444,6 +448,62 @@
     @staticmethod
     def from_numpy(event_type: type[TextEvent[Any]], *, ttype: type[Tick] | type[Quarter] | type[Second] = Tick, **columns: Any) -> NoReturn: ...
 
+^symusic\._core\.EventList\.__arrow_c_array__$:
+    def __arrow_c_array__(self, requested_schema: object = None) -> tuple[object, object]: ...
+
+^symusic\._core\.EventList\.__arrow_c_stream__$:
+    def __arrow_c_stream__(self, requested_schema: object = None) -> object: ...
+
+^symusic\._core\.EventList\.from_arrow$:
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[Note[Any]], data: object, *, ttype: None = None) -> EventList[Note[Any]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[Note[Any]], data: object, *, ttype: type[_Target]) -> EventList[Note[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[Pedal[Any]], data: object, *, ttype: None = None) -> EventList[Pedal[Any]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[Pedal[Any]], data: object, *, ttype: type[_Target]) -> EventList[Pedal[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[ControlChange[Any]], data: object, *, ttype: None = None) -> EventList[ControlChange[Any]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[ControlChange[Any]], data: object, *, ttype: type[_Target]) -> EventList[ControlChange[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[PitchBend[Any]], data: object, *, ttype: None = None) -> EventList[PitchBend[Any]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[PitchBend[Any]], data: object, *, ttype: type[_Target]) -> EventList[PitchBend[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[TimeSignature[Any]], data: object, *, ttype: None = None) -> EventList[TimeSignature[Any]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[TimeSignature[Any]], data: object, *, ttype: type[_Target]) -> EventList[TimeSignature[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[KeySignature[Any]], data: object, *, ttype: None = None) -> EventList[KeySignature[Any]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[KeySignature[Any]], data: object, *, ttype: type[_Target]) -> EventList[KeySignature[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[Tempo[Any]], data: object, *, ttype: None = None) -> EventList[Tempo[Any]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[Tempo[Any]], data: object, *, ttype: type[_Target]) -> EventList[Tempo[_Target]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[TextEvent[Any]], data: object, *, ttype: None = None) -> EventList[TextEvent[Any]]: ...
+    @overload
+    @staticmethod
+    def from_arrow(event_type: type[TextEvent[Any]], data: object, *, ttype: type[_Target]) -> EventList[TextEvent[_Target]]: ...
+
 # TrackList constructor & sequence protocol.
 ^symusic\._core\.TrackList\.__init__$:
     @overload
@@ -569,16 +629,22 @@
     @deprecated("Score.from_file() is deprecated and will be removed in 0.8; use Score.read_midi() or Score.read_abc() instead.")
     def from_file(path: _Path, *, ttype: type[_Target]) -> Score[_Target]: ...
 
-^symusic\._core\.Score\.to_bytes$:
-    def to_bytes(self) -> bytes: ...
+^symusic\._core\.Score\.notes_arrow$:
+    def notes_arrow(self) -> _ArrowScoreNotes: ...
 
-^symusic\._core\.Score\.from_bytes$:
+^symusic\._core\.Score\.__arrow_c_array__$:
+    def __arrow_c_array__(self, requested_schema: object = None) -> tuple[object, object]: ...
+
+^symusic\._core\.Score\.__arrow_c_stream__$:
+    def __arrow_c_stream__(self, requested_schema: object = None) -> object: ...
+
+^symusic\._core\.Score\.from_arrow$:
     @overload
     @staticmethod
-    def from_bytes(data: Buffer, *, ttype: None = None) -> Score[Any]: ...
+    def from_arrow(data: object, *, ttype: None = None) -> Score[Any]: ...
     @overload
     @staticmethod
-    def from_bytes(data: Buffer, *, ttype: type[_Target]) -> Score[_Target]: ...
+    def from_arrow(data: object, *, ttype: type[_Target]) -> Score[_Target]: ...
 
 ^symusic\._core\.Score\.from_midi$:
     @overload

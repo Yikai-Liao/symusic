@@ -33,7 +33,11 @@ struct _fluid_synth_t;
 using FluidLogFunction = void (*)(int, const char*, void*);
 }
 
-#include "io/syms.h"
+#include <variant>
+
+#include "symusic/arrow.h"
+#include "symusic/detail/event_fields.h"
+#include "symusic/detail/tempo_map.h"
 
 namespace symusic::fluidsynth {
 namespace {
@@ -398,9 +402,23 @@ void validate_nonnegative_time(double time, const char* context) {
 
 template<symusic::TType T>
 void validate_score(const symusic::Score<T>& score) {
-    const auto validate = [](const auto& events) {
-        for (const auto& event : events) {
-            validate_nonnegative_time(static_cast<double>(event.time), "Audio render");
+    (void)symusic::detail::checked_tpq(score.tpq());
+    const auto validate = []<symusic::TimeEvent E>(const symusic::vec<E>& events) {
+        for (const E& ev : events) {
+            validate_nonnegative_time(static_cast<double>(ev.time), "Audio render");
+            [&]<std::size_t... I>(std::index_sequence<I...>) {
+                (
+                    [&]() {
+                        if constexpr (!std::same_as<
+                                          symusic::detail::EventField<E, I>,
+                                          std::string>) {
+                            (void)symusic::detail::checked_event_field<E, I>(
+                                ev.*std::get<I>(symusic::detail::event_fields<E>).second
+                            );
+                        }
+                    }(),
+                    ...);
+            }(std::make_index_sequence<symusic::detail::event_field_count<E>>{});
         }
     };
     validate(score.tempos);
@@ -408,6 +426,7 @@ void validate_score(const symusic::Score<T>& score) {
     validate(score.key_signatures);
     validate(score.markers);
     for (const auto& track : score.tracks) {
+        (void)symusic::detail::checked_program(track.program);
         validate(track.notes);
         validate(track.controls);
         validate(track.pitch_bends);
@@ -964,11 +983,29 @@ const FluidSynthSettings& FluidSynth::settings() const noexcept { return setting
 const std::filesystem::path& FluidSynth::soundfont() const noexcept { return soundfont_; }
 
 AudioBuffer FluidSynth::render(
-    std::span<const symusic::u8> score_bytes, const RenderOptions& options
+    const symusic::Score<symusic::Tick>& score, const RenderOptions& options
 ) const {
-    return symusic::detail::syms::decode_in_stored_unit<symusic::detail::syms::RootKind::Score>(
-        score_bytes,
-        [&](const auto& score) { return backend_->render(score, soundfont_, settings_, options); }
+    return backend_->render(score, soundfont_, settings_, options);
+}
+
+AudioBuffer FluidSynth::render(
+    const symusic::Score<symusic::Quarter>& score, const RenderOptions& options
+) const {
+    return backend_->render(score, soundfont_, settings_, options);
+}
+
+AudioBuffer FluidSynth::render(
+    const symusic::Score<symusic::Second>& score, const RenderOptions& options
+) const {
+    return backend_->render(score, soundfont_, settings_, options);
+}
+
+AudioBuffer FluidSynth::render(
+    const ArrowSchema& schema, const ArrowArray& array, const RenderOptions& options
+) const {
+    return std::visit(
+        [&](const auto& sc) { return render(sc, options); },
+        symusic::score_from_arrow(schema, array)
     );
 }
 

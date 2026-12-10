@@ -8,7 +8,9 @@
 #include <span>
 #include <vector>
 
+#include <symusic/arrow.h>
 #include <symusic/mtype.h>
+#include <symusic/score.h>
 
 namespace symusic::fluidsynth {
 
@@ -64,17 +66,17 @@ struct FluidSynthSettings {
 };
 
 /**
- * Offline FluidSynth 2.6+ renderer consuming ``symusic::Score<Second>`` values or canonical
- * ``SYMS`` binary score buffers.
+ * Offline FluidSynth 2.6+ renderer consuming ``symusic::Score`` values or Apache Arrow C Data
+ * Interface 1-row ``Score`` batches.
  *
  * Every render starts from fresh synthesizer state, so concurrent renders on one instance are
- * safe while nothing mutates the input score or byte buffer.
+ * safe while nothing mutates the input score or Arrow buffers.
  *
  * Throws
  * ------
  * std::invalid_argument
- *     For invalid settings/options/score data, malformed or version-mismatched ``SYMS`` bytes,
- *     or missing melodic ``(0, 0)`` preset fallback.
+ *     For invalid settings/options/score data, malformed Arrow ``Score`` batches, or missing
+ *     melodic ``(0, 0)`` preset fallback.
  * std::overflow_error
  *     When audio length overflows buffer limits.
  * std::filesystem::filesystem_error
@@ -93,7 +95,16 @@ public:
     [[nodiscard]] const std::filesystem::path& soundfont() const noexcept;
 
     [[nodiscard]] AudioBuffer render(
-        std::span<const symusic::u8> score_bytes, const RenderOptions& options = {}
+        const symusic::Score<symusic::Tick>& score, const RenderOptions& options = {}
+    ) const;
+    [[nodiscard]] AudioBuffer render(
+        const symusic::Score<symusic::Quarter>& score, const RenderOptions& options = {}
+    ) const;
+    [[nodiscard]] AudioBuffer render(
+        const symusic::Score<symusic::Second>& score, const RenderOptions& options = {}
+    ) const;
+    [[nodiscard]] AudioBuffer render(
+        const ArrowSchema& schema, const ArrowArray& array, const RenderOptions& options = {}
     ) const;
 
 private:

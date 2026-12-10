@@ -376,22 +376,22 @@ def test_sort_key_reentrancy_guard_and_filtered() -> None:
     assert n1.pitch == 71
 
 
-def test_pickle_syms_header_and_validation() -> None:
+def test_pickle_header_and_validation() -> None:
     s = Score(tracks=[Track(notes=[Note(0, 480, 60, 80)])])
     payload = s.__getstate__()
     assert isinstance(payload, bytes)
-    assert payload[:4] == b"SYMS"
-    assert int.from_bytes(payload[4:8], "little") == 1
-    bad_ver = b"SYMS" + (2).to_bytes(4, "little") + payload[8:]
+    assert payload[:4] == b"\x89SPK"
+    assert payload[4] == 1
+    bad_ver = payload[:4] + bytes([2]) + payload[5:]
     with pytest.raises(ValueError, match="version"):
         Score.__new__(Score).__setstate__(bad_ver)
 
     # Truncated / trailing / bad magic rejected with ValueError.
     with pytest.raises(ValueError, match="magic"):
         Score.__new__(Score).__setstate__(b"BAD!" + payload[4:])
-    with pytest.raises(ValueError, match="total_size"):
+    with pytest.raises(ValueError, match="Truncated"):
         Score.__new__(Score).__setstate__(payload[:-1])
-    with pytest.raises(ValueError, match="total_size"):
+    with pytest.raises(ValueError, match="Trailing"):
         Score.__new__(Score).__setstate__(payload + b"\x00")
 
 
@@ -591,7 +591,7 @@ def test_sort_key_cannot_mutate_parent_scope() -> None:
 def test_pickle_rejects_event_count_larger_than_payload() -> None:
     notes = EventList(Note)
     payload = bytearray(notes.__getstate__())
-    payload[24:32] = (1024).to_bytes(8, "little")
+    payload[8:16] = (1024).to_bytes(8, "little")
     with pytest.raises(ValueError, match=r"events count .* does not fit"):
         EventList.__new__(EventList).__setstate__(bytes(payload))
 

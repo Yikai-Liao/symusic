@@ -343,7 +343,7 @@ def test_cli_entry_points() -> None:
     payload = json.loads(ver_proc.stdout)
     assert payload["schemaVersion"] == 1
     assert payload["version"] == "0.7.0"
-    assert payload["symsVersion"] == 1
+    assert "symsVersion" not in payload
     assert payload["backends"]["abc"] is HAS_ABC
     assert payload["backends"]["fluidsynth"] is HAS_FLUIDSYNTH
     assert "includeDir" not in payload

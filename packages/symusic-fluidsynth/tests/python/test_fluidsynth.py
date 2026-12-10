@@ -1,4 +1,4 @@
-"""Offline tests for symusic-fluidsynth over SYMS score bytes."""
+"""Offline tests for symusic-fluidsynth over the Apache Arrow C Data Interface."""
 
 from __future__ import annotations
 
@@ -472,46 +472,37 @@ def test_short_note_gets_one_block_and_retrigger(synth: FluidSynth) -> None:
 
 
 # ---------------------------------------------------------------------------
-# SYMS wire bytes protocol, version validation, GIL concurrency, error contracts
+# Arrow C Data / Stream protocol, GIL concurrency, error contracts
 # ---------------------------------------------------------------------------
 
 
-def test_syms_bytes_protocol_and_version_validation(
+def test_arrow_protocol_and_validation(
     synth: FluidSynth, score: Score[Tick]
 ) -> None:
-    wire = score.to_bytes()
     expected = synth.render(score, tail_seconds=0.0)
 
-    # Accepts raw bytes, bytearray, and memoryview directly.
-    np.testing.assert_array_equal(synth.render(wire, tail_seconds=0.0), expected)
+    class StreamOnlyScore:
+        def __arrow_c_stream__(self, requested_schema: object = None) -> object:
+            return score.__arrow_c_stream__(requested_schema=requested_schema)
+
     np.testing.assert_array_equal(
-        synth.render(bytearray(wire), tail_seconds=0.0), expected
+        synth.render(StreamOnlyScore(), tail_seconds=0.0), expected
     )
-    with memoryview(wire) as view:
-        np.testing.assert_array_equal(synth.render(view, tail_seconds=0.0), expected)
 
-    # Version mismatch is rejected at runtime with both versions named.
-    bad_ver = bytearray(wire)
-    struct.pack_into("<I", bad_ver, 4, 99)
-    with pytest.raises(ValueError, match=r"1.*99"):
-        synth.render(bytes(bad_ver), tail_seconds=0.0)
+    # Non-Score Arrow batch (e.g. flat EventList instead of 6-column Score) raises ValueError.
+    with pytest.raises(ValueError, match="Score"):
+        synth.render(score.tracks[0].notes, tail_seconds=0.0)
 
-    # Bad magic and truncated buffers raise ValueError.
-    with pytest.raises(ValueError, match="magic"):
-        synth.render(b"BAD!" + wire[4:], tail_seconds=0.0)
-    with pytest.raises(ValueError, match="total_size"):
-        synth.render(wire[:-1], tail_seconds=0.0)
+    # Non-Arrow object raises TypeError.
+    with pytest.raises(TypeError, match=r"__arrow_c_array__|__arrow_c_stream__"):
+        synth.render(12345)  # type: ignore[arg-type]
 
-    # Non-protocol, non-buffer object raises TypeError.
-    with pytest.raises(TypeError, match="bytes-like"):
-        synth.render(12345)
+    class BadCapsuleProducer:
+        def __arrow_c_array__(self) -> tuple[object, object]:
+            return (1, 2)
 
-    class Producer:
-        def to_bytes(self) -> bytes:
-            pytest.fail("render must not call a custom producer")
-
-    with pytest.raises(TypeError, match="bytes-like"):
-        synth.render(Producer())
+    with pytest.raises(TypeError, match="PyCapsules"):
+        synth.render(BadCapsuleProducer())  # type: ignore[arg-type]
 
 
 def test_concurrent_python_renders_release_gil(

@@ -16,14 +16,14 @@ Read the page for the task; each one is short and its examples run.
 | How do I install it, run the CLI, and what does a typical session look like? | [quickstart.md](references/quickstart.md) |
 | Which time unit should I use, and how do conversions round? | [time_units.md](references/time_units.md) |
 | What attributes and methods do scores, tracks and events have? When is something copied or shared? | [data_model.md](references/data_model.md) |
-| What survives reading and writing MIDI, ABC, pickle or SYMS bytes? | [files.md](references/files.md) |
+| What survives reading and writing MIDI, ABC, pickle or Arrow / Parquet? | [files.md](references/files.md) |
 | How do I get NumPy arrays, beats or piano rolls? | [arrays.md](references/arrays.md) |
 | How do I process many files: parallel loading, cleaning, segmenting, augmenting? | [datasets.md](references/datasets.md) |
 | How do I create a score from generated events or model output? | [building_scores.md](references/building_scores.md) |
 | How do I render audio with FluidSynth and write WAV files? | [synthesis.md](references/synthesis.md) |
 | What does this error mean, and which 0.6 forms are deprecated? | [troubleshooting.md](references/troubleshooting.md) |
 
-Exact signatures and docstrings live in the installed package's PEP 561 type stubs (`symusic/__init__.pyi` and `symusic/_core.pyi`); `symusic version --json` reports the installed version, active optional backends and SYMS version, and `symusic skill path` prints this skill directory. At run time, `help(symusic.Score.clip)` shows the signature on the docstring's first line; `inspect.signature` raises `ValueError` on compiled nanobind methods.
+Exact signatures and docstrings live in the installed package's PEP 561 type stubs (`symusic/__init__.pyi` and `symusic/_core.pyi`); `symusic version --json` reports the installed version and active optional backends, and `symusic skill path` prints this skill directory. At run time, `help(symusic.Score.clip)` shows the signature on the docstring's first line; `inspect.signature` raises `ValueError` on compiled nanobind methods.
 
 ## Rules that prevent most mistakes
 

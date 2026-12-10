@@ -75,24 +75,47 @@ macro(symusic_resolve_python_dependencies)
     if(NOT TARGET pyvec::pyvec)
         find_package(pyvec QUIET CONFIG)
     endif()
-    if(NOT TARGET pyvec::pyvec AND EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/pyvec/CMakeLists.txt")
+    if(NOT TARGET pyvec::pyvec)
         set(PYVEC_BUILD_TESTS OFF)
         set(PYVEC_BUILD_BENCHMARKS OFF)
         set(PYVEC_INSTALL OFF)
-        _symusic_add_submodule(pyvec)
+        if(EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/pyvec/CMakeLists.txt")
+            _symusic_add_submodule(pyvec)
+        elseif(FETCHCONTENT_FULLY_DISCONNECTED)
+            message(FATAL_ERROR "Missing pyvec::pyvec and FETCHCONTENT_FULLY_DISCONNECTED is ON. Install pyvec or run python3 scripts/update_submodules.py.")
+        else()
+            FetchContent_Declare(
+                pyvec
+                GIT_REPOSITORY https://github.com/Yikai-Liao/pyvec.git
+                GIT_TAG e42ca6d6a4e2c0ae3653a5ff6800e5dca9889071
+            )
+            FetchContent_MakeAvailable(pyvec)
+        endif()
     endif()
     if(NOT TARGET pyvec::pyvec)
-        message(FATAL_ERROR "Missing pyvec::pyvec. Install pyvec or run python3 scripts/update_submodules.py.")
+        message(FATAL_ERROR "Failed to resolve pyvec::pyvec target.")
     endif()
 
     if(NOT COMMAND nanobind_add_module)
         find_package(nanobind QUIET CONFIG)
     endif()
-    if(NOT COMMAND nanobind_add_module AND EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/nanobind/CMakeLists.txt")
-        _symusic_add_submodule(nanobind)
+    if(NOT COMMAND nanobind_add_module)
+        if(EXISTS "${PROJECT_SOURCE_DIR}/3rdparty/nanobind/CMakeLists.txt")
+            _symusic_add_submodule(nanobind)
+        elseif(FETCHCONTENT_FULLY_DISCONNECTED)
+            message(FATAL_ERROR "Missing nanobind_add_module and FETCHCONTENT_FULLY_DISCONNECTED is ON. Install nanobind or run python3 scripts/update_submodules.py.")
+        else()
+            FetchContent_Declare(
+                nanobind
+                GIT_REPOSITORY https://github.com/wjakob/nanobind.git
+                GIT_TAG v3.1.0
+                GIT_SHALLOW TRUE
+            )
+            FetchContent_MakeAvailable(nanobind)
+        endif()
     endif()
     if(NOT COMMAND nanobind_add_module)
-        message(FATAL_ERROR "Missing nanobind_add_module. Install nanobind or run python3 scripts/update_submodules.py.")
+        message(FATAL_ERROR "Failed to resolve nanobind_add_module.")
     endif()
 endmacro()
 

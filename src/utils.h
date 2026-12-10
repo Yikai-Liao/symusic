@@ -24,7 +24,6 @@ namespace symusic::detail {
 
 [[noreturn]] SYMUSIC_COLD void    throw_i32_overflow(i64 value);
 [[noreturn]] SYMUSIC_COLD void    throw_f64_not_i32(f64 value);
-SYMUSIC_DETAIL_COLD_NORETURN void throw_non_finite(const char* field_name);
 
 // Lossy UTF-8 decoding using the Unicode / WHATWG maximal-subpart rule:
 // valid UTF-8 (including leading U+FEFF) is preserved verbatim; each maximal

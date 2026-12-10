@@ -169,10 +169,18 @@ template<TimeEvent E, std::ranges::input_range R>
 [[nodiscard]] inline vec<E> clip_point_events(
     const R& events, const typename E::unit start, const typename E::unit end
 ) {
+    using unit = typename E::unit;
     vec<E> result;
-    if (start == end) { return result; }
+    if constexpr (!std::floating_point<unit>) {
+        if (start == end) { return result; }
+    }
     for (const E& event : events) {
-        if (event.time >= start && event.time < end) { result.push_back(event); }
+        if constexpr (std::floating_point<unit>) {
+            if (!std::isfinite(event.time)) {
+                throw std::invalid_argument("clip: event time must be finite");
+            }
+        }
+        if (start < end && event.time >= start && event.time < end) { result.push_back(event); }
     }
     return result;
 }
@@ -197,9 +205,7 @@ template<TType T, std::ranges::input_range R>
     const typename T::unit end,
     const ClipOptions&     opts
 ) {
-    vec<Note<T>> result;
-    if (start == end) { return result; }
-
+    vec<Note<T>>   result;
     using unit     = typename T::unit;
     using wide     = wide_time_t<unit>;
     const wide w_s = static_cast<wide>(start);
@@ -214,6 +220,7 @@ template<TType T, std::ranges::input_range R>
         if (note.duration < unit{0}) {
             throw std::invalid_argument("note duration must be non-negative in clip");
         }
+        if (start == end) { continue; }
         const wide n_s = static_cast<wide>(note.time);
         if (note.duration == unit{0}) {
             // Zero-duration notes have neither head nor tail; kept iff time in [start, end).
@@ -260,9 +267,8 @@ template<TimeEvent E, std::ranges::input_range R>
     std::optional<E> active;
     vec<E>           result;
     for (const E& event : events) {
-        // Evaluate `inside` unconditionally so `adjust_time_state_events` validates finiteness
-        // even for events at or before `start`; `clip_state_events` only tests `time < t1`
-        // (matching `clip_point_events`, which does not reject non-finite times).
+        // Evaluate `inside` unconditionally so callers validate finiteness for every event,
+        // including events at or before `start`.
         const bool in_range = inside(event.time);
         if (event.time <= start) {
             // `>=` breaks equal-time ties in favor of the last event in list order.
@@ -285,8 +291,20 @@ template<TimeEvent E, std::ranges::input_range R>
 [[nodiscard]] inline vec<E> clip_state_events(
     const R& events, const typename E::unit t0, const wide_time_t<typename E::unit> t1
 ) {
+    using unit = typename E::unit;
     return select_state_events<E>(
-        events, t0, t0, [t1](const auto time) { return time < t1; }, std::identity{}
+        events,
+        t0,
+        t0,
+        [t1](const unit time) {
+            if constexpr (std::floating_point<unit>) {
+                if (!std::isfinite(time)) {
+                    throw std::invalid_argument("clip: event time must be finite");
+                }
+            }
+            return time < t1;
+        },
+        std::identity{}
     );
 }
 

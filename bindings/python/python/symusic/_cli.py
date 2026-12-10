@@ -19,7 +19,6 @@ from . import __version__
 from . import skill as _skill
 
 JSON_SCHEMA_VERSION = 1
-SYMS_VERSION = 1
 
 EXIT_OK = 0
 EXIT_INTERNAL = 1
@@ -53,7 +52,6 @@ def _version_payload() -> dict[str, Any]:
         "schemaVersion": JSON_SCHEMA_VERSION,
         "version": __version__,
         "python": py_ver,
-        "symsVersion": SYMS_VERSION,
         "backends": {
             "fluidsynth": _backend_available("symusic_fluidsynth"),
             "abc": _backend_available("symusic_abc"),
@@ -80,7 +78,6 @@ def version_cmd(as_json: bool) -> None:
     backends = payload["backends"]
     click.echo(f"symusic {payload['version']}", color=False)
     click.echo(f"python: {payload['python']}", color=False)
-    click.echo(f"syms: v{payload['symsVersion']}", color=False)
     click.echo(
         f"fluidsynth: {'available' if backends['fluidsynth'] else 'not installed'}",
         color=False,

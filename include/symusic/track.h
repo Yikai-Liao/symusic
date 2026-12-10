@@ -144,19 +144,16 @@ struct Track {
      * Return a new track clipped to half-open `[start, end)`; leaves this track unchanged.
      *
      * Point events (`controls`, `pitch_bends`, `lyrics`) and zero-duration notes are kept iff
-     * `time` lies in `[start, end)`; point events with non-finite `time` (such as `NaN`) fail the
-     * comparison and are dropped silently. Positive-duration notes straddling the boundaries follow
-     * `opts.head` and `opts.tail`. An empty window (`start == end`) skips event inspection and
-     * returns an empty track with copied metadata, though track metadata is still validated when
-     * constructing the result.
+     * `time` lies in `[start, end)`. Positive-duration notes straddling the boundaries follow
+     * `opts.head` and `opts.tail`. Track metadata and stored event invariants are validated even
+     * when `start == end` (which returns an empty track with copied metadata).
      *
      * Throws
      * ------
      * std::invalid_argument
      *     If `start > end`, `start` or `end` is non-finite, `opts` contains an invalid `ClipMode`,
-     *     a stored field violates its invariant (for example, `program` outside `[0, 127]`, such as
-     *     `255`; checked even for an empty window like `clip(0, 0)`), or (when `start < end`) any
-     *     note has negative duration or non-finite `time`/`duration`.
+     *     a stored field violates its invariant (for example, `program` outside `[0, 127]`), or
+     *     any event has negative duration or non-finite `time`/`duration`.
      * std::overflow_error
      *     If `start`, `end`, or a cut note's time/duration leaves `T::unit` range.
      */

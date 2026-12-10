@@ -43,7 +43,6 @@ guide/troubleshooting
 
 design/architecture
 design/semantics
-design/syms
 development/conventions
 development/ci
 CONTRIBUTING

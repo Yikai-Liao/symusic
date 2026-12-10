@@ -129,11 +129,11 @@ inline void consume_midi_track(
         return builder.get_or_create_track(key, key.program, key.channel == 9u);
     };
 
-    // Buffer Bank Select (CC0/CC32) so same-tick bank selects before a ProgramChange attach to
-    // the new (channel, program) track. Flushed on NoteOn, NoteOff, ProgramChange (earlier-tick
-    // before switching program, same-tick after), ControlChange (earlier-tick on any CC, same-tick
-    // on non-bank CC), PitchBend, and end of track; PolyphonicAfterTouch and ChannelAfterTouch
-    // (and meta/SysEx events) do not flush it.
+    // Buffer Bank Select (CC0/CC32) so same-tick bank selects immediately before a ProgramChange
+    // attach to the new (channel, program) track. Flushed on NoteOn, NoteOff, ProgramChange
+    // (earlier-tick before switching program, same-tick after), ControlChange (earlier-tick on
+    // any CC, same-tick on non-bank CC), PitchBend, PolyphonicAfterTouch, ChannelAfterTouch, and
+    // end of track; meta and SysEx events do not flush it.
     const auto flush_bank = [&](const u8 channel) {
         auto& pending = pending_bank[channel];
         if (pending.empty()) { return; }
@@ -222,8 +222,10 @@ inline void consume_midi_track(
             } else if (const auto poly = ch_msg->body.get_if<minimidi::PolyphonicAfterTouch>()) {
                 (void)checked_midi7_byte("poly_pressure.pitch", poly->pitch, clamp);
                 (void)checked_midi7_byte("poly_pressure.pressure", poly->pressure, clamp);
+                flush_bank(ch);
             } else if (const auto cp = ch_msg->body.get_if<minimidi::ChannelAfterTouch>()) {
                 (void)checked_midi7_byte("channel_pressure", cp->pressure, clamp);
+                flush_bank(ch);
             }
         } else if (const auto* meta = std::get_if<minimidi::Meta>(&ev.body)) {
             switch (static_cast<minimidi::MetaType>(meta->type)) {

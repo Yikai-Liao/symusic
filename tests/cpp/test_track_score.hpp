@@ -234,6 +234,31 @@ TEST_CASE("ClipOptions half-open window and state preservation", "[core][clip]")
         REQUIRE_THROWS_AS(
             qs.clip(std::numeric_limits<f64>::quiet_NaN(), 1.0), std::invalid_argument
         );
+
+        // Non-finite point/state event times and invalid notes are rejected even on empty windows.
+        const f32 nan_f32 = std::numeric_limits<f32>::quiet_NaN();
+        {
+            Track<Quarter> bad_ctrl("c", 0, false);
+            bad_ctrl.controls.emplace_back(0.5, 64, 127);
+            bad_ctrl.controls[0].time = nan_f32;
+            REQUIRE_THROWS_AS(bad_ctrl.clip(0.0, 1.0), std::invalid_argument);
+            REQUIRE_THROWS_AS(bad_ctrl.clip(0.5, 0.5), std::invalid_argument);
+        }
+        {
+            Score<Quarter> bad_state(480);
+            bad_state.tempos.push_back(Tempo<Quarter>::from_mspq(0.0, 500000));
+            bad_state.tempos[0].time = nan_f32;
+            REQUIRE_THROWS_AS(bad_state.clip(0.0, 1.0), std::invalid_argument);
+            REQUIRE_THROWS_AS(bad_state.clip(0.0, 0.0), std::invalid_argument);
+        }
+        {
+            Score<Tick> bad_empty_win(480);
+            bad_empty_win.tracks.emplace_back("n", 0, false);
+            bad_empty_win.tracks[0].notes.emplace_back(0, 10, 60, 80);
+            bad_empty_win.tracks[0].notes[0].duration = -1;
+            REQUIRE_THROWS_AS(bad_empty_win.clip(0, 0), std::invalid_argument);
+            REQUIRE_THROWS_AS(bad_empty_win.tracks[0].clip(0, 0), std::invalid_argument);
+        }
     }
 }
 

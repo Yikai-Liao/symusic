@@ -13,8 +13,8 @@
 #include <nanobind/stl/tuple.h>
 
 #include "deepcopy.h"
+#include "pickle_io.h"
 #include "repr.h"
-#include "syms_io.h"
 #include "unit_value.h"
 
 namespace symusic::py {
@@ -344,11 +344,11 @@ void bind_track_type(nb::module_& m) {
             },
             "other"_a.none()
         )
-        .def("__getstate__", [](const TrackValue& self) { return encode_py_track_bytes(self); })
+        .def("__getstate__", [](const TrackValue& self) { return encode_py_track_pickle(self); })
         .def(
             "__setstate__",
             [](nb::pointer_and_handle<TrackValue> self, nb::handle state) {
-                init_wrapper(self, decode_py_track_bytes(pickle_bytes(state)));
+                init_wrapper(self, decode_py_track_pickle(state));
             },
             "state"_a
         );

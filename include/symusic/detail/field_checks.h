@@ -23,6 +23,7 @@
 namespace symusic::detail {
 
 // Out-of-line cold throw helpers kept off the inline validation hot paths.
+SYMUSIC_DETAIL_COLD_NORETURN void throw_non_finite(const char* field_name);
 SYMUSIC_DETAIL_COLD_NORETURN void throw_non_finite_field(const char* field_name);
 SYMUSIC_DETAIL_COLD_NORETURN void throw_f32_field_error(const char* field_name, f64 value);
 SYMUSIC_DETAIL_COLD_NORETURN void throw_f32_duration_error(f64 value);
@@ -149,6 +150,17 @@ checked_int_range(const Input value, const i64 low, const i64 high, const char* 
         throw_denominator_error(value);
     }
     return static_cast<u8>(value);
+}
+
+
+/** Validate General MIDI program in `[0, 127]`; throws `invalid_argument`. */
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE u8 checked_program(const i64 value) {
+    return checked_int_range<u8>(value, 0, 127, "program");
+}
+
+/** Validate ticks-per-quarter in `[1, INT32_MAX]`; throws `invalid_argument`. */
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE i32 checked_tpq(const i64 value) {
+    return checked_int_range<i32>(value, 1, std::numeric_limits<i32>::max(), "tpq");
 }
 
 }   // namespace symusic::detail

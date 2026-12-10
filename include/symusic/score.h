@@ -11,9 +11,6 @@
 
 namespace symusic {
 
-/** Version of the pointer-free binary score exchange format. */
-inline constexpr u32 SYMS_VERSION = 1;
-
 /**
  * Multi-track symbolic music score parameterized by time unit `T`.
  *
@@ -132,32 +129,6 @@ public:
      *     fails.
      */
     void write_midi(const std::filesystem::path& path) const;
-
-    /**
-     * Encode this score as SYMS bytes (format version `SYMS_VERSION`).
-     *
-     * Throws
-     * ------
-     * std::invalid_argument
-     *     If any field violates domain invariants or any text is not valid UTF-8.
-     * std::overflow_error
-     *     If the encoded buffer size overflows `size_t`.
-     */
-    [[nodiscard]] vec<u8> to_bytes() const;
-
-    /**
-     * Decode SYMS bytes into a `Score<T>`.
-     *
-     * Converts through `Score<WireT>::to<T>()` when the buffer's time unit differs from `T`.
-     *
-     * Throws
-     * ------
-     * std::invalid_argument
-     *     If the buffer fails format-version, structure, UTF-8, or field validation.
-     * std::overflow_error
-     *     If unit conversion overflows `T::unit`.
-     */
-    [[nodiscard]] static Score from_bytes(std::span<const u8> bytes);
 
     /** Return ticks per quarter note (always `>= 1`). */
     [[nodiscard]] i32 tpq() const;

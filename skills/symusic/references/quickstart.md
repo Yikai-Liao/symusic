@@ -25,7 +25,7 @@ Free-threaded CPython builds (`3.13t`, `3.14t`) are not supported. Elsewhere pip
 The installed package ships a plain-text CLI for checking the installation and distributing this bundled skill directory (also available via `python -m symusic.skill`):
 
 ```bash
-symusic version --json                 # version, optional backends, SYMS version
+symusic version --json                 # version and optional backends
 symusic skill show                     # print SKILL.md to stdout
 symusic skill path                     # print installed skills/symusic/ directory path
 symusic skill install --target agents  # copy skill into ./.agents/skills/symusic

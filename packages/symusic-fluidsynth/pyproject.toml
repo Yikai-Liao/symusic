@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "symusic-fluidsynth"
-version = "0.7.0"
+version = "0.1.0"
 description = "Standalone LGPL-2.1-or-later FluidSynth 2.6+ synthesis backend for symusic."
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -31,7 +31,7 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio :: MIDI",
     "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis",
 ]
-# Receives scores from symusic>=0.7,<0.8 as SYMS bytes.
+# Receives scores from symusic>=0.7,<0.8 via the Apache Arrow C Data Interface.
 dependencies = [
     "numpy",
     "symusic>=0.7,<0.8",

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "symusic/arrow.h"
 #include "symusic/audio.h"
 #include "symusic/conversion.h"
 #include "symusic/event.h"

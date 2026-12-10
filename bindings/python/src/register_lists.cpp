@@ -12,10 +12,11 @@
 
 #include <nanobind/stl/tuple.h>
 
+#include "arrow_io.h"
 #include "deepcopy.h"
 #include "numpy_io.h"
+#include "pickle_io.h"
 #include "repr.h"
-#include "syms_io.h"
 #include "unit_value.h"
 
 namespace symusic::py {
@@ -728,13 +729,49 @@ void bind_event_list(nb::module_& m) {
             "Build a flat EventList from equal-length 1-D column arrays."
         )
         .def(
+            "__arrow_c_array__",
+            [](const EventListValue& self, nb::handle requested_schema) {
+                return event_list_arrow_c_array(self, requested_schema);
+            },
+            "requested_schema"_a = nb::none(),
+            nb::sig(
+                "def __arrow_c_array__(self, requested_schema: object = None) "
+                "-> tuple[object, object]"
+            ),
+            "Export this event list as an Apache Arrow (ArrowSchema, ArrowArray) PyCapsule pair."
+        )
+        .def(
+            "__arrow_c_stream__",
+            [](const EventListValue& self, nb::handle requested_schema) {
+                return event_list_arrow_c_stream(self, requested_schema);
+            },
+            "requested_schema"_a = nb::none(),
+            nb::sig("def __arrow_c_stream__(self, requested_schema: object = None) -> object"),
+            "Export this event list as an Apache Arrow ArrowArrayStream PyCapsule."
+        )
+        .def_static(
+            "from_arrow",
+            [](nb::handle event_type, nb::handle data, nb::handle ttype) {
+                return wrap(event_list_from_arrow(event_type, data, ttype));
+            },
+            "event_type"_a,
+            "data"_a,
+            nb::kw_only(),
+            "ttype"_a = nb::none(),
+            nb::sig(
+                "def from_arrow(event_type: type, data: object, *, "
+                "ttype: type[Tick] | type[Quarter] | type[Second] | None = None) -> EventList"
+            ),
+            "Build a flat EventList from any object implementing the Arrow PyCapsule protocol."
+        )
+        .def(
             "__getstate__",
-            [](const EventListValue& self) { return encode_py_event_list_bytes(self); }
+            [](const EventListValue& self) { return encode_py_event_list_pickle(self); }
         )
         .def(
             "__setstate__",
             [](nb::pointer_and_handle<EventListValue> self, nb::handle state) {
-                init_wrapper(self, decode_py_event_list_bytes(pickle_bytes(state)));
+                init_wrapper(self, decode_py_event_list_pickle(state));
             },
             "state"_a
         );
@@ -796,12 +833,12 @@ void bind_track_list(nb::module_& m) {
         )
         .def(
             "__getstate__",
-            [](const TrackListValue& self) { return encode_py_track_list_bytes(self); }
+            [](const TrackListValue& self) { return encode_py_track_list_pickle(self); }
         )
         .def(
             "__setstate__",
             [](nb::pointer_and_handle<TrackListValue> self, nb::handle state) {
-                init_wrapper(self, decode_py_track_list_bytes(pickle_bytes(state)));
+                init_wrapper(self, decode_py_track_list_pickle(state));
             },
             "state"_a
         );

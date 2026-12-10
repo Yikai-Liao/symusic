@@ -1,6 +1,8 @@
 #include "symusic.h"
+#include "symusic/arrow.h"
 #include "symusic/audio.h"
 #include "symusic/conversion.h"
+#include "symusic/detail/tempo_map.h"
 #include "symusic/event.h"
 #include "symusic/mtype.h"
 #include "symusic/ops.h"

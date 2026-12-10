@@ -1,11 +1,11 @@
 # symusic-fluidsynth
 
-Standalone **LGPL-2.1-or-later** FluidSynth 2.6+ offline SoundFont (SF2/SF3) synthesizer companion for `symusic` (`>=0.7,<0.8`). It receives scores as SYMS bytes (`Score.to_bytes()`).
+Standalone **LGPL-2.1-or-later** FluidSynth 2.6+ offline SoundFont (SF2/SF3) synthesizer companion for `symusic` (`>=0.7,<0.8`). It receives scores via the Apache Arrow C Data Interface (`Score.__arrow_c_array__()`).
 
 ## Features
 
 - **Pure-MIT core isolation:** Keeps core `symusic` free of LGPL code, `dlopen`, and threading dependencies.
-- **SYMS input:** Takes SYMS bytes (`std::span<const symusic::u8>`) in C++, and a `Score` or any bytes-like SYMS buffer in Python. Bytes from another format version raise an error.
+- **Direct Score & Arrow input:** Takes `symusic::Score<T>` or C99 `(ArrowSchema, ArrowArray)` batches in C++, and `symusic.Score` (or any 1-row Arrow Score producer) in Python.
 - **Dynamic FluidSynth 2.6+ loading:** Resolves `library_path` (absolute) → co-located bundled library (`dladdr` / `GetModuleHandleExW`) → system FluidSynth 2.6+ (`libfluidsynth.so.3` / `libfluidsynth.3.dylib` / `libfluidsynth-3.dll`), never searching the current working directory.
 - **Deterministic offline scheduling:**
   - Isolated synthesizer channel per track (up to 256 note-bearing tracks).

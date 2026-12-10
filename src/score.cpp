@@ -38,13 +38,6 @@ extern template void Score<Tick>::write_midi(const std::filesystem::path&) const
 extern template void Score<Quarter>::write_midi(const std::filesystem::path&) const;
 extern template void Score<Second>::write_midi(const std::filesystem::path&) const;
 
-extern template vec<u8>        Score<Tick>::to_bytes() const;
-extern template vec<u8>        Score<Quarter>::to_bytes() const;
-extern template vec<u8>        Score<Second>::to_bytes() const;
-extern template Score<Tick>    Score<Tick>::from_bytes(std::span<const u8>);
-extern template Score<Quarter> Score<Quarter>::from_bytes(std::span<const u8>);
-extern template Score<Second>  Score<Second>::from_bytes(std::span<const u8>);
-
 template<TType T>
 void sort_tracks(vec<Track<T>>& tracks, const SortOrder order) {
     auto key = [](const Track<T>& t) noexcept {

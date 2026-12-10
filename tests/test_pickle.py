@@ -126,7 +126,6 @@ def test_pickle_event_lists_roundtrip(ttype):
     for event_list in event_lists:
         state = event_list.__getstate__()
         assert isinstance(state, bytes)
-        assert state[:4] == b"SYMS"
         restored = _assert_pickle_roundtrip(event_list)
         assert restored == event_list
         assert restored.ttype is event_list.ttype
@@ -136,7 +135,6 @@ def test_pickle_track_roundtrip(ttype):
     track = _build_track(ttype)
     state = track.__getstate__()
     assert isinstance(state, bytes)
-    assert state[:4] == b"SYMS"
     restored = _assert_pickle_roundtrip(track)
 
     assert restored == track
@@ -159,7 +157,6 @@ def test_pickle_track_list_roundtrip(ttype):
 
     state = score.tracks.__getstate__()
     assert isinstance(state, bytes)
-    assert state[:4] == b"SYMS"
     restored = _assert_pickle_roundtrip(score.tracks)
     assert restored == score.tracks
     assert restored.ttype is score.tracks.ttype
@@ -168,7 +165,7 @@ def test_pickle_track_list_roundtrip(ttype):
 def test_pickle_score_roundtrip(ttype):
     score = _build_score(ttype)
     state = score.__getstate__()
-    assert state == score.to_bytes()
+    assert isinstance(state, bytes)
     restored = _assert_pickle_roundtrip(score)
 
     assert restored == score

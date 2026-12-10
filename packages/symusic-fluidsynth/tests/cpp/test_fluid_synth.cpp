@@ -87,68 +87,35 @@ TEST_CASE("FluidSynth validates settings before opening runtime", "[fluidsynth]"
     );
 }
 
-TEST_CASE("SYMS binary format and score precondition validation", "[fluidsynth]") {
-    const TempFile   sf("syms.sf2");
+TEST_CASE("Arrow C Data Interface and score precondition validation", "[fluidsynth]") {
+    const TempFile   sf("arrow.sf2");
     const FluidSynth synth(sf.path, mock_settings());
 
-    SECTION("format version mismatch is rejected at runtime") {
-        auto score = make_tick_score();
-        auto wire  = score.to_bytes();
-        REQUIRE(wire.size() >= 24);
-        const std::uint32_t bad_version = symusic::SYMS_VERSION + 1;
-        std::memcpy(wire.data() + 4, &bad_version, sizeof(bad_version));
+    SECTION("malformed Arrow schema and multi-row Score batches are rejected") {
+        auto        score = make_tick_score();
+        auto        batch = symusic::to_arrow(score);
+        ArrowSchema bad_s = batch.schema.value;
+        bad_s.format      = "i";
+        bad_s.release     = nullptr;
+        CHECK_THROWS_AS((void)synth.render(bad_s, batch.array.value), std::invalid_argument);
+
+        ArrowArray zero_rows = batch.array.value;
+        zero_rows.length     = 0;
+        zero_rows.release    = nullptr;
         CHECK_THROWS_AS(
-            (void)synth.render(std::span<const symusic::u8>(wire)), std::invalid_argument
+            (void)synth.render(batch.schema.value, zero_rows), std::invalid_argument
         );
     }
-    SECTION("bad magic and truncated SYMS buffers are rejected") {
-        auto wire = make_tick_score().to_bytes();
-        auto bad  = wire;
-        bad[0]    = 'X';
-        CHECK_THROWS_AS(
-            (void)synth.render(std::span<const symusic::u8>(bad)), std::invalid_argument
-        );
-        CHECK_THROWS_AS(
-            (void)synth.render(std::span<const symusic::u8>(wire.data(), wire.size() - 1)),
-            std::invalid_argument
-        );
-        CHECK_THROWS_AS((void)synth.render(std::span<const symusic::u8>{}), std::invalid_argument);
-    }
-    SECTION("negative event times in SYMS bytes are rejected") {
+    SECTION("negative event times are rejected") {
         auto s_tempo = make_tick_score();
         s_tempo.tempos.push_back(symusic::Tempo<symusic::Tick>::from_mspq(-1, 500000));
-        auto w_tempo = s_tempo.to_bytes();
-        CHECK_THROWS_AS(
-            (void)synth.render(std::span<const symusic::u8>(w_tempo)), std::invalid_argument
-        );
+        CHECK_THROWS_AS((void)synth.render(s_tempo), std::invalid_argument);
 
         symusic::Score<symusic::Second> s_note(480);
         symusic::Track<symusic::Second> tr("", 0, false);
         tr.notes.push_back(symusic::Note<symusic::Second>(-0.25f, 0.5f, 60, 100));
         s_note.tracks.push_back(std::move(tr));
-        auto w_note = s_note.to_bytes();
-        CHECK_THROWS_AS(
-            (void)synth.render(std::span<const symusic::u8>(w_note)), std::invalid_argument
-        );
-    }
-    SECTION("invalid tpq and pitch in SYMS bytes are rejected") {
-        auto               wire = make_tick_score().to_bytes();
-        const std::int32_t zero = 0;
-        std::memcpy(wire.data() + 16, &zero, sizeof(zero));
-        CHECK_THROWS_AS(
-            (void)synth.render(std::span<const symusic::u8>(wire)), std::invalid_argument
-        );
-
-        auto score = make_tick_score();
-        score.tracks.push_back(make_tick_track());
-        score.tracks[0].notes.emplace_back(0, 10, 60, 100);
-        wire = score.to_bytes();
-        // Header, four empty score lists and the track count, an empty name, program, is_drum,
-        // the note count, then the note's time and duration. Holds only for this fixture.
-        constexpr std::size_t pitch_offset = 24 + 5 * 8 + 8 + 2 + 8 + 4 + 4;
-        REQUIRE(wire.at(pitch_offset) == 60);
-        wire[pitch_offset] = 0xFF;
-        CHECK_THROWS_AS((void)synth.render(wire), std::invalid_argument);
+        CHECK_THROWS_AS((void)synth.render(s_note), std::invalid_argument);
     }
     SECTION("more than 256 note-bearing tracks") {
         symusic::Score<symusic::Second> too_many(480);
@@ -157,7 +124,7 @@ TEST_CASE("SYMS binary format and score precondition validation", "[fluidsynth]"
             tr.notes.push_back(symusic::Note<symusic::Second>(0.0f, 0.5f, 60, 100));
             too_many.tracks.push_back(std::move(tr));
         }
-        CHECK_THROWS_AS((void)synth.render(too_many.to_bytes()), std::invalid_argument);
+        CHECK_THROWS_AS((void)synth.render(too_many), std::invalid_argument);
     }
 }
 
@@ -167,7 +134,7 @@ TEST_CASE("Tick onset stays on its FluidSynth block boundary", "[fluidsynth]") {
     auto             score = make_tick_score(125);
     score.tracks.push_back(make_tick_track());
     score.tracks[0].notes.emplace_back(1, 3, 60, 100);
-    const auto audio = synth.render(score.to_bytes(), {.tail_seconds = 0.0});
+    const auto audio = synth.render(score, {.tail_seconds = 0.0});
     REQUIRE(audio.sample_frames() > 192);
     CHECK(audio.samples[191 * audio.channels] == 0.0f);
     CHECK(audio.samples[192 * audio.channels] > 0.0f);
@@ -185,19 +152,19 @@ TEST_CASE("Tempo map conversion, block timing, sample_frames, and CC64 horizon",
     tr.notes.push_back(symusic::Note<symusic::Tick>(0, 960, 69, 100));   // 0.5s + 1.0s = 1.5s
     ts.tracks.push_back(std::move(tr));
 
-    const auto wire = ts.to_bytes();
-
     // Expected: ceil(1.5 * 22050 / 64) * 64 + round(1.0 * 22050)
     const auto expected_end = static_cast<std::size_t>(std::ceil(1.5 * 22050.0 / 64.0) * 64.0);
-    const auto audio        = synth.render(std::span<const symusic::u8>(wire));
+    const auto audio        = synth.render(ts);
     CHECK(audio.channels == 2);
     CHECK(audio.sample_rate == 22050);
     CHECK(audio.sample_frames() == expected_end + 22050);
 
+    const auto arrow_ts = symusic::to_arrow(ts);
+    CHECK(synth.render(arrow_ts.schema.value, arrow_ts.array.value).samples == audio.samples);
+
     // Exact sample_frames (including non-multiple of 64) overrides tail_seconds.
     const auto cut = synth.render(
-        std::span<const symusic::u8>(wire),
-        {.channels = AudioChannels::Mono, .sample_frames = 100, .tail_seconds = 5.0}
+        ts, {.channels = AudioChannels::Mono, .sample_frames = 100, .tail_seconds = 5.0}
     );
     CHECK(cut.channels == 1);
     CHECK(cut.sample_frames() == 100);
@@ -206,9 +173,9 @@ TEST_CASE("Tempo map conversion, block timing, sample_frames, and CC64 horizon",
 
     // Empty score: 0 frames without sample_frames, N silent frames with sample_frames.
     const symusic::Score<symusic::Second> empty(480);
-    const auto                            empty_auto = synth.render(empty.to_bytes());
+    const auto                            empty_auto = synth.render(empty);
     CHECK(empty_auto.sample_frames() == 0);
-    const auto empty_fixed = synth.render(empty.to_bytes(), {.sample_frames = 128});
+    const auto empty_fixed = synth.render(empty, {.sample_frames = 128});
     CHECK(empty_fixed.sample_frames() == 128);
     CHECK(empty_fixed.samples[0] == 0.0f);
 
@@ -218,9 +185,7 @@ TEST_CASE("Tempo map conversion, block timing, sample_frames, and CC64 horizon",
     sus_tr.notes.push_back(symusic::Note<symusic::Tick>(0, 480, 69, 100));   // 0.5s
     sus_tr.controls.push_back(symusic::ControlChange<symusic::Tick>(120, 64, 127));
     sus.tracks.push_back(std::move(sus_tr));
-    const auto sus_wire = sus.to_bytes();
-    const auto sus_audio
-        = synth.render(std::span<const symusic::u8>(sus_wire), {.tail_seconds = 0.5});
+    const auto sus_audio = synth.render(sus, {.tail_seconds = 0.5});
     // Tail frame well past note-off should still be non-zero in mock runtime.
     CHECK(sus_audio.samples.back() > 0.0f);
 }
@@ -233,10 +198,7 @@ TEST_CASE("GM bank fallback and silent drum fallback rules", "[fluidsynth]") {
         auto             tr = make_tick_track("", 10, false);
         tr.notes.push_back(symusic::Note<symusic::Tick>(0, 480, 60, 100));
         ts.tracks.push_back(std::move(tr));
-        const auto wire = ts.to_bytes();
-        CHECK_THROWS_AS(
-            (void)synth.render(std::span<const symusic::u8>(wire)), std::invalid_argument
-        );
+        CHECK_THROWS_AS((void)synth.render(ts), std::invalid_argument);
     }
     SECTION("Melodic track with exact preset succeeds even without (0,0)") {
         const TempFile   sf("only_bank1.sf2");
@@ -246,8 +208,7 @@ TEST_CASE("GM bank fallback and silent drum fallback rules", "[fluidsynth]") {
         tr.controls.push_back(symusic::ControlChange<symusic::Tick>(0, 0, 1));
         tr.notes.push_back(symusic::Note<symusic::Tick>(0, 480, 60, 100));
         ts.tracks.push_back(std::move(tr));
-        const auto wire  = ts.to_bytes();
-        const auto audio = synth.render(std::span<const symusic::u8>(wire), {.tail_seconds = 0.0});
+        const auto audio = synth.render(ts, {.tail_seconds = 0.0});
         CHECK(audio.sample_frames() > 0);
         CHECK(audio.samples[0] > 0.0f);
     }
@@ -258,8 +219,7 @@ TEST_CASE("GM bank fallback and silent drum fallback rules", "[fluidsynth]") {
         auto             tr = make_tick_track("", 0, true);
         tr.notes.push_back(symusic::Note<symusic::Tick>(0, 480, 36, 100));
         ts.tracks.push_back(std::move(tr));
-        const auto wire  = ts.to_bytes();
-        const auto audio = synth.render(std::span<const symusic::u8>(wire), {.tail_seconds = 0.0});
+        const auto audio = synth.render(ts, {.tail_seconds = 0.0});
         CHECK(audio.sample_frames() > 0);
         for (float s : audio.samples) { CHECK(s == 0.0f); }
     }
@@ -277,9 +237,8 @@ TEST_CASE("Concurrent renders serialize FluidSynth sample-cache access", "[fluid
         auto tr = make_tick_track();
         tr.notes.push_back(symusic::Note<symusic::Tick>(0, 480, 60, 100));
         ts.tracks.push_back(std::move(tr));
-        const auto wire = ts.to_bytes();
         ready.wait();
-        return synth.render(std::span<const symusic::u8>(wire)).sample_frames();
+        return synth.render(ts).sample_frames();
     };
     auto       failing_render = std::async(std::launch::async, [&] {
         symusic::Score<symusic::Second> bad(480);
@@ -290,7 +249,7 @@ TEST_CASE("Concurrent renders serialize FluidSynth sample-cache access", "[fluid
         bad.tracks.push_back(std::move(tr));
         ready.wait();
         try {
-            (void)first.render(bad.to_bytes());
+            (void)first.render(bad);
         } catch (const std::invalid_argument&) { return true; }
         return false;
     });
@@ -325,13 +284,9 @@ TEST_CASE("Quarter and Second scores render identically to equivalent Tick score
     sec_tr.notes.push_back(symusic::Note<symusic::Second>(0.0f, 0.5f, 69, 100));
     sec_s.tracks.push_back(std::move(sec_tr));
 
-    const auto tick_wire = tick_s.to_bytes();
-    const auto qtr_wire  = qtr_s.to_bytes();
-    const auto sec_wire  = sec_s.to_bytes();
-
-    const auto a_tick = synth.render(std::span<const symusic::u8>(tick_wire));
-    const auto a_qtr  = synth.render(std::span<const symusic::u8>(qtr_wire));
-    const auto a_sec  = synth.render(std::span<const symusic::u8>(sec_wire));
+    const auto a_tick = synth.render(tick_s);
+    const auto a_qtr  = synth.render(qtr_s);
+    const auto a_sec  = synth.render(sec_s);
     CHECK(a_tick.sample_frames() == a_qtr.sample_frames());
     CHECK(a_tick.sample_frames() == a_sec.sample_frames());
     CHECK(a_tick.samples == a_sec.samples);

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     symusic_fluidsynth
-    VERSION 0.7.0
+    VERSION 0.1.0
     DESCRIPTION "Standalone LGPL-2.1-or-later FluidSynth 2.6+ backend for symusic"
     LANGUAGES C CXX
 )
@@ -48,8 +48,6 @@ target_include_directories(symusic_fluidsynth
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
-    PRIVATE
-        "${SYMUSIC_SOURCE_DIR}/src"
 )
 
 target_link_libraries(symusic_fluidsynth

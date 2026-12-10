@@ -160,6 +160,28 @@ TEST_CASE("MIDI round-trip, streaming semantics, and validation", "[core][midi]"
         REQUIRE(score.tracks[0].controls.size() == 2);
         REQUIRE(score.tracks[0].controls[0] == ControlChange<Tick>(0, 0, 5));
         REQUIRE(score.tracks[0].controls[1] == ControlChange<Tick>(0, 32, 2));
+
+        // Intervening Aftertouch (0xA0 poly or 0xD0 channel) flushes pending Bank Select to
+        // current program (0) so it does not leak across aftertouch to a later same-tick PC.
+        for (const vec<u8>& aftertouch : {vec<u8>{0xA0, 0x3C, 0x40}, vec<u8>{0xD0, 0x40}}) {
+            vec<u8> trk_at{0x00, 0xB0, 0x00, 0x05, 0x00};
+            trk_at.insert(trk_at.end(), aftertouch.begin(), aftertouch.end());
+            trk_at.insert(
+                trk_at.end(),
+                {
+                    0x00, 0xC0, 0x28,         // t=0: PC prog 40
+                    0x00, 0x90, 0x3C, 0x60,   // t=0: NoteOn 60 on prog 40
+                    0x60, 0x80, 0x3C, 0x00,   // t=96: NoteOff 60
+                    0x00, 0xFF, 0x2F, 0x00,
+                }
+            );
+            auto split = Score<Tick>::from_midi(make_single_track_smf(trk_at));
+            REQUIRE(split.track_count() == 2);
+            REQUIRE(split.tracks[0].program == 0);
+            REQUIRE(split.tracks[0].controls == vec<ControlChange<Tick>>{ControlChange<Tick>(0, 0, 5)});
+            REQUIRE(split.tracks[1].program == 40);
+            REQUIRE(split.tracks[1].controls.empty());
+        }
     }
 
     SECTION("Lyrics attach to earliest closed-note group (ignoring hanging NoteOn)") {

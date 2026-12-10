@@ -129,6 +129,22 @@ assert_type(
     ),
     EventList[Note[Second]],
 )
+assert_type(note_list.__arrow_c_array__(), tuple[object, object])
+assert_type(note_list.__arrow_c_stream__(), object)
+assert_type(EventList.from_arrow(Note, note_list), EventList[Note[Any]])
+assert_type(
+    EventList.from_arrow(Note, sec_note_list, ttype=Second), EventList[Note[Second]]
+)
+assert_type(
+    EventList.from_arrow(TextEvent, ticks.markers, ttype=Tick),
+    EventList[TextEvent[Tick]],
+)
+assert_type(ticks.notes_arrow().__arrow_c_array__(), tuple[object, object])
+assert_type(ticks.notes_arrow().__arrow_c_stream__(), object)
+assert_type(ticks.__arrow_c_array__(), tuple[object, object])
+assert_type(ticks.__arrow_c_stream__(), object)
+assert_type(Score.from_arrow(ticks), Score[Any])
+assert_type(Score.from_arrow(ticks, ttype=Quarter), Score[Quarter])
 assert_type(TrackList(ttype=Quarter), TrackList[Quarter])
 
 # MutableSequence + assignments
@@ -195,8 +211,5 @@ def public_helpers(synth: Synthesizer, audio: NDArray[np.float32]) -> None:
     write_wav("out.wav", audio, 44100)
     assert_type(download_soundfont(), Path)
     assert_type(skill.path(), Path)
-    assert_type(ticks.to_bytes(), bytes)
-    assert_type(Score.from_bytes(ticks.to_bytes()), Score[Any])
-    assert_type(Score.from_bytes(ticks.to_bytes(), ttype=Quarter), Score[Quarter])
     warn_cls: type[UserWarning] = ABCConversionWarning
     _ = warn_cls

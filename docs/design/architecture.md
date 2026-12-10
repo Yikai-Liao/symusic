@@ -6,7 +6,7 @@ symusic is a C++20 library for note-level symbolic music with a nanobind Python 
 
 | Layer | Location | Owns |
 |---|---|---|
-| Core library | `include/symusic/`, `src/` | Data model, transformations, time conversion, MIDI I/O, the SYMS binary format, piano rolls, WAV encoding |
+| Core library | `include/symusic/`, `src/` | Data model, transformations, time conversion, MIDI I/O, Apache Arrow C Data Interface, piano rolls, WAV encoding |
 | Binding | `bindings/python/src/` | The `symusic._core` extension: one Python class per type that holds any time unit, docstrings, NumPy and pickle bridges |
 | Python package | `bindings/python/python/symusic/` | Re-exports, the `Synthesizer` protocol, SoundFont downloads (`_soundfont.py`), the `symusic` command (`_cli.py`), the bundled skill (`skill.py`), and the delegation to the optional `symusic-abc` and `symusic-fluidsynth` packages |
 | Type stubs | `bindings/python/CMakeLists.txt`, `bindings/python/core_stubgen.pattern`, `symusic/__init__.pyi` | `symusic/_core.pyi`, generated at install time; `__init__.pyi` is written by hand |
@@ -27,7 +27,7 @@ Events derive from `TimeStamp<T>` (`include/symusic/event.h`): `Note`, `ControlC
 
 Each container exists in two representations:
 
-- **Core** (`symusic::Track`, `symusic::Score`): plain values with `std::vector` fields. Parsers, the SYMS codec and C++ users work on these.
+- **Core** (`symusic::Track`, `symusic::Score`): plain values with `std::vector` fields. Parsers, Arrow interchange and C++ users work on these.
 - **Binding** (`symusic::py::Track`, `symusic::py::Score` in `bindings/python/src/py_model.h`): every list is a `shared_ptr` to a `pyvec` list. This is what Python sees. MIDI reading builds a core value and converts it once; writing converts back.
 
 `pyvec` (submodule `3rdparty/pyvec`) keeps a list in one contiguous buffer until Python takes a reference to an element, and from then on keeps that element at a fixed address. A Python reference to an event therefore stays valid after the list is appended to, sorted or has the element removed. The binding caches the Python wrapper per element (`wrapper_cache.h`), so reading the same element twice returns the same object. Which operations share elements and which copy them is specified under [copies and references](semantics.md#copies-and-references).
@@ -56,8 +56,8 @@ ABC already works this way: `abc2midi` renders ABC to MIDI, which enters through
 | MIDI read | `minimidi` parses bytes; `src/io/midi.cpp` builds a `Score<Tick>`. Other units convert after parsing |
 | MIDI write | Converts to ticks, then `minimidi` encodes (`src/io/midi.cpp`) |
 | ABC read/write | The ABC methods of `Score` call `symusic._abc`, which delegates to the optional `symusic-abc` package; without it they raise `ImportError` with the install command. Diagnostics from a conversion that still produced a score become `ABCConversionWarning`. The core has no ABC parser |
-| SYMS | `Score<T>::to_bytes` and `from_bytes` in `src/io/syms.cpp`; the layout and its validation are in [SYMS binary format](syms.md) |
-| Pickle | Scores, tracks, track lists and event lists pickle as SYMS bytes (`bindings/python/src/syms_io.h`). A single event pickles as its class, time unit and field values, which `symusic._pickle._restore_event` passes back to its constructor |
+| Apache Arrow | `to_arrow`, `events_from_arrow`, `score_notes_to_arrow` and `score_from_arrow` in `include/symusic/arrow.h` (`src/io/arrow.cpp`), exposed in Python through zero-dependency Arrow `PyCapsule` methods (`bindings/python/src/arrow_io.h`) |
+| Pickle | Scores, tracks, track lists and event lists pickle through private validated column buffers (`bindings/python/src/pickle_io.h`). A single event pickles as its class, time unit and field values, which `symusic._pickle._restore_event` passes back to its constructor |
 | Time units | `convert_time` in `include/symusic/conversion.h`, and `Score.to` and `Score.resample` in Python; the tempo map drives seconds |
 | NumPy | Structure-of-arrays types in `include/symusic/soa.h`; `to_numpy`/`from_numpy` in the list bindings (`register_lists.cpp`) |
 | Piano roll | `src/pianoroll.cpp`, exposed as `Track.pianoroll` and `Score.pianoroll` |
@@ -74,7 +74,7 @@ Refactors keep these behaviors unless a change is explicitly about them. The det
 - **Unit symmetry.** Every type and operation exists for `Tick`, `Quarter` and `Second` with the same semantics.
 - **One form per operation.** A modifying method (`sort`, `shift_time`) changes the object and returns nothing; a producing method (`clip`, `adjust_time`, `to`, `resample`) returns a new object and leaves its source unchanged ([design rules](../development/conventions.md#design-rules)).
 - **Reference stability.** Python references to events, tracks and lists stay valid as described under [data model](#data-model).
-- **Round trips.** MIDI read/write and pickle preserve the shared data model. The round trip starts from a `Score`: reading a MIDI file and writing it again does not reproduce the file, because `Score` drops SysEx, unknown meta events, the file's track layout and the channel of each message ([MIDI message layer](../ROADMAP.md#features)). Pickle serves transfer between processes, such as `multiprocessing`, and is not a storage format: a container pickle loads only in a symusic build with the same `SYMS_VERSION`, and any other version raises `ValueError`.
+- **Round trips.** MIDI read/write and pickle preserve the shared data model. The round trip starts from a `Score`: reading a MIDI file and writing it again does not reproduce the file, because `Score` drops SysEx, unknown meta events, the file's track layout and the channel of each message ([MIDI message layer](../ROADMAP.md#features)). Pickle serves transfer between processes, such as `multiprocessing`, and is not a storage format: a container pickle loads only within the same symusic release, and incompatible payloads raise `ValueError`.
 - **Explicit errors.** Invalid input raises (`TypeError` for the wrong kind of object, `ValueError` for invalid values such as NaN, `OverflowError` for a tick result outside `int32`) rather than coercing silently. Tick arithmetic and float-to-tick conversion go through the checked helpers in `src/utils.h`; the [code conventions](../development/conventions.md#errors) map C++ exceptions to Python ones. Malformed MIDI raises `symusic.ParseError`, a `ValueError` subclass, instead of crashing; `tests/testcases/MIDIs_corrupted/` holds regressions.
 - **Stable ABI.** On GIL-enabled CPython 3.12 and later the extension uses only the limited C API (nanobind `STABLE_ABI`), so one `abi3` wheel per platform serves later GIL-enabled CPython 3 versions. Free-threaded builds require a different ABI and are not supported yet. Do not call CPython APIs outside the limited API in the binding; `abi3audit` in the wheel build rejects them.
 - **Thin Python layer.** Hot paths stay in C++; the Python package does not reimplement core logic.

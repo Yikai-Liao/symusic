@@ -14,8 +14,6 @@ namespace symusic {
 
 namespace detail {
 
-inline u8 checked_program(i64 value) { return checked_int_range<u8>(value, 0, 127, "program"); }
-
 // Unifies value-owning vec<E> fields (core) and shared<PyVec<E>> fields (Python binding) so
 // src/*_impl.h algorithms run over both storages without duplication.
 template<class R>

@@ -140,44 +140,59 @@ std::string_view interpolation_name(Interpolation interp) noexcept {
     return "fourth_order";
 }
 
-// Holds SYMS bytes safely across a GIL release: borrows immutable `bytes`
-// zero-copy (pinned by `owner`), or copies mutable buffer-protocol objects under the GIL.
-struct ScoreBytesHolder {
-    nb::object               owner;
-    std::vector<symusic::u8> owned_copy;
-    const symusic::u8*       data = nullptr;
-    std::size_t              size = 0;
-
-    [[nodiscard]] std::span<const symusic::u8> span() const noexcept { return {data, size}; }
-};
-
-ScoreBytesHolder extract_score_bytes(nb::handle source) {
-    ScoreBytesHolder holder;
-    if (PyBytes_Check(source.ptr())) {
-        char*      raw = nullptr;
-        Py_ssize_t len = 0;
-        if (PyBytes_AsStringAndSize(source.ptr(), &raw, &len) != 0) { throw nb::python_error(); }
-        holder.owner = nb::borrow(source);
-        holder.data  = reinterpret_cast<const symusic::u8*>(raw);
-        holder.size  = static_cast<std::size_t>(len);
-        return holder;
-    }
-
-    struct BufferExport {
-        Py_buffer view{};
-        ~BufferExport() {
-            if (view.obj != nullptr) { PyBuffer_Release(&view); }
+// Extracts a 1-row Arrow Score batch under the GIL into C++ RAII holders so synthesis can
+// release the GIL safely without holding any Python object references.
+symusic::ArrowBatch extract_score_arrow(nb::handle source) {
+    if (nb::hasattr(source, "__arrow_c_array__")) {
+        nb::tuple pair = nb::cast<nb::tuple>(source.attr("__arrow_c_array__")());
+        if (pair.size() != 2 || !PyCapsule_IsValid(pair[0].ptr(), "arrow_schema")
+            || !PyCapsule_IsValid(pair[1].ptr(), "arrow_array")) {
+            throw nb::type_error("__arrow_c_array__() did not return valid Arrow PyCapsules");
         }
-    } buffer;
-    if (PyObject_GetBuffer(source.ptr(), &buffer.view, PyBUF_SIMPLE) != 0) {
-        throw nb::python_error();
+        auto* raw_s = static_cast<ArrowSchema*>(PyCapsule_GetPointer(pair[0].ptr(), "arrow_schema"));
+        auto* raw_a = static_cast<ArrowArray*>(PyCapsule_GetPointer(pair[1].ptr(), "arrow_array"));
+        return {
+            symusic::UniqueArrowSchema(std::exchange(*raw_s, ArrowSchema{})),
+            symusic::UniqueArrowArray(std::exchange(*raw_a, ArrowArray{})),
+        };
     }
-    const auto size = static_cast<std::size_t>(buffer.view.len);
-    holder.owned_copy.resize(size);
-    if (size != 0) { std::memcpy(holder.owned_copy.data(), buffer.view.buf, size); }
-    holder.data = holder.owned_copy.data();
-    holder.size = size;
-    return holder;
+    if (nb::hasattr(source, "__arrow_c_stream__")) {
+        nb::object cap = source.attr("__arrow_c_stream__")();
+        if (!PyCapsule_IsValid(cap.ptr(), "arrow_array_stream")) {
+            throw nb::type_error("__arrow_c_stream__() did not return a valid arrow_array_stream");
+        }
+        auto* raw = static_cast<ArrowArrayStream*>(
+            PyCapsule_GetPointer(cap.ptr(), "arrow_array_stream")
+        );
+        symusic::UniqueArrowStream stream(std::exchange(*raw, ArrowArrayStream{}));
+        symusic::UniqueArrowSchema schema;
+        if (stream.value.get_schema(&stream.value, &schema.value) != 0) {
+            throw std::runtime_error("Arrow stream get_schema failed");
+        }
+        symusic::UniqueArrowArray chosen;
+        std::size_t               rows = 0;
+        for (;;) {
+            symusic::UniqueArrowArray batch;
+            if (stream.value.get_next(&stream.value, &batch.value) != 0) {
+                throw std::runtime_error("Arrow stream get_next failed");
+            }
+            if (batch.value.release == nullptr) { break; }
+            if (batch.value.length > 0) {
+                rows += static_cast<std::size_t>(batch.value.length);
+                chosen = std::move(batch);
+            }
+        }
+        if (rows != 1) {
+            throw std::invalid_argument(
+                "FluidSynth.render expects a 1-row Arrow Score stream, got " + std::to_string(rows)
+                + " rows"
+            );
+        }
+        return {std::move(schema), std::move(chosen)};
+    }
+    throw nb::type_error(
+        "score must be a symusic.Score or implement __arrow_c_array__ / __arrow_c_stream__"
+    );
 }
 
 AudioArray render_python(
@@ -198,14 +213,14 @@ AudioArray render_python(
     }
     opts.tail_seconds = parse_strict_double(tail_seconds_obj, "tail_seconds");
 
-    ScoreBytesHolder wire = extract_score_bytes(score_obj);
+    symusic::ArrowBatch batch = extract_score_arrow(score_obj);
 
     std::unique_ptr<AudioBuffer> audio;
     {
-        // Release the GIL for both SYMS decoding and offline synthesis; `wire` stays alive
-        // until after this scope exits (including on exception unwind).
         nb::gil_scoped_release release_gil;
-        audio = std::make_unique<AudioBuffer>(self.render(wire.span(), opts));
+        audio = std::make_unique<AudioBuffer>(
+            self.render(batch.schema.value, batch.array.value, opts)
+        );
     }
 
     nb::capsule owner(audio.get(), [](void* data) noexcept {
@@ -221,7 +236,8 @@ AudioArray render_python(
 constexpr const char* kFluidSynthDoc = R"pbdoc(
 Offline FluidSynth 2.6+ SoundFont synthesizer (LGPL-2.1-or-later).
 
-Consumes ``SYMS`` bytes-like buffers and renders C-contiguous ``float32`` PCM arrays.
+Consumes ``symusic.Score`` objects via the Apache Arrow C Data Interface and renders
+C-contiguous ``float32`` PCM arrays.
 )pbdoc";
 
 constexpr const char* kInitDoc = R"pbdoc(

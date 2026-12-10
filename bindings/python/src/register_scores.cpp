@@ -17,9 +17,10 @@
 #include <nanobind/stl/string_view.h>
 #include <nanobind/stl/tuple.h>
 
+#include "arrow_io.h"
 #include "deepcopy.h"
+#include "pickle_io.h"
 #include "repr.h"
-#include "syms_io.h"
 #include "unit_value.h"
 
 namespace symusic::py {
@@ -116,6 +117,30 @@ void write_midi_impl(const ScoreValue& self, nb::handle path_or_io) {
 }   // namespace
 
 void bind_score_type(nb::module_& m) {
+    nb::class_<ArrowScoreNotes>(
+        m,
+        "_ArrowScoreNotes",
+        nb::is_final(),
+        "Apache Arrow table view of all notes across a Score."
+    )
+        .def(
+            "__arrow_c_array__",
+            &ArrowScoreNotes::arrow_c_array,
+            "requested_schema"_a = nb::none(),
+            nb::sig(
+                "def __arrow_c_array__(self, requested_schema: object = None) "
+                "-> tuple[object, object]"
+            ),
+            "Export the flattened score notes as an (ArrowSchema, ArrowArray) PyCapsule pair."
+        )
+        .def(
+            "__arrow_c_stream__",
+            &ArrowScoreNotes::arrow_c_stream,
+            "requested_schema"_a = nb::none(),
+            nb::sig("def __arrow_c_stream__(self, requested_schema: object = None) -> object"),
+            "Export the flattened score notes as an ArrowArrayStream PyCapsule."
+        );
+
     auto cls = unit_class<ScoreValue>(
         m,
         "Score",
@@ -333,24 +358,45 @@ void bind_score_type(nb::module_& m) {
             "Read a Standard MIDI File from a path or binary stream."
         )
         .def(
-            "to_bytes",
-            [](const ScoreValue& self) { return encode_py_score_bytes(self); },
-            nb::sig("def to_bytes(self) -> bytes"),
-            "Encode this score as SYMS bytes."
+            "notes_arrow",
+            [](const ScoreValue& self) { return ArrowScoreNotes(self); },
+            nb::sig("def notes_arrow(self) -> _ArrowScoreNotes"),
+            "Return an Arrow-exportable table view of all notes across every track."
+        )
+        .def(
+            "__arrow_c_array__",
+            [](const ScoreValue& self, nb::handle requested_schema) {
+                return score_arrow_c_array(self, requested_schema);
+            },
+            "requested_schema"_a = nb::none(),
+            nb::sig(
+                "def __arrow_c_array__(self, requested_schema: object = None) "
+                "-> tuple[object, object]"
+            ),
+            "Export this score losslessly as a 1-row nested Apache Arrow PyCapsule pair."
+        )
+        .def(
+            "__arrow_c_stream__",
+            [](const ScoreValue& self, nb::handle requested_schema) {
+                return score_arrow_c_stream(self, requested_schema);
+            },
+            "requested_schema"_a = nb::none(),
+            nb::sig("def __arrow_c_stream__(self, requested_schema: object = None) -> object"),
+            "Export this score losslessly as a 1-row nested Apache ArrowArrayStream PyCapsule."
         )
         .def_static(
-            "from_bytes",
+            "from_arrow",
             [](nb::handle data, nb::handle ttype) {
-                return wrap(decode_py_score_bytes(data, ttype));
+                return wrap(score_from_arrow_py(data, ttype));
             },
             "data"_a,
             nb::kw_only(),
             "ttype"_a = nb::none(),
             nb::sig(
-                "def from_bytes(data: object, *, "
+                "def from_arrow(data: object, *, "
                 "ttype: type[Tick] | type[Quarter] | type[Second] | None = None) -> Score"
             ),
-            "Decode SYMS bytes into a Score."
+            "Reconstruct a Score from a 1-row nested Arrow Score batch or stream."
         )
         .def(
             "to_midi",
@@ -780,11 +826,11 @@ void bind_score_type(nb::module_& m) {
             },
             "other"_a.none()
         )
-        .def("__getstate__", [](const ScoreValue& self) { return encode_py_score_bytes(self); })
+        .def("__getstate__", [](const ScoreValue& self) { return encode_py_score_pickle(self); })
         .def(
             "__setstate__",
             [](nb::pointer_and_handle<ScoreValue> self, nb::handle state) {
-                init_wrapper(self, decode_py_score_bytes(pickle_bytes(state), nb::none()));
+                init_wrapper(self, decode_py_score_pickle(state));
             },
             "state"_a
         );

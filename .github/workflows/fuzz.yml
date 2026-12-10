@@ -1,8 +1,6 @@
 name: Fuzz
 
-# Weekly scheduled libFuzzer run over the SYMS format decoder.
-# Intentionally not triggered on pull requests; crash reproducers are committed
-# as deterministic Catch2 tests in tests/cpp/test_syms.hpp.
+# Weekly scheduled libFuzzer run over the MIDI decoder and Arrow round-trip.
 
 on:
   schedule:
@@ -13,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  fuzz-syms:
+  fuzz-midi:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -29,13 +27,12 @@ jobs:
           cmake --preset fuzz
           cmake --build --preset fuzz -j 2
 
-      - name: Run fuzz_syms
+      - name: Run fuzz_midi
         run: |
           mkdir -p fuzz-work-corpus fuzz-artifacts
-          ./build/fuzz/fuzz_syms \
+          ./build/fuzz/fuzz_midi \
             fuzz-work-corpus \
-            tests/fuzz/corpus/syms \
-            -dict=tests/fuzz/syms.dict \
+            tests/testcases/MIDIs \
             -max_total_time=300 \
             -rss_limit_mb=1024 \
             -max_len=65536 \
@@ -45,6 +42,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: fuzz-syms-artifacts
+          name: fuzz-midi-artifacts
           path: fuzz-artifacts/
           if-no-files-found: ignore

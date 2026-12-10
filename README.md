@@ -45,7 +45,7 @@ restored = pickle.loads(pickle.dumps(score))  # same-version round trip
 - **Analysis:** beat and downbeat grids, structure-of-arrays NumPy export and import, and piano rolls.
 - **Synthesis:** SoundFont rendering through the optional `symusic-fluidsynth` package, SoundFont downloads with `download_soundfont`, and WAV output with `write_wav`.
 - **Typing:** generated stubs with generic types, so type checkers distinguish `Score[Tick]` from `Score[Second]`.
-- **Interchange:** `Score.to_bytes` and `Score.from_bytes` pass scores to and from other native libraries as SYMS bytes, a versioned binary format.
+- **Interchange:** zero-dependency Apache Arrow C Data / Stream capsules (`__arrow_c_array__`, `__arrow_c_stream__`, `from_arrow`, `notes_arrow`) for zero-copy DataFrame, Parquet, and companion-package workflows.
 
 ## Documentation
 
