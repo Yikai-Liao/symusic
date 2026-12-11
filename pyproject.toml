@@ -1,6 +1,6 @@
 [build-system]
 requires = [
-    "scikit-build-core>=0.10",
+    "scikit-build-core>=1.0",
 ]
 build-backend = "scikit_build_core.build"
 
@@ -67,7 +67,14 @@ ninja.version = ">=1.11"
 # every later CPython; older versions still get version-specific wheels.
 wheel.py-api = "cp312"
 wheel.packages = ["bindings/python/python/symusic"]
-sdist.exclude = ["packages/**", "3rdparty/abcmidi/**"]
+sdist.exclude = [
+    ".*",
+    "AGENTS.md", "CLAUDE.md", "CMakePresets.json", "CONTRIBUTING.md", "ROADMAP.md",
+    "build_docs_with_pagefind.sh", "clice.toml", "pagefind.yml", "paseo.json", "prek.toml", "readthedocs.yml",
+    "/benchmarks/", "/conformance/", "/examples/", "/packages/", "/scripts/",
+    "/3rdparty/Catch2/", "/3rdparty/abcmidi/", "/3rdparty/nanobench/",
+    "bench/", "doc/", "docs/", "test/", "tests/",
+]
 
 [[tool.scikit-build.overrides]]
 if.platform-system = "^win32$"
@@ -84,9 +91,10 @@ build.tool-args = []
 if.env.CMAKE_GENERATOR = "^Ninja( Multi-Config)?$"
 build.tool-args = []
 
-[tool.scikit-build.metadata]
-version.provider = "scikit_build_core.metadata.regex"
-version.input = "bindings/python/python/symusic/__init__.py"
+[[tool.dynamic-metadata]]
+field = "version"
+provider = "scikit_build_core.metadata.regex"
+input = "bindings/python/python/symusic/__init__.py"
 
 [tool.scikit-build.cmake.define]
 SYMUSIC_BUILD_PYTHON = "ON"
@@ -97,14 +105,21 @@ CMAKE_INTERPROCEDURAL_OPTIMIZATION = "ON"
 fluidsynth = ["symusic-fluidsynth>=0.1.0rc0,<0.2"]
 abc = ["symusic-abc>=0.1.0rc0,<0.2"]
 all = ["symusic[fluidsynth,abc]"]
-test = [
+# Pure-Python runtime test suite; used directly on 32-bit win32 (where WOW64
+# reports platform_machine == 'AMD64') and via `test` on PyPy, since psutil
+# and nodejs-wheel-binaries publish no win32 or PyPy wheels.
+test-core = [
     "pytest",
     "pytest-cov",
-    "pytest-xdist[psutil]",
-    "mypy",
-    "pyright[nodejs]",
+    "pytest-xdist",
     "pretty_midi",
     "typing-extensions",
+]
+test = [
+    "symusic[test-core]",
+    "psutil; implementation_name == 'cpython'",
+    "mypy; implementation_name == 'cpython'",
+    "pyright[nodejs]; implementation_name == 'cpython'",
 ]
 
 [tool.pytest.ini_options]
