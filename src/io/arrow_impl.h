@@ -67,9 +67,9 @@ template<typename Scalar>
 
 [[nodiscard]] inline i32 read_le_i32(const char* p) noexcept {
     return static_cast<i32>(
-        static_cast<u32>(static_cast<u8>(p[0])) | (static_cast<u32>(static_cast<u8>(p[1])) << 8)
-        | (static_cast<u32>(static_cast<u8>(p[2])) << 16)
-        | (static_cast<u32>(static_cast<u8>(p[3])) << 24)
+        static_cast<u32>(static_cast<u8>(p[0])) | (static_cast<u32>(static_cast<u8>(p[1])) << 8u)
+        | (static_cast<u32>(static_cast<u8>(p[2])) << 16u)
+        | (static_cast<u32>(static_cast<u8>(p[3])) << 24u)
     );
 }
 
@@ -79,9 +79,9 @@ template<typename Scalar>
     const auto put_i32 = [](vec<char>& dst, const i32 v) {
         const auto u = static_cast<u32>(v);
         dst.push_back(static_cast<char>(u & 0xFFu));
-        dst.push_back(static_cast<char>((u >> 8) & 0xFFu));
-        dst.push_back(static_cast<char>((u >> 16) & 0xFFu));
-        dst.push_back(static_cast<char>((u >> 24) & 0xFFu));
+        dst.push_back(static_cast<char>((u >> 8u) & 0xFFu));
+        dst.push_back(static_cast<char>((u >> 16u) & 0xFFu));
+        dst.push_back(static_cast<char>((u >> 24u) & 0xFFu));
     };
     vec<char> out;
     if (pairs.size() == 0) { return out; }
@@ -107,12 +107,12 @@ template<typename Scalar>
     for (i32 i = 0; i < count; ++i) {
         const i32 klen = read_le_i32(cursor);
         cursor += 4;
-        if (klen < 0 || klen > (1 << 20)) { return result; }
+        if (klen < 0 || klen > 1'048'576) { return result; }
         std::string key(cursor, static_cast<std::size_t>(klen));
         cursor += klen;
         const i32 vlen = read_le_i32(cursor);
         cursor += 4;
-        if (vlen < 0 || vlen > (1 << 20)) { return result; }
+        if (vlen < 0 || vlen > 1'048'576) { return result; }
         std::string val(cursor, static_cast<std::size_t>(vlen));
         cursor += vlen;
         result.emplace(std::move(key), std::move(val));
@@ -181,9 +181,16 @@ inline void release_schema(ArrowSchema* s) noexcept {
     if (src.dictionary != nullptr) {
         throw std::invalid_argument("Dictionary-encoded Arrow schema is not supported");
     }
+    if (src.n_children < 0 || !std::in_range<std::size_t>(src.n_children)
+        || (src.n_children > 0 && src.children == nullptr)) {
+        throw std::invalid_argument("Malformed Arrow schema children");
+    }
     vec<OwnedSchemaPtr> children;
-    children.reserve(static_cast<std::size_t>(std::max<i64>(0, src.n_children)));
+    children.reserve(static_cast<std::size_t>(src.n_children));
     for (i64 i = 0; i < src.n_children; ++i) {
+        if (src.children[i] == nullptr) {
+            throw std::invalid_argument("Malformed null child in Arrow schema");
+        }
         children.push_back(box_schema(clone_schema(*src.children[i]).release()));
     }
     std::size_t meta_len = 0;
@@ -274,9 +281,10 @@ template<typename Scalar>
     auto valid = std::make_shared<vec<u8>>((values.size() + 7) / 8, u8{0});
     i64  nulls = 0;
     for (std::size_t i = 0; i < values.size(); ++i) {
-        if (values[i].has_value()) {
-            (*data)[i]       = *values[i];
-            (*valid)[i >> 3] = static_cast<u8>((*valid)[i >> 3] | (1u << (i & 7u)));
+        if (const auto ch = values[i]; ch.has_value()) {
+            (*data)[i]            = *ch;
+            const std::size_t idx = i >> 3u;
+            (*valid)[idx] = static_cast<u8>(static_cast<u32>((*valid)[idx]) | (1u << (i & 7u)));
         } else {
             ++nulls;
         }
@@ -296,7 +304,10 @@ template<typename Scalar>
 [[nodiscard]] inline OwnedArrayPtr make_bool_col(const std::span<const u8> flags) {
     vec<u8> bits((flags.size() + 7) / 8, u8{0});
     for (std::size_t i = 0; i < flags.size(); ++i) {
-        if (flags[i] != 0) { bits[i >> 3] = static_cast<u8>(bits[i >> 3] | (1u << (i & 7u))); }
+        if (flags[i] != 0) {
+            const std::size_t idx = i >> 3u;
+            bits[idx]             = static_cast<u8>(static_cast<u32>(bits[idx]) | (1u << (i & 7u)));
+        }
     }
     auto        holder = std::make_shared<vec<u8>>(std::move(bits));
     const void* ptr = holder->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : holder->data();
@@ -550,7 +561,11 @@ template<TType T, typename ScoreLike>
         offs.reserve(m + 1);
         offs.push_back(0);
         for (const auto& tr : tracks) {
-            total += stored_range(get_list(tr)).size();
+            const std::size_t n = stored_range(get_list(tr)).size();
+            if (n > std::numeric_limits<std::size_t>::max() - total) {
+                throw std::overflow_error("Arrow track event list exceeds size_t");
+            }
+            total += n;
             offs.push_back(static_cast<i64>(total));
         }
         vec<E> flat;

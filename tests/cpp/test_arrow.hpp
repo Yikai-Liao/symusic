@@ -163,6 +163,34 @@ TEST_CASE("Arrow C Data Interface round-trip and validation", "[core][arrow]") {
         REQUIRE_THROWS_AS(
             (void)events_from_arrow<TextEvent<Tick>>(s_root, a_root), std::invalid_argument
         );
+
+        // Uncomputed null_count == -1 with omitted validity bitmap (buffers[0] == nullptr) is valid
+        // per Arrow C Data spec for both non-null columns and nullable Track.channel; < -1 throws.
+        Score<Tick> nc_src(480);
+        Track<Tick> nc_tr("Lead", 12, false, 4);
+        nc_tr.notes.emplace_back(0, 120, 60, 100);
+        nc_src.tracks.push_back(std::move(nc_tr));
+        auto        nc_batch               = to_arrow(nc_src);
+        ArrowArray* tr_struct              = nc_batch.array.value.children[1]->children[0];
+        tr_struct->children[1]->null_count = -1;   // non-null program column, buffers[0] == nullptr
+        tr_struct->children[3]->null_count = -1;   // nullable channel column, buffers[0] == nullptr
+        REQUIRE(score_from_arrow<Tick>(nc_batch.schema.value, nc_batch.array.value) == nc_src);
+
+        tr_struct->children[3]->null_count = -2;
+        REQUIRE_THROWS_AS(
+            (void)score_from_arrow<Tick>(nc_batch.schema.value, nc_batch.array.value),
+            std::invalid_argument
+        );
+        tr_struct->children[3]->null_count = 0;
+
+        // Out-of-bounds / overflow offset on child column must throw invalid_argument
+        const i64 orig_off             = tr_struct->children[1]->offset;
+        tr_struct->children[1]->offset = std::numeric_limits<i64>::max();
+        REQUIRE_THROWS_AS(
+            (void)score_from_arrow<Tick>(nc_batch.schema.value, nc_batch.array.value),
+            std::invalid_argument
+        );
+        tr_struct->children[1]->offset = orig_off;
     }
 }
 

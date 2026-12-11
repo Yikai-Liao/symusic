@@ -210,6 +210,7 @@ def public_helpers(synth: Synthesizer, audio: NDArray[np.float32]) -> None:
     assert_type(to_wav(audio, 44100, encoding="float32"), bytes)
     write_wav("out.wav", audio, 44100)
     assert_type(download_soundfont(), Path)
+    assert_type(download_soundfont("musescore_general_sf3", cache_dir="/tmp/sf"), Path)
     assert_type(skill.path(), Path)
     warn_cls: type[UserWarning] = ABCConversionWarning
     _ = warn_cls

@@ -136,8 +136,13 @@ inline void extract_arrow_batches(
         auto* raw
             = static_cast<ArrowArrayStream*>(PyCapsule_GetPointer(cap.ptr(), "arrow_array_stream"));
         UniqueArrowStream stream(std::exchange(*raw, ArrowArrayStream{}));
+        if (stream.value.get_schema == nullptr || stream.value.get_next == nullptr) {
+            throw std::invalid_argument("Malformed ArrowArrayStream callbacks");
+        }
         if (stream.value.get_schema(&stream.value, &out_schema.value) != 0) {
-            const char* err = stream.value.get_last_error(&stream.value);
+            const char* err = stream.value.get_last_error ?
+                                  stream.value.get_last_error(&stream.value) :
+                                  nullptr;
             throw std::runtime_error(
                 std::string("Arrow stream get_schema failed: ") + (err ? err : "unknown error")
             );
@@ -145,7 +150,9 @@ inline void extract_arrow_batches(
         for (;;) {
             UniqueArrowArray batch;
             if (stream.value.get_next(&stream.value, &batch.value) != 0) {
-                const char* err = stream.value.get_last_error(&stream.value);
+                const char* err = stream.value.get_last_error ?
+                                      stream.value.get_last_error(&stream.value) :
+                                      nullptr;
                 throw std::runtime_error(
                     std::string("Arrow stream get_next failed: ") + (err ? err : "unknown error")
                 );

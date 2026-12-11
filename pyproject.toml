@@ -25,7 +25,7 @@ keywords = ["midi",
     "music",
     "mir"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Programming Language :: C++",
     "Programming Language :: Python",
     "Intended Audience :: Developers",
@@ -94,8 +94,8 @@ SYMUSIC_INSTALL = "OFF"
 CMAKE_INTERPROCEDURAL_OPTIMIZATION = "ON"
 
 [project.optional-dependencies]
-fluidsynth = ["symusic-fluidsynth>=0.1,<0.2"]
-abc = ["symusic-abc>=0.1,<0.2"]
+fluidsynth = ["symusic-fluidsynth>=0.1.0rc0,<0.2"]
+abc = ["symusic-abc>=0.1.0rc0,<0.2"]
 all = ["symusic[fluidsynth,abc]"]
 test = [
     "pytest",
