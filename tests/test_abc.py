@@ -7,7 +7,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from symusic import Note, ParseError, Score, Tempo, Tick, TimeSignature, Track
+from symusic import (
+    ABCConversionWarning,
+    Note,
+    ParseError,
+    Score,
+    Tempo,
+    Tick,
+    TimeSignature,
+    Track,
+)
 
 from tests.utils import TESTCASES_PATH
 
@@ -51,10 +60,14 @@ def test_read_abc(abc_path: Path):
     assert score.note_count() > 0
 
 
-def test_read_abc_with_parse_errors_raises():
+def test_read_abc_recoverable_warns_and_fatal_raises():
     path = TESTCASES_PATH / "abc_invalid" / "rising_sun_stray_coda.abc"
+    with pytest.warns(ABCConversionWarning):
+        recovered = Score.read_abc(path)
+    assert recovered.note_count() > 0
+
     with pytest.raises(ParseError):
-        Score.read_abc(path)
+        Score.from_abc("X:1\nT:Missing key\nC|\n")
 
 
 def test_write_abc_roundtrip(tmp_path: Path):
