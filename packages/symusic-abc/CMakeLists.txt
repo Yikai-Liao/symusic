@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(symusic_abc VERSION 0.7.0 LANGUAGES C)
+project(symusic_abc VERSION 0.1.0 LANGUAGES C)
 
 option(SYMUSIC_ABC_BUILD_TESTS "Build standalone C unit tests for memfs" OFF)
 set(SYMUSIC_ABC_ABCMIDI_DIR "" CACHE PATH "Path to unmodified upstream abcmidi sources")
