@@ -156,12 +156,13 @@ Because `ControlChange` sorts stably by `time` alone (neither `number` nor `valu
 - Silent notes (`velocity == 0` or `duration == 0`, i.e. `note.is_silent()`) are skipped, matching `render()`: SMF encodes a velocity-0 NoteOn as NoteOff, and a zero-duration NoteOn/NoteOff pair would retrigger external synthesizers and split overlapping same-pitch notes under FIFO pairing.
 - At any equal tick `t`, events emit in a complete deterministic order (preserving list order within each kind):
   - **Meta track (Track 0):** `TimeSignature` → `KeySignature` → `Tempo` → `TextEvent` (`markers`).
-  - **Instrument tracks:** `Track Name` (`FF 03`, at tick 0 only) → `TextEvent` (`lyrics`) → Bank Select (`CC0`/`CC32`) → `Program Change` (initial at tick 0, or re-emitted after `t > 0` Bank Select) → remaining `ControlChange` → `PitchBend` → `NoteOff` → `NoteOn`.
+  - **Instrument tracks:** `Track Name` (`FF 03`, at tick 0 only) → `TextEvent` (`lyrics`) → Bank Select (`CC0`/`CC32`) → `Program Change` (initial at tick 0, scheduled at first event and merged channel program transitions when multiple distinct-program tracks share a channel, or re-emitted after `t > 0` Bank Select) → remaining `ControlChange` → `PitchBend` → `NoteOff` → `NoteOn`.
 - The writer orders a copy of each list stably by time. The score need not be sorted, and events at equal times keep their list order.
 
 **Round trip.** Reading the file back with `from_midi` gives the source score, converted to `Tick` and without its silent notes (`is_silent()`) and its empty-text lyrics and markers, once both are sorted, when these hold:
 
 - Every track holds at least one exportable event (a non-silent note, control, pitch bend or non-empty lyric). A track without exportable events writes no channel message and does not come back.
+- Any track assigned to MIDI channel `9` has `is_drum == True` (Standard MIDI 1.0 carries no separate drum flag, so `from_midi` classifies channel `9` as `is_drum = True`).
 - No two non-silent notes of the same pitch in one track overlap with one inside the other. The reader pairs NoteOn and NoteOff first-in first-out, so a nested note comes back with a different duration.
 - At any equal tick on a track, Bank Select controls (`CC0`/`CC32`) already precede non-Bank-Select `ControlChange` events (since export emits same-tick `CC0`/`CC32` immediately before `Program Change` and remaining `ControlChange`s).
 

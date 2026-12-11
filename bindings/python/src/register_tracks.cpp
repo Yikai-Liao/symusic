@@ -64,9 +64,9 @@ void bind_track_type(nb::module_& m) {
               nb::handle                         ttype) {
                const i64                prog = read_integer(program, "program");
                const bool               drum = read_bool(is_drum, "is_drum");
-               const std::optional<i64> ch   = channel.is_none()
-                                                   ? std::nullopt
-                                                   : std::optional<i64>(read_integer(channel, "channel"));
+               const std::optional<i64> ch
+                   = channel.is_none() ? std::nullopt :
+                                         std::optional<i64>(read_integer(channel, "channel"));
                init_wrapper(self, with_unit(ttype, [&](auto unit_tag) {
                                 using T = decltype(unit_tag);
                                 return TrackValue(
@@ -92,7 +92,7 @@ void bind_track_type(nb::module_& m) {
            "lyrics"_a      = nb::none(),
            nb::kw_only(),
            "channel"_a = nb::none(),
-           "ttype"_a = nb::type<Tick>(),
+           "ttype"_a   = nb::type<Tick>(),
            nb::sig(
                "def __init__(self, name: str = '', program: int = 0, is_drum: bool = False, "
                "notes: collections.abc.Iterable[Note] | None = None, "
@@ -133,7 +133,7 @@ void bind_track_type(nb::module_& m) {
             [](const TrackValue& self, nb::handle value) {
                 const bool drum = read_bool(value, "is_drum");
                 self.visit([drum](const auto& ptr) {
-                    (void)detail::checked_stored_track_channel(ptr->channel, drum);
+                    (void)detail::checked_track_channel(ptr->channel, drum);
                     ptr->is_drum = drum;
                 });
             },
@@ -149,8 +149,8 @@ void bind_track_type(nb::module_& m) {
             },
             [](const TrackValue& self, nb::handle value) {
                 const std::optional<i64> raw
-                    = value.is_none() ? std::nullopt
-                                      : std::optional<i64>(read_integer(value, "channel"));
+                    = value.is_none() ? std::nullopt :
+                                        std::optional<i64>(read_integer(value, "channel"));
                 self.visit([raw](const auto& ptr) {
                     ptr->channel = detail::checked_track_channel(raw, ptr->is_drum);
                 });

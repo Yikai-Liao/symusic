@@ -34,9 +34,7 @@ public:
         const std::optional<u8> channel = std::nullopt
     ) {
         if (last_track_ != nullptr && last_key_ == key) { return *last_track_; }
-        const std::optional<i64> ch_arg
-            = channel.has_value() ? std::optional<i64>(*channel) : std::nullopt;
-        auto it     = group_tracks_.try_emplace(key, "", program, is_drum, ch_arg).first;
+        auto it     = group_tracks_.try_emplace(key, "", program, is_drum, channel).first;
         last_key_   = key;
         last_track_ = &it->second;
         return *last_track_;

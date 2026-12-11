@@ -169,16 +169,29 @@ TEST_CASE("MIDI round-trip, streaming semantics, and validation", "[core][midi]"
             trk_at.insert(
                 trk_at.end(),
                 {
-                    0x00, 0xC0, 0x28,         // t=0: PC prog 40
-                    0x00, 0x90, 0x3C, 0x60,   // t=0: NoteOn 60 on prog 40
-                    0x60, 0x80, 0x3C, 0x00,   // t=96: NoteOff 60
-                    0x00, 0xFF, 0x2F, 0x00,
+                    0x00,
+                    0xC0,
+                    0x28,   // t=0: PC prog 40
+                    0x00,
+                    0x90,
+                    0x3C,
+                    0x60,   // t=0: NoteOn 60 on prog 40
+                    0x60,
+                    0x80,
+                    0x3C,
+                    0x00,   // t=96: NoteOff 60
+                    0x00,
+                    0xFF,
+                    0x2F,
+                    0x00,
                 }
             );
             auto split = Score<Tick>::from_midi(make_single_track_smf(trk_at));
             REQUIRE(split.track_count() == 2);
             REQUIRE(split.tracks[0].program == 0);
-            REQUIRE(split.tracks[0].controls == vec<ControlChange<Tick>>{ControlChange<Tick>(0, 0, 5)});
+            REQUIRE(
+                split.tracks[0].controls == vec<ControlChange<Tick>>{ControlChange<Tick>(0, 0, 5)}
+            );
             REQUIRE(split.tracks[1].program == 40);
             REQUIRE(split.tracks[1].controls.empty());
         }
@@ -485,7 +498,10 @@ TEST_CASE("MIDI export validates emitted UTF-8", "[core][midi-utf8-regression]")
     REQUIRE(Score<Tick>::from_midi(score.to_midi()) == score);
 }
 
-TEST_CASE("Track.channel preserves MIDI channels, avoids auto collisions, and enforces drum rule", "[io][midi][channel]") {
+TEST_CASE(
+    "Track.channel preserves MIDI channels, avoids auto collisions, and enforces drum rule",
+    "[io][midi][channel]"
+) {
     using namespace symusic;
     Score<Tick> score(480);
 
@@ -526,4 +542,51 @@ TEST_CASE("Track.channel preserves MIDI channels, avoids auto collisions, and en
     bad_export.tracks.push_back(bad_tr);
     REQUIRE_THROWS_AS((void)bad_export.to_midi(), std::invalid_argument);
     REQUIRE_THROWS_AS((void)bad_tr.clip(0, 240), std::invalid_argument);
+}
+
+TEST_CASE(
+    "Multi-program shared channel schedules ProgramChange at transitions without tick-0 clobber",
+    "[io][midi][channel]"
+) {
+    using namespace symusic;
+
+    // Format-0 single-channel SMF: ch0 prog 0 @ t=0 -> Note 60 (10..120) -> prog 40 @ t=120 -> Note
+    // 62 (120..240) -> prog 0 @ t=240 -> Note 64 (240..360) -> EOT
+    const vec<u8> trk{
+        0x00, 0xC0, 0x00, 0x0A, 0x90, 60,   100,  0x6E, 0x80, 60,   0,    0x00, 0xC0,
+        40,   0x00, 0x90, 62,   100,  0x78, 0x80, 62,   0,    0x00, 0xC0, 0x00, 0x00,
+        0x90, 64,   100,  0x78, 0x80, 64,   0,    0x00, 0xFF, 0x2F, 0x00,
+    };
+    const auto imported = Score<Tick>::from_midi(make_single_track_smf(trk, 0, 480));
+    REQUIRE(imported.track_count() == 2);
+    REQUIRE(imported.tracks[0].channel == u8{0});
+    REQUIRE(imported.tracks[0].program == u8{0});
+    REQUIRE(imported.tracks[1].channel == u8{0});
+    REQUIRE(imported.tracks[1].program == u8{40});
+
+    const vec<u8> exported = imported.to_midi();
+    REQUIRE(Score<Tick>::from_midi(exported) == imported);
+
+    // P2 regression: silent pinned track on ch 0 does not shift auto melodic track away from ch 0
+    Score<Tick> silent_pin(480);
+    Track<Tick> silent_ch0("Silent0", 0, false, 0);
+    silent_ch0.notes.emplace_back(0, 120, 60, 0);
+    silent_pin.tracks.push_back(std::move(silent_ch0));
+    Track<Tick> auto_tr("Audible", 10, false);
+    auto_tr.notes.emplace_back(0, 120, 60, 90);
+    silent_pin.tracks.push_back(std::move(auto_tr));
+    const auto sp_reload = Score<Tick>::from_midi(silent_pin.to_midi());
+    REQUIRE(sp_reload.track_count() == 1);
+    REQUIRE(sp_reload.tracks[0].channel == u8{0});
+
+    // P2 contract: melodic track explicitly pinned to channel 9 imports back as GM drum track
+    // (channel 9, is_drum=true)
+    Score<Tick> ch9_mel(480);
+    Track<Tick> mel9("Ch9Synth", 81, false, 9);
+    mel9.notes.emplace_back(0, 240, 60, 100);
+    ch9_mel.tracks.push_back(std::move(mel9));
+    const auto ch9_reload = Score<Tick>::from_midi(ch9_mel.to_midi());
+    REQUIRE(ch9_reload.track_count() == 1);
+    REQUIRE(ch9_reload.tracks[0].channel == u8{9});
+    REQUIRE(ch9_reload.tracks[0].is_drum);
 }

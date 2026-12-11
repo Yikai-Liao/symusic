@@ -23,7 +23,7 @@ Every musical type is a template over a time unit `T` (the `TType` concept in `i
 | `Quarter` | `f32` | Quarter notes |
 | `Second` | `f32` | Wall-clock seconds, derived from the tempo map |
 
-Events derive from `TimeStamp<T>` (`include/symusic/event.h`): `Note`, `ControlChange`, `PitchBend`, `TimeSignature`, `KeySignature`, `Tempo` and `TextEvent`, plus `Pedal`, which `Track::pedals()` derives from sustain controls and no container stores. A `Track<T>` holds a name, program, drum flag, notes, controls, pitch bends and lyrics; a `Score<T>` holds the ticks per quarter, tracks, time signatures, key signatures, tempos and markers.
+Events derive from `TimeStamp<T>` (`include/symusic/event.h`): `Note`, `ControlChange`, `PitchBend`, `TimeSignature`, `KeySignature`, `Tempo` and `TextEvent`, plus `Pedal`, which `Track::pedals()` derives from sustain controls and no container stores. A `Track<T>` holds a name, program, drum flag, optional MIDI channel, notes, controls, pitch bends and lyrics; a `Score<T>` holds the ticks per quarter, tracks, time signatures, key signatures, tempos and markers.
 
 Each container exists in two representations:
 
@@ -74,12 +74,12 @@ Refactors keep these behaviors unless a change is explicitly about them. The det
 - **Unit symmetry.** Every type and operation exists for `Tick`, `Quarter` and `Second` with the same semantics.
 - **One form per operation.** A modifying method (`sort`, `shift_time`) changes the object and returns nothing; a producing method (`clip`, `adjust_time`, `to`, `resample`) returns a new object and leaves its source unchanged ([design rules](../development/conventions.md#design-rules)).
 - **Reference stability.** Python references to events, tracks and lists stay valid as described under [data model](#data-model).
-- **Round trips.** MIDI read/write and pickle preserve the shared data model. The round trip starts from a `Score`: reading a MIDI file and writing it again does not reproduce the file, because `Score` drops SysEx, unknown meta events, the file's track layout and the channel of each message ([MIDI message layer](../ROADMAP.md#features)). Pickle serves transfer between processes, such as `multiprocessing`, and is not a storage format: a container pickle loads only within the same symusic release, and incompatible payloads raise `ValueError`.
+- **Round trips.** MIDI read/write and pickle preserve the shared data model. The round trip starts from a `Score`: reading a MIDI file and writing it again does not reproduce the file byte-for-byte, because `Score` drops SysEx, unknown meta events and raw `MTrk` chunk layout ([MIDI message layer](../ROADMAP.md#planned-features)). Pickle serves transfer between processes, such as `multiprocessing`, and is not a storage format: a container pickle loads only within the same symusic release, and incompatible payloads raise `ValueError`.
 - **Explicit errors.** Invalid input raises (`TypeError` for the wrong kind of object, `ValueError` for invalid values such as NaN, `OverflowError` for a tick result outside `int32`) rather than coercing silently. Tick arithmetic and float-to-tick conversion go through the checked helpers in `src/utils.h`; the [code conventions](../development/conventions.md#errors) map C++ exceptions to Python ones. Malformed MIDI raises `symusic.ParseError`, a `ValueError` subclass, instead of crashing; `tests/testcases/MIDIs_corrupted/` holds regressions.
 - **Stable ABI.** On GIL-enabled CPython 3.12 and later the extension uses only the limited C API (nanobind `STABLE_ABI`), so one `abi3` wheel per platform serves later GIL-enabled CPython 3 versions. Free-threaded builds require a different ABI and are not supported yet. Do not call CPython APIs outside the limited API in the binding; `abi3audit` in the wheel build rejects them.
 - **Thin Python layer.** Hot paths stay in C++; the Python package does not reimplement core logic.
 
-Known violations of memory safety at extreme values are tracked in the [roadmap](../ROADMAP.md#memory-safety).
+Remaining sanitizer coverage is tracked in the [roadmap](../ROADMAP.md#toolchain-and-static-analysis).
 
 ## Adding a feature
 

@@ -409,9 +409,8 @@ void validate_score(const symusic::Score<T>& score) {
             [&]<std::size_t... I>(std::index_sequence<I...>) {
                 (
                     [&]() {
-                        if constexpr (!std::same_as<
-                                          symusic::detail::EventField<E, I>,
-                                          std::string>) {
+                        if constexpr (!std::
+                                          same_as<symusic::detail::EventField<E, I>, std::string>) {
                             (void)symusic::detail::checked_event_field<E, I>(
                                 ev.*std::get<I>(symusic::detail::event_fields<E>).second
                             );
@@ -427,7 +426,7 @@ void validate_score(const symusic::Score<T>& score) {
     validate(score.markers);
     for (const auto& track : score.tracks) {
         (void)symusic::detail::checked_program(track.program);
-        (void)symusic::detail::checked_stored_track_channel(track.channel, track.is_drum);
+        (void)symusic::detail::checked_track_channel(track.channel, track.is_drum);
         validate(track.notes);
         validate(track.controls);
         validate(track.pitch_bends);

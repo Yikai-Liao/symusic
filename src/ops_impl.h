@@ -205,7 +205,7 @@ template<TType T, std::ranges::input_range R>
     const typename T::unit end,
     const ClipOptions&     opts
 ) {
-    vec<Note<T>>   result;
+    vec<Note<T>> result;
     using unit     = typename T::unit;
     using wide     = wide_time_t<unit>;
     const wide w_s = static_cast<wide>(start);

@@ -34,7 +34,7 @@ Ordinary core changes select the Python and C++ lanes without rebuilding documen
 
 The C++ lane also compiles examples when their sources or shared CMake configuration change. Full runs compile them on every selected platform; ordinary core PRs keep them off.
 
-The `sanitize` job builds the Catch2 tests with the `asan-ubsan` preset (GCC, Debug, Ninja) and runs CTest with `halt_on_error`, stack traces and leak detection. UBSan findings abort. It shares the sccache setup described under [compiler caches](#compiler-caches), so only changed objects rebuild. Reproduce it locally with `cmake --preset asan-ubsan` and the `ASAN_OPTIONS`/`UBSAN_OPTIONS` from `ci.yml`. The Python tests do not run under ASan yet; see the [roadmap](../ROADMAP.md#memory-safety).
+The `sanitize` job builds the Catch2 tests with the `asan-ubsan` preset (GCC, Debug, Ninja) and runs CTest with `halt_on_error`, stack traces and leak detection. UBSan findings abort. It shares the sccache setup described under [compiler caches](#compiler-caches), so only changed objects rebuild. Reproduce it locally with `cmake --preset asan-ubsan` and the `ASAN_OPTIONS`/`UBSAN_OPTIONS` from `ci.yml`. The Python tests do not run under ASan yet; see the [roadmap](../ROADMAP.md#toolchain-and-static-analysis).
 
 ## Compatibility checks
 

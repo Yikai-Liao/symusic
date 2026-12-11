@@ -105,7 +105,9 @@ def test_event_list_arrow_pycapsule_self_roundtrip_all_events(ttype: Any) -> Non
                 TextEvent(t(0), "", ttype=ttype),
                 TextEvent(t(2), "Allegro", ttype=ttype),
                 TextEvent(t(4), "乐章一", ttype=ttype),
-                TextEvent(t(8), "🎼🎵 long utf-8 marker text over twelve bytes", ttype=ttype),
+                TextEvent(
+                    t(8), "🎼🎵 long utf-8 marker text over twelve bytes", ttype=ttype
+                ),
             ],
         ),
     ]
@@ -122,7 +124,9 @@ def test_event_list_arrow_pycapsule_self_roundtrip_all_events(ttype: Any) -> Non
         assert restored.ttype is ttype
         assert restored == ev_list
 
-        restored_arr = EventList.from_arrow(cls, _ArrayOnlyAdapter(ev_list), ttype=ttype)
+        restored_arr = EventList.from_arrow(
+            cls, _ArrayOnlyAdapter(ev_list), ttype=ttype
+        )
         assert restored_arr.ttype is ttype
         assert restored_arr == ev_list
 
@@ -243,7 +247,9 @@ def test_pyarrow_table_slices_parquet_and_validation(tmp_path: Any) -> None:
         tpq=480,
         tracks=[
             Track(name="Piano", program=0, is_drum=False, notes=[Note(0, 240, 60, 90)]),
-            Track(name="Drums", program=0, is_drum=True, notes=[Note(120, 60, 36, 110)]),
+            Track(
+                name="Drums", program=0, is_drum=True, notes=[Note(120, 60, 36, 110)]
+            ),
         ],
     )
     score_b = Score(
@@ -302,9 +308,7 @@ def test_pyarrow_table_slices_parquet_and_validation(tmp_path: Any) -> None:
     with pytest.raises(ValueError, match="pitch"):
         EventList.from_arrow(Note, bad_pitch, ttype=Tick)
 
-    bad_dur = pa.table(
-        {"time": [0], "duration": [-5], "pitch": [60], "velocity": [80]}
-    )
+    bad_dur = pa.table({"time": [0], "duration": [-5], "pitch": [60], "velocity": [80]})
     with pytest.raises(ValueError, match="duration"):
         EventList.from_arrow(Note, bad_dur, ttype=Tick)
 
@@ -426,7 +430,9 @@ def test_track_channel_midi_arrow_pickle_and_invariants() -> None:
     t_auto = Track(name="Auto", program=0, notes=[Note(0, 240, 60, 90)])
     t_ch0 = Track(name="Ch0", program=24, notes=[Note(0, 240, 64, 90)], channel=0)
     t_ch7 = Track(name="Ch7", program=40, notes=[Note(0, 240, 67, 90)], channel=7)
-    t_drum = Track(name="Drum", program=0, is_drum=True, notes=[Note(0, 120, 36, 110)], channel=9)
+    t_drum = Track(
+        name="Drum", program=0, is_drum=True, notes=[Note(0, 120, 36, 110)], channel=9
+    )
 
     assert t_auto.channel is None
     assert t_ch7.channel == 7
@@ -472,3 +478,94 @@ def test_track_channel_midi_arrow_pickle_and_invariants() -> None:
     from_mid = Score.from_midi(score.to_midi())
     assert [tr.channel for tr in from_mid.tracks] == [1, 0, 7, 9]
     assert Score.from_midi(from_mid.to_midi()) == from_mid
+
+
+def test_shared_channel_multi_program_midi_schedules_transitions_cleanly() -> None:
+    # Piano (prog 0) at ticks 10..120 and 240..360; Violin (prog 40) at ticks 120..240, both on ch 0
+    score = Score(
+        tpq=480,
+        tracks=[
+            Track(
+                name="Piano",
+                program=0,
+                channel=0,
+                notes=[Note(10, 110, 60, 100), Note(240, 120, 64, 100)],
+            ),
+            Track(
+                name="Violin",
+                program=40,
+                channel=0,
+                notes=[Note(120, 120, 62, 100)],
+            ),
+        ],
+    )
+    raw = score.to_midi()
+    assert Score.from_midi(raw) == score
+
+    # Parse raw SMF tracks and merge chronologically to verify actual MIDI 1.0 channel-0 playback
+    ntrks = int.from_bytes(raw[10:12], "big")
+    pos = 14
+    merged: list[tuple[int, int, int]] = []  # (tick, kind_order, value)
+    for _ in range(ntrks):
+        assert raw[pos : pos + 4] == b"MTrk"
+        size = int.from_bytes(raw[pos + 4 : pos + 8], "big")
+        end = pos + 8 + size
+        i = pos + 8
+        tick = 0
+        while i < end:
+            delta = 0
+            while True:
+                b = raw[i]
+                i += 1
+                delta = (delta << 7) | (b & 0x7F)
+                if not (b & 0x80):
+                    break
+            tick += delta
+            st = raw[i]
+            i += 1
+            if st == 0xFF:
+                _mtype = raw[i]
+                i += 1
+                mlen = 0
+                while True:
+                    b = raw[i]
+                    i += 1
+                    mlen = (mlen << 7) | (b & 0x7F)
+                    if not (b & 0x80):
+                        break
+                i += mlen
+            elif (st & 0xF0) == 0xC0:
+                prog = raw[i]
+                i += 1
+                if (st & 0x0F) == 0:
+                    merged.append((tick, 0, prog))
+            elif (st & 0xF0) == 0x90:
+                pitch, vel = raw[i], raw[i + 1]
+                i += 2
+                if (st & 0x0F) == 0 and vel > 0:
+                    merged.append((tick, 1, pitch))
+            elif (st & 0xF0) in (0x80, 0xA0, 0xB0, 0xE0):
+                i += 2
+            elif (st & 0xF0) == 0xD0:
+                i += 1
+        pos = end
+
+    merged.sort(key=lambda item: (item[0], item[1]))
+    cur_prog = -1
+    played: list[tuple[int, int, int]] = []
+    for tick, order, val in merged:
+        if order == 0:
+            cur_prog = val
+        else:
+            played.append((tick, val, cur_prog))
+    assert played == [(10, 60, 0), (120, 62, 40), (240, 64, 0)]
+
+    # Verify silent pinned track on ch 0 does not shift auto melodic track in Python wheel too
+    silent_pin = Score(
+        tpq=480,
+        tracks=[
+            Track(name="Silent", program=0, channel=0, notes=[Note(0, 120, 60, 0)]),
+            Track(name="Audible", program=10, notes=[Note(0, 120, 60, 90)]),
+        ],
+    )
+    assert Score.from_midi(silent_pin.to_midi()).tracks[0].channel == 0

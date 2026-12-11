@@ -61,16 +61,38 @@ vec<u8> encode_midi_tick(const Score<Tick>& score) {
 
     minimidi::MidiFileWriter writer(1u, static_cast<u32>(tpq));
     detail::write_score_meta_track(writer, score);
-    // GM reserves channel 9 for drums; melodic tracks cycle through the other 15 channels,
-    // advancing only when emitted so omitted empty tracks do not shift channel assignments.
+    // GM reserves channel 9 for drums; auto-allocated melodic tracks prefer unpinned non-9
+    // channels.
     constexpr std::array<u8, 15> MELODIC_CHANNELS{
         0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15
     };
+    const std::size_t    n_tracks = score.tracks.size();
+    vec<bool>            uses_ch(n_tracks, false);
     std::array<bool, 16> pinned{};
-    for (const Track<Tick>& tr : score.tracks) {
-        const auto ch = detail::checked_stored_track_channel(tr.channel, tr.is_drum);
-        if (ch.has_value() && !tr.is_empty()) { pinned[*ch] = true; }
+    for (std::size_t i = 0; i < n_tracks; ++i) {
+        const Track<Tick>& tr     = score.tracks[i];
+        const auto         ch     = detail::checked_track_channel(tr.channel, tr.is_drum);
+        bool               has_ch = !tr.controls.empty() || !tr.pitch_bends.empty();
+        if (!has_ch) {
+            for (const auto& n : tr.notes) {
+                if (!n.is_silent()) {
+                    has_ch = true;
+                    break;
+                }
+            }
+        }
+        bool has_lyr = false;
+        for (const auto& l : tr.lyrics) {
+            if (!l.text.empty()) {
+                has_lyr = true;
+                break;
+            }
+        }
+        uses_ch[i]
+            = (has_ch || has_lyr) && (has_ch || tr.program != 0u || tr.is_drum || ch.has_value());
+        if (ch.has_value() && uses_ch[i]) { pinned[*ch] = true; }
     }
+
     vec<u8> pool;
     pool.reserve(MELODIC_CHANNELS.size());
     for (const u8 ch : MELODIC_CHANNELS) {
@@ -78,15 +100,69 @@ vec<u8> encode_midi_tick(const Score<Tick>& score) {
     }
     if (pool.empty()) { pool.assign(MELODIC_CHANNELS.begin(), MELODIC_CHANNELS.end()); }
 
-    std::size_t melodic_idx = 0;
-    for (const Track<Tick>& track : score.tracks) {
-        const bool auto_melodic = !track.is_drum && !track.channel.has_value();
-        const u8   channel      = track.channel.value_or(
-            track.is_drum ? u8{9} : pool[melodic_idx % pool.size()]
-        );
-        if (detail::write_instrument_track(writer, track, channel) && auto_melodic) {
-            ++melodic_idx;
+    vec<u8>                          assigned(n_tracks, u8{0});
+    std::array<vec<std::size_t>, 16> by_channel{};
+    std::size_t                      melodic_idx = 0;
+    for (std::size_t i = 0; i < n_tracks; ++i) {
+        if (!uses_ch[i]) { continue; }
+        const Track<Tick>& tr = score.tracks[i];
+        const u8 ch = tr.channel.value_or(tr.is_drum ? u8{9} : pool[melodic_idx++ % pool.size()]);
+        assigned[i] = ch;
+        by_channel[ch].push_back(i);
+    }
+
+    // When multiple tracks with distinct programs share one MIDI channel, schedule ProgramChange at
+    // each track's first event and at every merged channel program transition instead of all at
+    // t=0.
+    constexpr std::array<u32, 1> ZERO_TICK{0u};
+    vec<vec<u32>>                scheduled_pc(n_tracks);
+    for (u8 ch = 0; ch < 16u; ++ch) {
+        const auto& group      = by_channel[ch];
+        bool        multi_prog = false;
+        for (std::size_t k = 1; k < group.size(); ++k) {
+            if (score.tracks[group[k]].program != score.tracks[group[0]].program) {
+                multi_prog = true;
+                break;
+            }
         }
+        if (!multi_prog) { continue; }
+        vec<std::pair<u32, std::size_t>> timeline;
+        for (const std::size_t ti : group) {
+            const Track<Tick>& tr    = score.tracks[ti];
+            std::optional<u32> first = std::nullopt;
+            const auto         push  = [&](const Tick::unit t) {
+                if (t < 0) { return; }
+                const auto u = static_cast<u32>(t);
+                timeline.emplace_back(u, ti);
+                if (!first.has_value() || u < *first) { first = u; }
+            };
+            for (const auto& cc : tr.controls) { push(cc.time); }
+            for (const auto& pb : tr.pitch_bends) { push(pb.time); }
+            for (const auto& n : tr.notes) {
+                if (!n.is_silent()) { push(n.time); }
+            }
+            if (!first.has_value()) {
+                for (const auto& l : tr.lyrics) {
+                    if (!l.text.empty()) { push(l.time); }
+                }
+            }
+            if (first.has_value()) { scheduled_pc[ti].push_back(*first); }
+        }
+        std::sort(timeline.begin(), timeline.end());
+        std::optional<u8> active_prog;
+        for (const auto [tick, ti] : timeline) {
+            const u8 prog = score.tracks[ti].program;
+            if (!active_prog.has_value() || *active_prog != prog) {
+                scheduled_pc[ti].push_back(tick);
+                active_prog = prog;
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < n_tracks; ++i) {
+        const std::span<const u32> pc_span
+            = scheduled_pc[i].empty() ? std::span<const u32>(ZERO_TICK) : scheduled_pc[i];
+        (void)detail::write_instrument_track(writer, score.tracks[i], assigned[i], pc_span);
     }
 
     return writer.finish();

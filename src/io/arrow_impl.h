@@ -132,11 +132,11 @@ struct ChildSchemaDeleter {
 using OwnedSchemaPtr = std::unique_ptr<ArrowSchema, ChildSchemaDeleter>;
 
 struct SchemaPrivate {
-    std::string          format;
-    std::string          name;
-    vec<char>            metadata;
-    vec<OwnedSchemaPtr>  owned;
-    vec<ArrowSchema*>    ptrs;
+    std::string         format;
+    std::string         name;
+    vec<char>           metadata;
+    vec<OwnedSchemaPtr> owned;
+    vec<ArrowSchema*>   ptrs;
 };
 
 inline void release_schema(ArrowSchema* s) noexcept {
@@ -147,11 +147,11 @@ inline void release_schema(ArrowSchema* s) noexcept {
 }
 
 [[nodiscard]] inline ArrowSchema make_schema_val(
-    std::string format,
-    std::string name,
+    std::string         format,
+    std::string         name,
     vec<OwnedSchemaPtr> children = {},
-    vec<char> metadata = {},
-    const i64 flags = 0
+    vec<char>           metadata = {},
+    const i64           flags    = 0
 ) {
     auto priv      = std::make_unique<SchemaPrivate>();
     priv->format   = std::move(format);
@@ -188,9 +188,8 @@ inline void release_schema(ArrowSchema* s) noexcept {
     }
     std::size_t meta_len = 0;
     (void)decode_metadata(src.metadata, &meta_len);
-    vec<char> meta = (src.metadata != nullptr && meta_len > 0)
-                         ? vec<char>(src.metadata, src.metadata + meta_len)
-                         : vec<char>{};
+    vec<char> meta;
+    if (meta_len != 0) { meta.assign(src.metadata, src.metadata + meta_len); }
     return UniqueArrowSchema(make_schema_val(
         src.format ? src.format : "",
         src.name ? src.name : "",
@@ -211,9 +210,9 @@ struct ChildArrayDeleter {
 using OwnedArrayPtr = std::unique_ptr<ArrowArray, ChildArrayDeleter>;
 
 struct ArrayPrivate {
-    vec<const void*>  buffers;
-    vec<OwnedArrayPtr> owned;
-    vec<ArrowArray*>  ptrs;
+    vec<const void*>            buffers;
+    vec<OwnedArrayPtr>          owned;
+    vec<ArrowArray*>            ptrs;
     std::shared_ptr<const void> hold_a;
     std::shared_ptr<const void> hold_b;
 };
@@ -228,12 +227,12 @@ inline void release_array(ArrowArray* a) noexcept {
 alignas(64) inline constexpr std::array<u8, 64> EMPTY_BUF{};
 
 [[nodiscard]] inline ArrowArray make_array_val(
-    const i64           length,
-    vec<const void*>    buffers,
-    vec<OwnedArrayPtr>  children = {},
-    std::shared_ptr<const void>  hold_a   = nullptr,
-    std::shared_ptr<const void>  hold_b   = nullptr,
-    const i64           nulls    = 0
+    const i64                   length,
+    vec<const void*>            buffers,
+    vec<OwnedArrayPtr>          children = {},
+    std::shared_ptr<const void> hold_a   = nullptr,
+    std::shared_ptr<const void> hold_b   = nullptr,
+    const i64                   nulls    = 0
 ) {
     auto priv     = std::make_unique<ArrayPrivate>();
     priv->buffers = std::move(buffers);
@@ -264,7 +263,7 @@ template<typename Scalar>
 [[nodiscard]] inline OwnedArrayPtr make_primitive_col(vec<Scalar>&& values) {
     const auto  len    = static_cast<i64>(values.size());
     auto        holder = std::make_shared<vec<Scalar>>(std::move(values));
-    const void* ptr    = holder->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : holder->data();
+    const void* ptr = holder->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : holder->data();
     return box_array(make_array_val(len, {nullptr, ptr}, {}, std::move(holder)));
 }
 
@@ -276,7 +275,7 @@ template<typename Scalar>
     i64  nulls = 0;
     for (std::size_t i = 0; i < values.size(); ++i) {
         if (values[i].has_value()) {
-            (*data)[i]        = *values[i];
+            (*data)[i]       = *values[i];
             (*valid)[i >> 3] = static_cast<u8>((*valid)[i >> 3] | (1u << (i & 7u)));
         } else {
             ++nulls;
@@ -290,12 +289,7 @@ template<typename Scalar>
     }
     const void* vptr = valid->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : valid->data();
     return box_array(make_array_val(
-        static_cast<i64>(values.size()),
-        {vptr, dptr},
-        {},
-        std::move(data),
-        std::move(valid),
-        nulls
+        static_cast<i64>(values.size()), {vptr, dptr}, {}, std::move(data), std::move(valid), nulls
     ));
 }
 
@@ -305,7 +299,7 @@ template<typename Scalar>
         if (flags[i] != 0) { bits[i >> 3] = static_cast<u8>(bits[i >> 3] | (1u << (i & 7u))); }
     }
     auto        holder = std::make_shared<vec<u8>>(std::move(bits));
-    const void* ptr    = holder->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : holder->data();
+    const void* ptr = holder->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : holder->data();
     return box_array(
         make_array_val(static_cast<i64>(flags.size()), {nullptr, ptr}, {}, std::move(holder))
     );
@@ -341,7 +335,8 @@ template<typename VisitFn>
             cur += static_cast<i32>(s.size());
             offs->push_back(cur);
         });
-        const void* dptr = chars->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : chars->data();
+        const void* dptr
+            = chars->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : chars->data();
         return {
             box_schema(make_schema_val("u", std::move(name))),
             box_array(make_array_val(
@@ -365,9 +360,9 @@ template<typename VisitFn>
     const void* dptr = chars->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : chars->data();
     return {
         box_schema(make_schema_val("U", std::move(name))),
-        box_array(make_array_val(
-            static_cast<i64>(count), {nullptr, offs->data(), dptr}, {}, offs, chars
-        )),
+        box_array(
+            make_array_val(static_cast<i64>(count), {nullptr, offs->data(), dptr}, {}, offs, chars)
+        ),
     };
 }
 
@@ -393,8 +388,8 @@ template<typename VisitFn>
 
 template<TimeEvent E, std::ranges::input_range R>
 [[nodiscard]] ArrowBatch build_events_arrow(const R& events, const bool include_meta = true) {
-    using T                 = typename E::ttype;
-    const std::size_t count = std::ranges::size(events);
+    using T                   = typename E::ttype;
+    const std::size_t   count = std::ranges::size(events);
     vec<OwnedSchemaPtr> sch_ch;
     vec<OwnedArrayPtr>  arr_ch;
 
@@ -458,14 +453,14 @@ template<TType T, typename ScoreLike>
     const auto&       tracks = stored_range(score.tracks);
     const std::size_t total  = score_note_count(score);
 
-    vec<u32>  track_idx;
+    vec<u32>               track_idx;
     vec<u8>                progs;
     vec<u8>                drums;
     vec<std::optional<u8>> chans;
-    vec<unit> times;
-    vec<unit> durs;
-    vec<i8>   pitches;
-    vec<i8>   vels;
+    vec<unit>              times;
+    vec<unit>              durs;
+    vec<i8>                pitches;
+    vec<i8>                vels;
     track_idx.reserve(total);
     progs.reserve(total);
     drums.reserve(total);
@@ -483,7 +478,7 @@ template<TType T, typename ScoreLike>
         const auto  tu32 = static_cast<u32>(ti);
         const u8    prog = checked_program(tr.program);
         const u8    drum = tr.is_drum ? u8{1} : u8{0};
-        const auto  chan = checked_stored_track_channel(tr.channel, tr.is_drum);
+        const auto  chan = checked_track_channel(tr.channel, tr.is_drum);
         for (const Note<T>& n : stored_range(tr.notes)) {
             times.push_back(checked_event_field<Note<T>, 0>(n.time));
             durs.push_back(checked_event_field<Note<T>, 1>(n.duration));
@@ -496,7 +491,7 @@ template<TType T, typename ScoreLike>
         }
     }
 
-    const std::string tpq_s = std::to_string(tpq);
+    const std::string   tpq_s = std::to_string(tpq);
     vec<OwnedSchemaPtr> sch_ch;
     sch_ch.push_back(box_schema(make_schema_val("I", "track_index")));
     sch_ch.push_back(box_schema(make_schema_val("C", "program")));
@@ -543,7 +538,7 @@ template<TType T, typename ScoreLike>
     for (const auto& tr : tracks) {
         progs.push_back(checked_program(tr.program));
         drums.push_back(tr.is_drum ? u8{1} : u8{0});
-        chans.push_back(checked_stored_track_channel(tr.channel, tr.is_drum));
+        chans.push_back(checked_track_channel(tr.channel, tr.is_drum));
     }
     auto [name_s, name_a] = make_utf8_col("name", m, [&](auto&& fn) {
         for (const auto& tr : tracks) { fn(std::string_view(tr.name)); }
@@ -567,10 +562,9 @@ template<TType T, typename ScoreLike>
         return wrap_large_list(col_name, std::move(offs), build_events_arrow<E>(flat, false));
     };
 
-    auto [notes_s, notes_a]
-        = flatten_track_events.template operator()<Note<T>>("notes", [](const auto& tr) -> const auto& {
-              return tr.notes;
-          });
+    auto [notes_s, notes_a] = flatten_track_events.template operator()<Note<T>>(
+        "notes", [](const auto& tr) -> const auto& { return tr.notes; }
+    );
     auto [cc_s, cc_a] = flatten_track_events.template operator()<ControlChange<T>>(
         "controls", [](const auto& tr) -> const auto& { return tr.controls; }
     );
@@ -611,9 +605,7 @@ template<TType T, typename ScoreLike>
     auto wrap_single_events = []<TimeEvent E>(const char* name, const auto& list_ref) {
         const auto& rng = stored_range(list_ref);
         return wrap_large_list(
-            name,
-            vec<i64>{0, static_cast<i64>(rng.size())},
-            build_events_arrow<E>(rng, false)
+            name, vec<i64>{0, static_cast<i64>(rng.size())}, build_events_arrow<E>(rng, false)
         );
     };
     auto [ts_s, ts_a] = wrap_single_events.template operator()<TimeSignature<T>>(
@@ -623,9 +615,8 @@ template<TType T, typename ScoreLike>
         "key_signatures", score.key_signatures
     );
     auto [tm_s, tm_a] = wrap_single_events.template operator()<Tempo<T>>("tempos", score.tempos);
-    auto [mk_s, mk_a] = wrap_single_events.template operator()<TextEvent<T>>(
-        "markers", score.markers
-    );
+    auto [mk_s, mk_a]
+        = wrap_single_events.template operator()<TextEvent<T>>("markers", score.markers);
 
     vec<OwnedSchemaPtr> root_s;
     root_s.push_back(box_schema(make_schema_val("i", "tpq")));

@@ -57,17 +57,17 @@ using EventKinds = std::tuple<
     TextEvent<T>>;
 
 template<TType T>
-inline constexpr WireUnit WIRE_UNIT = std::same_as<T, Tick> ?
-                                          WireUnit::Tick :
-                                          (std::same_as<T, Quarter> ? WireUnit::Quarter : WireUnit::Second);
+inline constexpr WireUnit WIRE_UNIT
+    = std::same_as<T, Tick> ? WireUnit::Tick :
+                              (std::same_as<T, Quarter> ? WireUnit::Quarter : WireUnit::Second);
 
 template<TimeEvent E>
 inline constexpr RootKind EVENT_KIND = []<std::size_t... I>(std::index_sequence<I...>) {
     using Kinds = EventKinds<typename E::ttype>;
     u8 idx      = 0;
-    static_cast<void>(
-        ((std::same_as<E, std::tuple_element_t<I, Kinds>> && (idx = static_cast<u8>(I), true)) || ...)
-    );
+    static_cast<void>((
+        (std::same_as<E, std::tuple_element_t<I, Kinds>> && (idx = static_cast<u8>(I), true)) || ...
+    ));
     return static_cast<RootKind>(FIRST_EVENT_KIND + idx);
 }(std::make_index_sequence<std::tuple_size_v<EventKinds<Tick>>>{});
 
@@ -132,7 +132,7 @@ struct Writer {
         str(tr.name);
         pod<u8>(symusic::detail::checked_program(tr.program));
         pod<bool>(tr.is_drum);
-        const auto ch = symusic::detail::checked_stored_track_channel(tr.channel, tr.is_drum);
+        const auto ch = symusic::detail::checked_track_channel(tr.channel, tr.is_drum);
         pod<u8>(ch.value_or(u8{0xFF}));
         events(*tr.notes);
         events(*tr.controls);
@@ -173,9 +173,7 @@ struct Reader {
             if (b > 1) { throw std::invalid_argument("Invalid bool byte in pickle state"); }
             return b != 0;
         } else {
-            if (remaining() < sizeof(V)) {
-                throw std::invalid_argument("Truncated pickle state");
-            }
+            if (remaining() < sizeof(V)) { throw std::invalid_argument("Truncated pickle state"); }
             using U = std::make_unsigned_t<V>;
             U u     = 0;
             for (std::size_t b = 0; b < sizeof(V); ++b) {
@@ -224,7 +222,9 @@ struct Reader {
         for (std::size_t r = 0; r < n; ++r) {
             out.push_back([&]<std::size_t... I>(std::index_sequence<I...>) {
                 std::tuple<symusic::detail::EventField<E, I>...> row{read_field<E, I>()...};
-                return symusic::detail::make_event_from_validated<E>(std::move(std::get<I>(row))...);
+                return symusic::detail::make_event_from_validated<E>(
+                    std::move(std::get<I>(row))...
+                );
             }(std::make_index_sequence<symusic::detail::event_field_count<E>>{}));
         }
         return make_pyvec_from_vec(std::move(out));
@@ -232,21 +232,24 @@ struct Reader {
 
     template<TType T>
     [[nodiscard]] Track<T> track() {
-        std::string name    = str();
-        const u8    prog    = symusic::detail::checked_program(pod<u8>());
+        std::string              name    = str();
+        const u8                 prog    = symusic::detail::checked_program(pod<u8>());
         const bool               is_drum = pod<bool>();
         const u8                 raw_ch  = pod<u8>();
-        const std::optional<i64> ch      = (raw_ch == 0xFFu)
-                                               ? std::nullopt
-                                               : std::optional<i64>(
-                                                     *symusic::detail::checked_track_channel(raw_ch, is_drum)
-                                                 );
-        auto notes = events<Note<T>>();
-        auto cc    = events<ControlChange<T>>();
-        auto pb    = events<PitchBend<T>>();
-        auto lyr   = events<TextEvent<T>>();
+        const std::optional<i64> ch = (raw_ch == 0xFFu) ? std::nullopt : std::optional<i64>(raw_ch);
+        auto                     notes = events<Note<T>>();
+        auto                     cc    = events<ControlChange<T>>();
+        auto                     pb    = events<PitchBend<T>>();
+        auto                     lyr   = events<TextEvent<T>>();
         return Track<T>(
-            std::move(name), prog, is_drum, std::move(notes), std::move(cc), std::move(pb), std::move(lyr), ch
+            std::move(name),
+            prog,
+            is_drum,
+            std::move(notes),
+            std::move(cc),
+            std::move(pb),
+            std::move(lyr),
+            ch
         );
     }
 
@@ -272,18 +275,20 @@ struct Reader {
         auto      ks  = events<KeySignature<T>>();
         auto      mk  = events<TextEvent<T>>();
         auto      tr  = track_list<T>();
-        return Score<T>(tpq, std::move(tr), std::move(ts), std::move(ks), std::move(tm), std::move(mk));
+        return Score<T>(
+            tpq, std::move(tr), std::move(ts), std::move(ks), std::move(tm), std::move(mk)
+        );
     }
 
     void finish() const {
-        if (pos != data.size()) {
-            throw std::invalid_argument("Trailing bytes in pickle state");
-        }
+        if (pos != data.size()) { throw std::invalid_argument("Trailing bytes in pickle state"); }
     }
 };
 
 template<typename Fn>
-decltype(auto) with_pickle_reader(nb::handle state, const std::optional<RootKind> expected, Fn&& fn) {
+decltype(auto) with_pickle_reader(
+    nb::handle state, const std::optional<RootKind> expected, Fn&& fn
+) {
     if (nb::isinstance<nb::tuple>(state)) {
         throw std::invalid_argument("incompatible pickle state");
     }
@@ -312,8 +317,8 @@ decltype(auto) with_pickle_reader(nb::handle state, const std::optional<RootKind
     }
     if (span[4] != FORMAT_VERSION) {
         throw std::invalid_argument(
-            "Unsupported pickle state version: expected "
-            + std::to_string(FORMAT_VERSION) + ", got " + std::to_string(span[4])
+            "Unsupported pickle state version: expected " + std::to_string(FORMAT_VERSION)
+            + ", got " + std::to_string(span[4])
         );
     }
     if (span[7] != 0) { throw std::invalid_argument("Non-zero reserved byte in pickle header"); }
@@ -406,7 +411,9 @@ decltype(auto) with_pickle_reader(nb::handle state, const std::optional<RootKind
 
 [[nodiscard]] inline EventListValue decode_py_event_list_pickle(nb::handle state) {
     return detail_pickle::with_pickle_reader(
-        state, std::nullopt, [](auto& r, const detail_pickle::RootKind kind, auto unit_tag) -> EventListValue {
+        state,
+        std::nullopt,
+        [](auto& r, const detail_pickle::RootKind kind, auto unit_tag) -> EventListValue {
             using T   = decltype(unit_tag);
             auto read = [&]<TimeEvent E>() -> EventListValue {
                 auto lst = r.template events<E>();

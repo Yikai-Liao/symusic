@@ -166,7 +166,8 @@ checked_int_range(const Input value, const i64 low, const i64 high, const char* 
 }
 
 
-/** Validate optional MIDI channel (`[0, 15]`, and `9` when `is_drum` is true); throws `invalid_argument`. */
+/** Validate optional MIDI channel (`[0, 15]`, and `9` when `is_drum` is true); throws
+ * `invalid_argument`. */
 [[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE std::optional<u8> checked_track_channel(
     const std::optional<i64> channel, const bool is_drum
 ) {
@@ -176,12 +177,5 @@ checked_int_range(const Input value, const i64 low, const i64 high, const char* 
     return ch;
 }
 
-/** Validate stored optional `u8` MIDI channel against `is_drum`; throws `invalid_argument`. */
-[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE std::optional<u8> checked_stored_track_channel(
-    const std::optional<u8> channel, const bool is_drum
-) {
-    if (!channel.has_value()) { return std::nullopt; }
-    return checked_track_channel(static_cast<i64>(*channel), is_drum);
-}
 
 }   // namespace symusic::detail

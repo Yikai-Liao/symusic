@@ -148,7 +148,7 @@ struct Track {
             make_pyvec_from_vec(std::move(core.controls)),
             make_pyvec_from_vec(std::move(core.pitch_bends)),
             make_pyvec_from_vec(std::move(core.lyrics)),
-            core.channel.has_value() ? std::optional<i64>(*core.channel) : std::nullopt
+            core.channel
         );
     }
 
@@ -161,7 +161,7 @@ struct Track {
             pyvec_to_vec(*controls),
             pyvec_to_vec(*pitch_bends),
             pyvec_to_vec(*lyrics),
-            channel.has_value() ? std::optional<i64>(*channel) : std::nullopt
+            channel
         );
     }
 

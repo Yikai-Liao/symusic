@@ -17,8 +17,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_
             (void)score.to_midi();
         } catch (const std::invalid_argument&) {
         } catch (const std::overflow_error&) {
-        } catch (const symusic::ParseError&) {
-        }
+        } catch (const symusic::ParseError&) {}
     }
     return 0;
 }

@@ -102,9 +102,7 @@ TEST_CASE("Arrow C Data Interface and score precondition validation", "[fluidsyn
         ArrowArray zero_rows = batch.array.value;
         zero_rows.length     = 0;
         zero_rows.release    = nullptr;
-        CHECK_THROWS_AS(
-            (void)synth.render(batch.schema.value, zero_rows), std::invalid_argument
-        );
+        CHECK_THROWS_AS((void)synth.render(batch.schema.value, zero_rows), std::invalid_argument);
     }
     SECTION("negative event times are rejected") {
         auto s_tempo = make_tick_score();

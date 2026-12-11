@@ -1,6 +1,6 @@
 # Code conventions
 
-Rules for writing and changing code in the C++ core, the nanobind binding and the Python package. Formatters own layout (clice with `.clang-format` for C++, Ruff for Python) and the [architecture](../design/architecture.md) owns layering and contracts; this page covers what neither decides. Much of the existing code predates these rules. New and changed code follows them. When a change touches code that breaks a rule, do not extend that code's pattern; the [roadmap](../ROADMAP.md#code-cleanup) lists the known violations and the planned cleanup.
+Rules for writing and changing code in the C++ core, the nanobind binding and the Python package. Formatters own layout (clice with `.clang-format` for C++, Ruff for Python) and the [architecture](../design/architecture.md) owns layering and contracts; this page covers what neither decides. Much of the existing code predates these rules. New and changed code follows them. When a change touches code that breaks a rule, do not extend that code's pattern; the [roadmap](../ROADMAP.md#cleanup-and-stability) lists the remaining post-0.7 cleanup.
 
 ## Design rules
 
@@ -94,7 +94,7 @@ nanobind maps the first four itself; `filesystem_error` derives from `std::runti
 
 ### Language rules
 
-C++ offers several ways to write most of the following; symusic uses one. Each rule cites the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) entry that gives its reasons, where one exists, and names the clang-tidy check that enforces it once the [roadmap](../ROADMAP.md#static-analysis) enables it in `clice lint`. The Google and LLVM guides are not the base, because both forbid exceptions, and exceptions carry symusic's [error contract](#errors).
+C++ offers several ways to write most of the following; symusic uses one. Each rule cites the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) entry that gives its reasons, where one exists, and names the clang-tidy check that enforces it once the [roadmap](../ROADMAP.md#toolchain-and-static-analysis) enables it in `clice lint`. The Google and LLVM guides are not the base, because both forbid exceptions, and exceptions carry symusic's [error contract](#errors).
 
 - **Modifying operations give the strong guarantee.** An operation that mutates its object and can throw computes and checks every new value before it writes any, so a failure leaves the object unchanged: a `shift_time` that overflows at the 500th note has not moved the first 499. Python code that catches the exception keeps using the object.
 - **Producing functions are `[[nodiscard]]`**, so that `score.clip(0, 960);`, written as if it mutated, is diagnosed (`modernize-use-nodiscard`).
@@ -110,7 +110,7 @@ Style choices that carry no risk, such as when to write `auto` or a range-`for` 
 
 ### Standard and toolchain
 
-The code is C++20. A feature may be used when every compiler of the supported floor provides it; for a standard library feature, Apple's libc++ must also provide it at the macOS deployment target (13.0, set in `pyproject.toml`), because that library ships with the operating system. The [roadmap](../ROADMAP.md#toolchain-compatibility) sets the floor and the list of features outside it from a compile probe. Until then the floor is the one in [CONTRIBUTING](../CONTRIBUTING.md#set-up), and the clang-tidy checks that suggest newer library features (`modernize-use-std-format`, `modernize-use-std-print`, `modernize-use-ranges`) stay off.
+The code is C++20. A feature may be used when every compiler of the supported floor provides it; for a standard library feature, Apple's libc++ must also provide it at the macOS deployment target (13.0, set in `pyproject.toml`), because that library ships with the operating system. The [roadmap](../ROADMAP.md#toolchain-and-static-analysis) sets the floor and the list of features outside it from a compile probe. Until then the floor is the one in [CONTRIBUTING](../CONTRIBUTING.md#set-up), and the clang-tidy checks that suggest newer library features (`modernize-use-std-format`, `modernize-use-std-print`, `modernize-use-ranges`) stay off.
 
 ### Macros
 
@@ -161,7 +161,7 @@ Neither kind restates the signature ("inplace sort, and return self reference"),
 
 ## Python API
 
-These rules decide the Python surface of new APIs and the [0.7 API](../ROADMAP.md#07-api) changes.
+These rules decide the Python surface of new APIs and the 0.7 API changes; remaining 0.6 shim removal is in the [roadmap](../ROADMAP.md#cleanup-and-stability).
 
 - **Python protocols before custom methods.** Use `len`, iteration, `==`, `copy.copy`/`copy.deepcopy`, pickling and `repr` with their standard meaning; a `copy` method, where one exists, agrees with them. A list type implements `collections.abc.MutableSequence`. A mutable type that compares by value is unhashable.
 - **Closed sets are typed.** A parameter that takes one of a fixed set of values (a time unit, a mode, a format) is an enum or a `Literal` in the stubs, and an unknown value raises `ValueError`.

@@ -37,9 +37,7 @@ inline int stream_get_schema(ArrowArrayStream* s, ArrowSchema* out) noexcept {
         const auto& src = static_cast<SingleStreamPrivate*>(s->private_data)->batch.schema.value;
         *out            = symusic::detail::arrow::clone_schema(src).release();
         return 0;
-    } catch (...) {
-        return ENOMEM;
-    }
+    } catch (...) { return ENOMEM; }
 }
 
 inline int stream_get_next(ArrowArrayStream* s, ArrowArray* out) noexcept {
@@ -135,9 +133,8 @@ inline void extract_arrow_batches(
         if (!PyCapsule_IsValid(cap.ptr(), "arrow_array_stream")) {
             throw nb::type_error("__arrow_c_stream__() did not return a valid arrow_array_stream");
         }
-        auto* raw = static_cast<ArrowArrayStream*>(
-            PyCapsule_GetPointer(cap.ptr(), "arrow_array_stream")
-        );
+        auto* raw
+            = static_cast<ArrowArrayStream*>(PyCapsule_GetPointer(cap.ptr(), "arrow_array_stream"));
         UniqueArrowStream stream(std::exchange(*raw, ArrowArrayStream{}));
         if (stream.value.get_schema(&stream.value, &out_schema.value) != 0) {
             const char* err = stream.value.get_last_error(&stream.value);
@@ -162,7 +159,8 @@ inline void extract_arrow_batches(
             || !PyCapsule_IsValid(pair[1].ptr(), "arrow_array")) {
             throw nb::type_error("__arrow_c_array__() did not return valid Arrow PyCapsules");
         }
-        auto* raw_s = static_cast<ArrowSchema*>(PyCapsule_GetPointer(pair[0].ptr(), "arrow_schema"));
+        auto* raw_s
+            = static_cast<ArrowSchema*>(PyCapsule_GetPointer(pair[0].ptr(), "arrow_schema"));
         auto* raw_a = static_cast<ArrowArray*>(PyCapsule_GetPointer(pair[1].ptr(), "arrow_array"));
         out_schema  = UniqueArrowSchema(std::exchange(*raw_s, ArrowSchema{}));
         out_owned.emplace_back(std::exchange(*raw_a, ArrowArray{}));
@@ -240,7 +238,9 @@ public:
     nb::handle event_cls, nb::handle data, nb::handle ttype
 ) {
     return with_event_type(event_cls, [&](auto event_tag) -> EventListValue {
-        if (!ttype.is_none()) { with_unit(ttype, [](auto) {}); }
+        if (!ttype.is_none()) {
+            with_unit(ttype, [](auto) {});
+        }
         UniqueArrowSchema     schema;
         vec<UniqueArrowArray> owned;
         vec<ArrowArray>       views;
@@ -276,7 +276,9 @@ public:
 }
 
 [[nodiscard]] inline ScoreValue score_from_arrow_py(nb::handle data, nb::handle ttype) {
-    if (!ttype.is_none()) { with_unit(ttype, [](auto) {}); }
+    if (!ttype.is_none()) {
+        with_unit(ttype, [](auto) {});
+    }
     UniqueArrowSchema     schema;
     vec<UniqueArrowArray> owned;
     vec<ArrowArray>       views;

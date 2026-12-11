@@ -64,9 +64,7 @@ void check_plain_column(
         }
     }
     if (!found.has_value()) {
-        throw std::invalid_argument(
-            "Missing required Arrow column '" + std::string(wanted) + "'"
-        );
+        throw std::invalid_argument("Missing required Arrow column '" + std::string(wanted) + "'");
     }
     return *found;
 }
@@ -86,10 +84,7 @@ void check_plain_column(
 }
 
 void append_strings(
-    vec<std::string>&      out,
-    const ArrowSchema&     s,
-    const ArrowArray&      col,
-    const std::string_view name
+    vec<std::string>& out, const ArrowSchema& s, const ArrowArray& col, const std::string_view name
 ) {
     const auto off = static_cast<std::size_t>(col.offset);
     const auto len = static_cast<std::size_t>(col.length);
@@ -154,7 +149,7 @@ void append_strings(
                     throw std::invalid_argument("Out-of-bounds Arrow utf8_view slice");
                 }
                 const auto* data = static_cast<const char*>(col.buffers[2 + bidx]);
-                sv = std::string_view(data + boff, static_cast<std::size_t>(slen));
+                sv               = std::string_view(data + boff, static_cast<std::size_t>(slen));
             }
             if (!is_valid_utf8(sv)) {
                 throw std::invalid_argument("Arrow text column contains invalid UTF-8");
@@ -206,7 +201,7 @@ void scan_int_buffer(
     }
     const void*            buf = col.buffers[1];
     const std::string_view fmt(s.format ? s.format : "");
-    auto run_s = [&]<typename Src>() {
+    auto                   run_s = [&]<typename Src>() {
         const auto* p = static_cast<const Src*>(buf) + off;
         for (std::size_t r = 0; r < len; ++r) {
             if (is_valid(r)) { emit(r, static_cast<i64>(p[r])); }
@@ -246,9 +241,16 @@ void visit_ints(
     const bool             is_tick_time,
     Fn&&                   fn
 ) {
-    check_plain_column(s, col, static_cast<std::size_t>(col.offset), static_cast<std::size_t>(col.length), name);
+    check_plain_column(
+        s, col, static_cast<std::size_t>(col.offset), static_cast<std::size_t>(col.length), name
+    );
     scan_int_buffer(
-        s, col, name, is_tick_time, [](std::size_t) { return true; }, [&](std::size_t, const i64 v) { fn(v); }
+        s,
+        col,
+        name,
+        is_tick_time,
+        [](std::size_t) { return true; },
+        [&](std::size_t, const i64 v) { fn(v); }
     );
 }
 
@@ -262,9 +264,9 @@ void visit_ints(
     const auto             len = static_cast<std::size_t>(col.length);
     vec<std::optional<u8>> out(len, std::nullopt);
     if (len == 0 || std::string_view(s.format ? s.format : "") == "n") { return out; }
-    const u8* bm = (col.n_buffers >= 1 && col.buffers != nullptr)
-                       ? static_cast<const u8*>(col.buffers[0])
-                       : nullptr;
+    const u8* bm = (col.n_buffers >= 1 && col.buffers != nullptr) ?
+                       static_cast<const u8*>(col.buffers[0]) :
+                       nullptr;
     if (col.null_count != 0 && bm == nullptr) {
         throw std::invalid_argument("Malformed Arrow null bitmap in column 'channel'");
     }
@@ -296,7 +298,7 @@ void visit_floats(
     }
     const void*            buf = col.buffers[1];
     const std::string_view fmt(s.format ? s.format : "");
-    auto run = [&]<typename Src>() {
+    auto                   run = [&]<typename Src>() {
         const auto* p = static_cast<const Src*>(buf) + off;
         for (std::size_t r = 0; r < len; ++r) { fn(static_cast<f64>(p[r])); }
     };
@@ -314,10 +316,7 @@ void visit_floats(
 }
 
 [[nodiscard]] std::pair<const ArrowSchema&, ArrowArray> slice_list_row(
-    const ArrowSchema&     ls,
-    const ArrowArray&      la,
-    const std::size_t      row,
-    const std::string_view name
+    const ArrowSchema& ls, const ArrowArray& la, const std::size_t row, const std::string_view name
 ) {
     const std::string_view fmt(ls.format ? ls.format : "");
     if (ls.dictionary != nullptr || la.dictionary != nullptr || (fmt != "+l" && fmt != "+L")
@@ -413,7 +412,8 @@ template<TType T>
         [&](const i64 v) { tpq_val = checked_tpq(v); }
     );
 
-    auto [tr_s, tr_a] = slice_list_row(*root_s.children[i_tr], *target->children[i_tr], row, "tracks");
+    auto [tr_s, tr_a]
+        = slice_list_row(*root_s.children[i_tr], *target->children[i_tr], row, "tracks");
     if (tr_s.dictionary != nullptr || std::string_view(tr_s.format ? tr_s.format : "") != "+s"
         || (tr_s.n_children != 7 && tr_s.n_children != 8)) {
         throw std::invalid_argument("Arrow tracks item must be a 7- or 8-field Track struct");
@@ -426,19 +426,21 @@ template<TType T>
     const auto tr_off = static_cast<std::size_t>(tr_a.offset);
     check_no_nulls(tr_a, tr_off, m, "Track");
 
-    const std::size_t t_name = find_child(tr_s, "name");
-    const std::size_t t_prog = find_child(tr_s, "program");
-    const std::size_t t_drum = find_child(tr_s, "is_drum");
-    const std::size_t t_note = find_child(tr_s, "notes");
-    const std::size_t t_cc   = find_child(tr_s, "controls");
-    const std::size_t t_pb   = find_child(tr_s, "pitch_bends");
-    const std::size_t t_lyr  = find_child(tr_s, "lyrics");
+    const std::size_t                t_name = find_child(tr_s, "name");
+    const std::size_t                t_prog = find_child(tr_s, "program");
+    const std::size_t                t_drum = find_child(tr_s, "is_drum");
+    const std::size_t                t_note = find_child(tr_s, "notes");
+    const std::size_t                t_cc   = find_child(tr_s, "controls");
+    const std::size_t                t_pb   = find_child(tr_s, "pitch_bends");
+    const std::size_t                t_lyr  = find_child(tr_s, "lyrics");
     const std::optional<std::size_t> t_chan
-        = (tr_s.n_children == 8) ? std::optional<std::size_t>(find_child(tr_s, "channel"))
-                                 : std::nullopt;
+        = (tr_s.n_children == 8) ? std::optional<std::size_t>(find_child(tr_s, "channel")) :
+                                   std::nullopt;
 
     vec<std::string> names;
-    append_strings(names, *tr_s.children[t_name], slice_child(*tr_a.children[t_name], tr_off, m), "name");
+    append_strings(
+        names, *tr_s.children[t_name], slice_child(*tr_a.children[t_name], tr_off, m), "name"
+    );
     vec<u8> progs;
     progs.reserve(m);
     visit_ints(
@@ -449,14 +451,15 @@ template<TType T>
         [&](const i64 v) { progs.push_back(checked_program(v)); }
     );
     vec<bool> drums;
-    append_bools(drums, *tr_s.children[t_drum], slice_child(*tr_a.children[t_drum], tr_off, m), "is_drum");
-    vec<std::optional<u8>> chans = t_chan.has_value()
-                                       ? read_nullable_channels(
-                                             *tr_s.children[*t_chan],
-                                             slice_child(*tr_a.children[*t_chan], tr_off, m),
-                                             drums
-                                         )
-                                       : vec<std::optional<u8>>(m, std::nullopt);
+    append_bools(
+        drums, *tr_s.children[t_drum], slice_child(*tr_a.children[t_drum], tr_off, m), "is_drum"
+    );
+    vec<std::optional<u8>> chans
+        = t_chan.has_value() ?
+              read_nullable_channels(
+                  *tr_s.children[*t_chan], slice_child(*tr_a.children[*t_chan], tr_off, m), drums
+              ) :
+              vec<std::optional<u8>>(m, std::nullopt);
 
     const ArrowArray tr_notes_col = slice_child(*tr_a.children[t_note], tr_off, m);
     const ArrowArray tr_cc_col    = slice_child(*tr_a.children[t_cc], tr_off, m);
@@ -478,7 +481,7 @@ template<TType T>
             events_from_arrow<ControlChange<T>>(cs, ca),
             events_from_arrow<PitchBend<T>>(ps, pa),
             events_from_arrow<TextEvent<T>>(ls, la),
-            chans[r].has_value() ? std::optional<i64>(*chans[r]) : std::nullopt
+            chans[r]
         );
     }
 
@@ -581,10 +584,10 @@ vec<E> events_from_arrow(const ArrowSchema& schema, const std::span<const ArrowA
             total += blen;
             (
                 [&]() {
-                    using Field             = detail::EventField<E, I>;
-                    const std::size_t    c  = cidx[I];
-                    const ArrowSchema&   cs = *schema.children[c];
-                    const ArrowArray     ca = da::slice_child(*b.children[c], boff, blen);
+                    using Field                  = detail::EventField<E, I>;
+                    const std::size_t      c     = cidx[I];
+                    const ArrowSchema&     cs    = *schema.children[c];
+                    const ArrowArray       ca    = da::slice_child(*b.children[c], boff, blen);
                     const std::string_view fname = std::get<I>(detail::event_fields<E>).first;
                     auto&                  dst   = std::get<I>(cols);
                     if constexpr (std::same_as<Field, std::string>) {
@@ -655,18 +658,18 @@ Score<T> score_from_arrow(const ArrowSchema& schema, const std::span<const Arrow
     return da::decode_score_raw<T>(schema, batches);
 }
 
-#define SYMUSIC_INST_ARROW_EVENT(E)                                                    \
-    template ArrowBatch to_arrow<E<Tick>>(std::span<const E<Tick>>);                   \
-    template ArrowBatch to_arrow<E<Quarter>>(std::span<const E<Quarter>>);             \
-    template ArrowBatch to_arrow<E<Second>>(std::span<const E<Second>>);               \
-    template vec<E<Tick>> events_from_arrow<E<Tick>>(                                  \
-        const ArrowSchema&, std::span<const ArrowArray>                                \
-    );                                                                                 \
-    template vec<E<Quarter>> events_from_arrow<E<Quarter>>(                            \
-        const ArrowSchema&, std::span<const ArrowArray>                                \
-    );                                                                                 \
-    template vec<E<Second>> events_from_arrow<E<Second>>(                              \
-        const ArrowSchema&, std::span<const ArrowArray>                                \
+#define SYMUSIC_INST_ARROW_EVENT(E)                                          \
+    template ArrowBatch   to_arrow<E<Tick>>(std::span<const E<Tick>>);       \
+    template ArrowBatch   to_arrow<E<Quarter>>(std::span<const E<Quarter>>); \
+    template ArrowBatch   to_arrow<E<Second>>(std::span<const E<Second>>);   \
+    template vec<E<Tick>> events_from_arrow<E<Tick>>(                        \
+        const ArrowSchema&, std::span<const ArrowArray>                      \
+    );                                                                       \
+    template vec<E<Quarter>> events_from_arrow<E<Quarter>>(                  \
+        const ArrowSchema&, std::span<const ArrowArray>                      \
+    );                                                                       \
+    template vec<E<Second>> events_from_arrow<E<Second>>(                    \
+        const ArrowSchema&, std::span<const ArrowArray>                      \
     );
 
 SYMUSIC_INST_ARROW_EVENT(Note)

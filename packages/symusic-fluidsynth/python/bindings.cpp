@@ -149,7 +149,8 @@ symusic::ArrowBatch extract_score_arrow(nb::handle source) {
             || !PyCapsule_IsValid(pair[1].ptr(), "arrow_array")) {
             throw nb::type_error("__arrow_c_array__() did not return valid Arrow PyCapsules");
         }
-        auto* raw_s = static_cast<ArrowSchema*>(PyCapsule_GetPointer(pair[0].ptr(), "arrow_schema"));
+        auto* raw_s
+            = static_cast<ArrowSchema*>(PyCapsule_GetPointer(pair[0].ptr(), "arrow_schema"));
         auto* raw_a = static_cast<ArrowArray*>(PyCapsule_GetPointer(pair[1].ptr(), "arrow_array"));
         return {
             symusic::UniqueArrowSchema(std::exchange(*raw_s, ArrowSchema{})),
@@ -161,9 +162,8 @@ symusic::ArrowBatch extract_score_arrow(nb::handle source) {
         if (!PyCapsule_IsValid(cap.ptr(), "arrow_array_stream")) {
             throw nb::type_error("__arrow_c_stream__() did not return a valid arrow_array_stream");
         }
-        auto* raw = static_cast<ArrowArrayStream*>(
-            PyCapsule_GetPointer(cap.ptr(), "arrow_array_stream")
-        );
+        auto* raw
+            = static_cast<ArrowArrayStream*>(PyCapsule_GetPointer(cap.ptr(), "arrow_array_stream"));
         symusic::UniqueArrowStream stream(std::exchange(*raw, ArrowArrayStream{}));
         symusic::UniqueArrowSchema schema;
         if (stream.value.get_schema(&stream.value, &schema.value) != 0) {

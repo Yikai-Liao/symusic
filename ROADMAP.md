@@ -2,12 +2,12 @@
 
 Planned work and accepted debt after 0.7. Remove an item when the change that resolves it merges.
 
-## 0.8 cleanup & stability
+## Cleanup and stability
 
 - **Remove the 5 deprecated 0.6 shims.** 0.7 keeps `Score(path[, ttype])`, `Score.from_file(path[, ttype])`, `score.dump_midi`/`dump_abc`, read-only `score.ticks_per_quarter`, and `Note.start`/`Pedal.start` with `FutureWarning` and PEP 702 `@deprecated`. Remove all five in 0.8 before 1.0 freezes.
 - **Playable `excerpt()` helper.** `clip()` filters controls by timestamp so a sustain pedal or controller state active before `start` is not carried into the window. Add an `excerpt()` helper that carries active CC/pitch-bend/program state into `0` and shifts the window to `0`.
 
-## Toolchain & static analysis
+## Toolchain and static analysis
 
 - **Free-threaded Python.** Importing the extension on `3.13t`/`3.14t` re-enables the GIL with a `RuntimeWarning`. Supporting free-threaded builds requires per-container locking and auditing shared `PyVec` state.
 - **nanobind `<cstdio>` workaround.** `bindings/python/CMakeLists.txt` force-includes `<cstdio>` because nanobind v3.1.0 omits it under libc++ limited-API builds. Remove once nanobind tags a release containing upstream commit `942e75d`.

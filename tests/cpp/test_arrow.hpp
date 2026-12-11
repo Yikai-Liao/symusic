@@ -58,12 +58,10 @@ TEST_CASE("Arrow C Data Interface round-trip and validation", "[core][arrow]") {
         REQUIRE(batch.array.value.length == 1);
         REQUIRE(score_from_arrow<Tick>(batch.schema.value, batch.array.value) == score);
         REQUIRE(
-            score_from_arrow<Quarter>(batch.schema.value, batch.array.value)
-            == score.to<Quarter>()
+            score_from_arrow<Quarter>(batch.schema.value, batch.array.value) == score.to<Quarter>()
         );
         REQUIRE(
-            score_from_arrow<Second>(batch.schema.value, batch.array.value)
-            == score.to<Second>()
+            score_from_arrow<Second>(batch.schema.value, batch.array.value) == score.to<Second>()
         );
 
         auto flat = score_notes_to_arrow(score);
@@ -79,7 +77,7 @@ TEST_CASE("Arrow C Data Interface round-trip and validation", "[core][arrow]") {
         REQUIRE_THROWS_AS((void)to_arrow(bad_score), std::invalid_argument);
 
         Score<Tick> empty(480);
-        auto        b = to_arrow(empty);
+        auto        b         = to_arrow(empty);
         ArrowArray  zero_rows = b.array.value;
         zero_rows.length      = 0;
         zero_rows.release     = nullptr;
@@ -100,7 +98,7 @@ TEST_CASE("Arrow C Data Interface round-trip and validation", "[core][arrow]") {
         vec<Tempo<Tick>> tempos{Tempo<Tick>::from_mspq(0, 500000)};
         auto             tbatch = to_arrow<Tempo<Tick>>(tempos);
         ArrowSchema      fake_dict{};
-        fake_dict.format                         = "g";
+        fake_dict.format                            = "g";
         tbatch.schema.value.children[1]->dictionary = &fake_dict;
         REQUIRE_THROWS_AS(
             (void)events_from_arrow<Tempo<Tick>>(tbatch.schema.value, tbatch.array.value),
@@ -109,11 +107,11 @@ TEST_CASE("Arrow C Data Interface round-trip and validation", "[core][arrow]") {
         tbatch.schema.value.children[1]->dictionary = nullptr;
 
         // Malformed utf8_view ("vu") with out-of-bounds variadic buffer slice must be rejected
-        const i32  t0 = 0;
+        const i32          t0 = 0;
         std::array<u8, 16> view{};
-        const i32 slen = 20;
-        const i32 bidx = 0;
-        const i32 boff = 8;   // boff(8) + slen(20) = 28 > buf_size(16)
+        const i32          slen = 20;
+        const i32          bidx = 0;
+        const i32          boff = 8;   // boff(8) + slen(20) = 28 > buf_size(16)
         std::memcpy(view.data(), &slen, 4);
         std::memcpy(view.data() + 4, "abcd", 4);
         std::memcpy(view.data() + 8, &bidx, 4);
@@ -149,8 +147,8 @@ TEST_CASE("Arrow C Data Interface round-trip and validation", "[core][arrow]") {
 
         ArrowArray* a_kids[2]{&a_time, &a_text};
         ArrowArray  a_root{};
-        a_root.length     = 1;
-        a_root.n_buffers  = 1;
+        a_root.length    = 1;
+        a_root.n_buffers = 1;
         const void* r_bufs[1]{nullptr};
         a_root.buffers    = r_bufs;
         a_root.n_children = 2;

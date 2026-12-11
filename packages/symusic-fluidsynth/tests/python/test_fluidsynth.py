@@ -476,9 +476,7 @@ def test_short_note_gets_one_block_and_retrigger(synth: FluidSynth) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_arrow_protocol_and_validation(
-    synth: FluidSynth, score: Score[Tick]
-) -> None:
+def test_arrow_protocol_and_validation(synth: FluidSynth, score: Score[Tick]) -> None:
     expected = synth.render(score, tail_seconds=0.0)
 
     class StreamOnlyScore:

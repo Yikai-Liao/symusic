@@ -278,8 +278,8 @@ inline void consume_midi_track(
         track_lyrics,
         first_program_key,
         MidiTrackKey{0, 0},
-        [](const MidiTrackKey key, const bool has_key) noexcept
-            -> std::tuple<u8, bool, std::optional<u8>> {
+        [](const MidiTrackKey key,
+           const bool         has_key) noexcept -> std::tuple<u8, bool, std::optional<u8>> {
             return {
                 key.program,
                 key.channel == 9u,
@@ -380,7 +380,10 @@ inline void write_score_meta_track(minimidi::MidiFileWriter& writer, const Score
 // Returns true iff a MIDI track was emitted (so melodic channel allocation counts only emitted
 // melodic tracks).
 inline bool write_instrument_track(
-    minimidi::MidiFileWriter& writer, const Track<Tick>& track, const u8 channel
+    minimidi::MidiFileWriter&  writer,
+    const Track<Tick>&         track,
+    const u8                   channel,
+    const std::span<const u32> program_ticks
 ) {
     if (track.program > 127u) {
         throw std::invalid_argument("MIDI export: track program must be in [0, 127]");
@@ -426,21 +429,16 @@ inline bool write_instrument_track(
 
     // MIDI applies Bank Select (CC0/CC32) on the following ProgramChange, so re-emit it
     // at every tick t > 0 with a bank select (t == 0 gets the initial ProgramChange).
-    vec<u32> bank_select_ticks;
+    vec<u32> pc_ticks(program_ticks.begin(), program_ticks.end());
     for (std::size_t i = 0; i < track.controls.size(); ++i) {
         const auto& cc = track.controls[i];
         check_non_negative_export_tick(cc.time, "ControlChange");
         const bool is_bank = (cc.number == 0u || cc.number == 32u);
         const auto t       = static_cast<u32>(cc.time);
-        if (is_bank && t > 0u) { bank_select_ticks.push_back(t); }
+        if (is_bank) { pc_ticks.push_back(t); }
         items.push_back({t, is_bank ? EventKind::BankSelect : EventKind::Control, i});
         has_channel_events = true;
     }
-    std::sort(bank_select_ticks.begin(), bank_select_ticks.end());
-    bank_select_ticks.erase(
-        std::unique(bank_select_ticks.begin(), bank_select_ticks.end()), bank_select_ticks.end()
-    );
-    for (const u32 t : bank_select_ticks) { items.push_back({t, EventKind::ProgramChange, 0}); }
 
     for (std::size_t i = 0; i < track.pitch_bends.size(); ++i) {
         check_non_negative_export_tick(track.pitch_bends[i].time, "PitchBend");
@@ -469,10 +467,15 @@ inline bool write_instrument_track(
         validate_midi_text(track.name, "track name");
         items.push_back({0u, EventKind::TrackName, 0});
     }
-    // Pure lyric-only tracks with default metadata write no channel messages and consume no channel.
+    // Pure lyric-only tracks with default metadata write no channel messages and consume no
+    // channel.
     const bool emit_program
         = has_channel_events || track.program != 0u || track.is_drum || track.channel.has_value();
-    if (emit_program) { items.push_back({0u, EventKind::ProgramChange, 0}); }
+    if (emit_program) {
+        std::sort(pc_ticks.begin(), pc_ticks.end());
+        pc_ticks.erase(std::unique(pc_ticks.begin(), pc_ticks.end()), pc_ticks.end());
+        for (const u32 t : pc_ticks) { items.push_back({t, EventKind::ProgramChange, 0}); }
+    }
 
     std::stable_sort(items.begin(), items.end(), [](const TrackItem& lhs, const TrackItem& rhs) {
         return std::tie(lhs.tick, lhs.kind) < std::tie(rhs.tick, rhs.kind);

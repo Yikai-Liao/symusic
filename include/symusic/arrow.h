@@ -14,8 +14,8 @@
 #define ARROW_C_DATA_INTERFACE
 
 #define ARROW_FLAG_DICTIONARY_ORDERED 1
-#define ARROW_FLAG_NULLABLE           2
-#define ARROW_FLAG_MAP_KEYS_SORTED    4
+#define ARROW_FLAG_NULLABLE 2
+#define ARROW_FLAG_MAP_KEYS_SORTED 4
 
 extern "C" {
 
@@ -75,8 +75,7 @@ struct UniqueArrow {
     UniqueArrow(const UniqueArrow&)            = delete;
     UniqueArrow& operator=(const UniqueArrow&) = delete;
 
-    UniqueArrow(UniqueArrow&& other) noexcept :
-        value(std::exchange(other.value, ArrowStruct{})) {}
+    UniqueArrow(UniqueArrow&& other) noexcept : value(std::exchange(other.value, ArrowStruct{})) {}
 
     UniqueArrow& operator=(UniqueArrow&& other) noexcept {
         if (this != &other) {
@@ -119,9 +118,7 @@ template<TimeEvent E>
 
 /** Reconstruct and validate a `vec<E>` from a single struct `ArrowArray` batch. */
 template<TimeEvent E>
-[[nodiscard]] inline vec<E> events_from_arrow(
-    const ArrowSchema& schema, const ArrowArray& batch
-) {
+[[nodiscard]] inline vec<E> events_from_arrow(const ArrowSchema& schema, const ArrowArray& batch) {
     return events_from_arrow<E>(schema, std::span<const ArrowArray>(&batch, 1));
 }
 
@@ -139,13 +136,12 @@ template<TType T>
 );
 
 /** Decode a 1-row nested `Score` from `batch` in its stored time unit. */
-[[nodiscard]] inline AnyScore score_from_arrow(
-    const ArrowSchema& schema, const ArrowArray& batch
-) {
+[[nodiscard]] inline AnyScore score_from_arrow(const ArrowSchema& schema, const ArrowArray& batch) {
     return score_from_arrow(schema, std::span<const ArrowArray>(&batch, 1));
 }
 
-/** Decode a 1-row nested `Score` from `batches`, converting units via `Score::to<T>()` if needed. */
+/** Decode a 1-row nested `Score` from `batches`, converting units via `Score::to<T>()` if needed.
+ */
 template<TType T>
 [[nodiscard]] Score<T> score_from_arrow(
     const ArrowSchema& schema, std::span<const ArrowArray> batches
@@ -153,9 +149,7 @@ template<TType T>
 
 /** Decode a 1-row nested `Score` from `batch`, converting units via `Score::to<T>()` if needed. */
 template<TType T>
-[[nodiscard]] inline Score<T> score_from_arrow(
-    const ArrowSchema& schema, const ArrowArray& batch
-) {
+[[nodiscard]] inline Score<T> score_from_arrow(const ArrowSchema& schema, const ArrowArray& batch) {
     return score_from_arrow<T>(schema, std::span<const ArrowArray>(&batch, 1));
 }
 

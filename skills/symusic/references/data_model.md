@@ -32,6 +32,7 @@ The global lists apply to every track. Create a score with:
 | `name` | Track name (`str`) |
 | `program` | General MIDI program, `0..127` |
 | `is_drum` | Whether the track plays on drum channel 9 (zero-based) |
+| `channel` | Optional MIDI channel, `0..15` or `None` (`None` or `9` when `is_drum=True`) |
 | `notes` | `EventList[Note[T]]` |
 | `controls` | `EventList[ControlChange[T]]` |
 | `pitch_bends` | `EventList[PitchBend[T]]` |
