@@ -23,6 +23,8 @@ from symusic import (
 
 
 def _capsule_name(cap: object) -> str:
+    if not hasattr(ctypes, "pythonapi"):
+        return repr(cap).split('"')[1]
     get_name = ctypes.pythonapi.PyCapsule_GetName
     get_name.argtypes = [ctypes.py_object]
     get_name.restype = ctypes.c_char_p

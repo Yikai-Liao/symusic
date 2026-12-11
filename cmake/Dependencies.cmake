@@ -7,10 +7,15 @@
 include(FetchContent)
 
 macro(_symusic_add_submodule subdir)
+    set(_symusic_system_arg "")
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.25")
+        set(_symusic_system_arg SYSTEM)
+    endif()
     add_subdirectory(
         "${PROJECT_SOURCE_DIR}/3rdparty/${subdir}"
         "${PROJECT_BINARY_DIR}/3rdparty/${subdir}"
         EXCLUDE_FROM_ALL
+        ${_symusic_system_arg}
     )
 endmacro()
 
