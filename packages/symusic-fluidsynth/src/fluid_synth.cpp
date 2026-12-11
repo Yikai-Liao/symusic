@@ -427,6 +427,7 @@ void validate_score(const symusic::Score<T>& score) {
     validate(score.markers);
     for (const auto& track : score.tracks) {
         (void)symusic::detail::checked_program(track.program);
+        (void)symusic::detail::checked_stored_track_channel(track.channel, track.is_drum);
         validate(track.notes);
         validate(track.controls);
         validate(track.pitch_bends);

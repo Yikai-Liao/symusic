@@ -239,7 +239,9 @@ def test_midi_stream_io_and_short_writes() -> None:
     loaded = Score.read_midi(stream, ttype=Quarter)
     assert not stream.closed
     assert loaded.ttype is Quarter
-    assert loaded == score.to(Quarter)
+    expected = score.to(Quarter)
+    expected.tracks[0].channel = 0
+    assert loaded == expected
 
 
 def test_to_wav_and_write_wav(tmp_path: Path) -> None:

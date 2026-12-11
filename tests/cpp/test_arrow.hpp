@@ -42,7 +42,7 @@ TEST_CASE("Arrow C Data Interface round-trip and validation", "[core][arrow]") {
         score.key_signatures.emplace_back(0, -1, true);
         score.markers.emplace_back(0, "Intro");
 
-        Track<Tick> piano("Piano", 0, false);
+        Track<Tick> piano("Piano", 0, false, 3);
         piano.notes.emplace_back(0, 480, 60, 100);
         piano.controls.emplace_back(0, 64, 127);
         piano.controls.emplace_back(480, 64, 0);
@@ -68,7 +68,7 @@ TEST_CASE("Arrow C Data Interface round-trip and validation", "[core][arrow]") {
 
         auto flat = score_notes_to_arrow(score);
         REQUIRE(flat.array.value.length == 2);
-        REQUIRE(flat.schema.value.n_children == 7);
+        REQUIRE(flat.schema.value.n_children == 8);
     }
 
     SECTION("Rejects corrupted stored invariants and multi-row Score batches") {

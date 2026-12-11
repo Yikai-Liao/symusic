@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <iosfwd>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -25,6 +26,7 @@ struct Track {
     std::string           name;
     u8                    program = 0;   // General MIDI program in [0, 127]
     bool                  is_drum = false;
+    std::optional<u8>     channel = std::nullopt;   // Explicit MIDI channel in [0, 15], or nullopt
     vec<Note<T>>          notes;
     vec<ControlChange<T>> controls;
     vec<PitchBend<T>>     pitch_bends;
@@ -40,7 +42,12 @@ struct Track {
      * std::invalid_argument
      *     If `program` leaves `[0, 127]`.
      */
-    explicit Track(std::string name, i64 program = 0, bool is_drum = false);
+    explicit Track(
+        std::string        name,
+        i64                program = 0,
+        bool               is_drum = false,
+        std::optional<i64> channel = std::nullopt
+    );
 
     /**
      * Construct a track with validated `program` (`[0, 127]`) and moved event vectors.
@@ -57,7 +64,8 @@ struct Track {
         vec<Note<T>>          notes,
         vec<ControlChange<T>> controls,
         vec<PitchBend<T>>     pitch_bends,
-        vec<TextEvent<T>>     lyrics
+        vec<TextEvent<T>>     lyrics,
+        std::optional<i64>    channel = std::nullopt
     );
 
     /** Return the earliest event `time` across all event lists, or `0` if empty. */

@@ -427,6 +427,7 @@ template<TType To, TType T>
     result.tracks.reserve(stored_range(source.tracks).size());
     for (const auto& track : stored_range(source.tracks)) {
         Track<To> converted(track.name, track.program, track.is_drum);
+        converted.channel = detail::checked_stored_track_channel(track.channel, track.is_drum);
         converted.notes
             = detail::convert_note_events<To, T>(stored_range(track.notes), mapper, min_duration);
         converted.controls = detail::convert_point_events<To, T, ControlChange>(

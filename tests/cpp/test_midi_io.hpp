@@ -484,3 +484,46 @@ TEST_CASE("MIDI export validates emitted UTF-8", "[core][midi-utf8-regression]")
     track.name = "name";
     REQUIRE(Score<Tick>::from_midi(score.to_midi()) == score);
 }
+
+TEST_CASE("Track.channel preserves MIDI channels, avoids auto collisions, and enforces drum rule", "[io][midi][channel]") {
+    using namespace symusic;
+    Score<Tick> score(480);
+
+    Track<Tick> auto_lead("AutoLead", 80, false);   // channel = nullopt -> gets channel 1
+    auto_lead.notes.emplace_back(0, 240, 60, 100);
+    score.tracks.push_back(std::move(auto_lead));
+
+    Track<Tick> pinned_zero("Pinned0", 12, false, 0);
+    pinned_zero.notes.emplace_back(0, 240, 64, 95);
+    score.tracks.push_back(std::move(pinned_zero));
+
+    Track<Tick> pinned_five("Pinned5", 32, false, 5);
+    pinned_five.notes.emplace_back(0, 240, 48, 90);
+    score.tracks.push_back(std::move(pinned_five));
+
+    Track<Tick> drums("Kit", 0, true, 9);
+    drums.notes.emplace_back(0, 120, 36, 110);
+    score.tracks.push_back(std::move(drums));
+
+    const auto reloaded = Score<Tick>::from_midi(score.to_midi());
+    REQUIRE(reloaded.track_count() == 4);
+    REQUIRE(reloaded.tracks[0].channel == u8{1});
+    REQUIRE(reloaded.tracks[1].channel == u8{0});
+    REQUIRE(reloaded.tracks[2].channel == u8{5});
+    REQUIRE(reloaded.tracks[3].channel == u8{9});
+    REQUIRE(reloaded.tracks[3].is_drum);
+    REQUIRE(Score<Tick>::from_midi(reloaded.to_midi()) == reloaded);
+
+    REQUIRE_THROWS_AS(Track<Tick>("Bad", 0, false, -1), std::invalid_argument);
+    REQUIRE_THROWS_AS(Track<Tick>("Bad", 0, false, 16), std::invalid_argument);
+    REQUIRE_THROWS_AS(Track<Tick>("BadDrum", 0, true, 0), std::invalid_argument);
+    REQUIRE_NOTHROW(Track<Tick>("NonGmCh9", 81, false, 9));
+
+    Score<Tick> bad_export(480);
+    Track<Tick> bad_tr("Corrupt", 0, true);
+    bad_tr.channel = u8{2};
+    bad_tr.notes.emplace_back(0, 120, 36, 100);
+    bad_export.tracks.push_back(bad_tr);
+    REQUIRE_THROWS_AS((void)bad_export.to_midi(), std::invalid_argument);
+    REQUIRE_THROWS_AS((void)bad_tr.clip(0, 240), std::invalid_argument);
+}

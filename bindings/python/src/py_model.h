@@ -101,6 +101,7 @@ struct Track {
     std::string                     name;
     u8                              program = 0;
     bool                            is_drum = false;
+    std::optional<u8>               channel = std::nullopt;
     shared<PyVec<Note<T>>>          notes;
     shared<PyVec<ControlChange<T>>> controls;
     shared<PyVec<PitchBend<T>>>     pitch_bends;
@@ -110,8 +111,14 @@ struct Track {
         notes{make_empty_pyvec<Note<T>>()}, controls{make_empty_pyvec<ControlChange<T>>()},
         pitch_bends{make_empty_pyvec<PitchBend<T>>()}, lyrics{make_empty_pyvec<TextEvent<T>>()} {}
 
-    explicit Track(std::string name, const i64 program = 0, const bool is_drum = false) :
+    explicit Track(
+        std::string              name,
+        const i64                program = 0,
+        const bool               is_drum = false,
+        const std::optional<i64> channel = std::nullopt
+    ) :
         name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum},
+        channel{detail::checked_track_channel(channel, is_drum)},
         notes{make_empty_pyvec<Note<T>>()}, controls{make_empty_pyvec<ControlChange<T>>()},
         pitch_bends{make_empty_pyvec<PitchBend<T>>()}, lyrics{make_empty_pyvec<TextEvent<T>>()} {}
 
@@ -122,9 +129,11 @@ struct Track {
         shared<PyVec<Note<T>>>          notes,
         shared<PyVec<ControlChange<T>>> controls,
         shared<PyVec<PitchBend<T>>>     pitch_bends,
-        shared<PyVec<TextEvent<T>>>     lyrics
+        shared<PyVec<TextEvent<T>>>     lyrics,
+        const std::optional<i64>        channel = std::nullopt
     ) :
         name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum},
+        channel{detail::checked_track_channel(channel, is_drum)},
         notes{notes ? std::move(notes) : make_empty_pyvec<Note<T>>()},
         controls{controls ? std::move(controls) : make_empty_pyvec<ControlChange<T>>()},
         pitch_bends{pitch_bends ? std::move(pitch_bends) : make_empty_pyvec<PitchBend<T>>()},
@@ -138,7 +147,8 @@ struct Track {
             make_pyvec_from_vec(std::move(core.notes)),
             make_pyvec_from_vec(std::move(core.controls)),
             make_pyvec_from_vec(std::move(core.pitch_bends)),
-            make_pyvec_from_vec(std::move(core.lyrics))
+            make_pyvec_from_vec(std::move(core.lyrics)),
+            core.channel.has_value() ? std::optional<i64>(*core.channel) : std::nullopt
         );
     }
 
@@ -150,7 +160,8 @@ struct Track {
             pyvec_to_vec(*notes),
             pyvec_to_vec(*controls),
             pyvec_to_vec(*pitch_bends),
-            pyvec_to_vec(*lyrics)
+            pyvec_to_vec(*lyrics),
+            channel.has_value() ? std::optional<i64>(*channel) : std::nullopt
         );
     }
 

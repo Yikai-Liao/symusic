@@ -7,6 +7,7 @@ from symusic import (
     Second,
     TextEvent,
     Tick,
+    Track,
     download_soundfont,
 )
 
@@ -38,3 +39,5 @@ controls = EventList(ControlChange)
 controls.shift_pitch(2)  # rejected
 texts = EventList(TextEvent)
 texts.to_numpy()  # rejected
+
+Track(channel="3")  # rejected

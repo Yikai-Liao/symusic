@@ -265,6 +265,7 @@ def test_pyarrow_table_slices_parquet_and_validation(tmp_path: Any) -> None:
         "track_index",
         "program",
         "is_drum",
+        "channel",
         "time",
         "duration",
         "pitch",
@@ -274,6 +275,7 @@ def test_pyarrow_table_slices_parquet_and_validation(tmp_path: Any) -> None:
         "track_index": [0, 1],
         "program": [0, 0],
         "is_drum": [False, True],
+        "channel": [None, None],
         "time": [0, 120],
         "duration": [240, 60],
         "pitch": [60, 36],
@@ -413,3 +415,60 @@ def test_arrow_rejects_dictionary_encoded_columns() -> None:
     bad_score_tbl = score_tbl.set_column(0, "tpq", dict_tpq)
     with pytest.raises(ValueError, match="Dictionary-encoded"):
         Score.from_arrow(bad_score_tbl)
+
+
+def test_track_channel_midi_arrow_pickle_and_invariants() -> None:
+    import copy
+    import pickle
+
+    pa = pytest.importorskip("pyarrow")
+
+    t_auto = Track(name="Auto", program=0, notes=[Note(0, 240, 60, 90)])
+    t_ch0 = Track(name="Ch0", program=24, notes=[Note(0, 240, 64, 90)], channel=0)
+    t_ch7 = Track(name="Ch7", program=40, notes=[Note(0, 240, 67, 90)], channel=7)
+    t_drum = Track(name="Drum", program=0, is_drum=True, notes=[Note(0, 120, 36, 110)], channel=9)
+
+    assert t_auto.channel is None
+    assert t_ch7.channel == 7
+    assert "channel=7" in repr(t_ch7)
+    assert "channel=" not in repr(t_auto)
+
+    with pytest.raises(ValueError, match="channel"):
+        Track(channel=16)
+    with pytest.raises(ValueError, match="channel"):
+        Track(channel=-1)
+    with pytest.raises(ValueError, match="channel 9"):
+        Track(is_drum=True, channel=3)
+    with pytest.raises(TypeError):
+        Track(channel=True)
+
+    with pytest.raises(ValueError, match="channel 9"):
+        t_ch7.is_drum = True
+    assert t_ch7.is_drum is False
+    assert t_ch7.channel == 7
+
+    with pytest.raises(ValueError, match="channel 9"):
+        t_drum.channel = 2
+    assert t_drum.channel == 9
+
+    t_drum.channel = None
+    assert t_drum.channel is None
+    t_drum.channel = 9
+    assert t_drum.channel == 9
+
+    score = Score(tpq=480, tracks=[t_auto, t_ch0, t_ch7, t_drum])
+    assert Score.from_arrow(score) == score
+    assert Score.from_arrow(pa.table(score)) == score
+    notes_dict = pa.table(score.notes_arrow()).to_pydict()
+    assert notes_dict["channel"] == [None, 0, 7, 9]
+
+    assert pickle.loads(pickle.dumps(score)) == score
+    assert pickle.loads(pickle.dumps(t_ch7)) == t_ch7
+    assert copy.deepcopy(score) == score
+    assert [tr.channel for tr in score.to(Quarter).tracks] == [None, 0, 7, 9]
+    assert t_ch7.clip(0, 120).channel == 7
+    assert t_ch7.adjust_time([0, 240], [0, 480]).channel == 7
+
+    from_mid = Score.from_midi(score.to_midi())
+    assert [tr.channel for tr in from_mid.tracks] == [1, 0, 7, 9]
+    assert Score.from_midi(from_mid.to_midi()) == from_mid

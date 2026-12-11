@@ -60,9 +60,13 @@ void bind_track_type(nb::module_& m) {
               nb::handle                         controls,
               nb::handle                         pitch_bends,
               nb::handle                         lyrics,
+              nb::handle                         channel,
               nb::handle                         ttype) {
-               const i64  prog = read_integer(program, "program");
-               const bool drum = read_bool(is_drum, "is_drum");
+               const i64                prog = read_integer(program, "program");
+               const bool               drum = read_bool(is_drum, "is_drum");
+               const std::optional<i64> ch   = channel.is_none()
+                                                   ? std::nullopt
+                                                   : std::optional<i64>(read_integer(channel, "channel"));
                init_wrapper(self, with_unit(ttype, [&](auto unit_tag) {
                                 using T = decltype(unit_tag);
                                 return TrackValue(
@@ -73,7 +77,8 @@ void bind_track_type(nb::module_& m) {
                                         read_event_list_input<Note<T>>(notes),
                                         read_event_list_input<ControlChange<T>>(controls),
                                         read_event_list_input<PitchBend<T>>(pitch_bends),
-                                        read_event_list_input<TextEvent<T>>(lyrics)
+                                        read_event_list_input<TextEvent<T>>(lyrics),
+                                        ch
                                     )
                                 );
                             }));
@@ -86,6 +91,7 @@ void bind_track_type(nb::module_& m) {
            "pitch_bends"_a = nb::none(),
            "lyrics"_a      = nb::none(),
            nb::kw_only(),
+           "channel"_a = nb::none(),
            "ttype"_a = nb::type<Tick>(),
            nb::sig(
                "def __init__(self, name: str = '', program: int = 0, is_drum: bool = False, "
@@ -93,6 +99,7 @@ void bind_track_type(nb::module_& m) {
                "controls: collections.abc.Iterable[ControlChange] | None = None, "
                "pitch_bends: collections.abc.Iterable[PitchBend] | None = None, "
                "lyrics: collections.abc.Iterable[TextEvent] | None = None, *, "
+               "channel: int | None = None, "
                "ttype: type[Tick] | type[Quarter] | type[Second] = Tick) -> None"
            ),
            "Create a Track."
@@ -125,9 +132,31 @@ void bind_track_type(nb::module_& m) {
             },
             [](const TrackValue& self, nb::handle value) {
                 const bool drum = read_bool(value, "is_drum");
-                self.visit([drum](const auto& ptr) { ptr->is_drum = drum; });
+                self.visit([drum](const auto& ptr) {
+                    (void)detail::checked_stored_track_channel(ptr->channel, drum);
+                    ptr->is_drum = drum;
+                });
             },
             "True for percussion tracks (MIDI channel 9)."
+        )
+        .def_prop_rw(
+            "channel",
+            [](const TrackValue& self) -> nb::object {
+                return self.visit([](const auto& ptr) -> nb::object {
+                    if (!ptr->channel.has_value()) { return nb::none(); }
+                    return nb::cast(static_cast<i64>(*ptr->channel));
+                });
+            },
+            [](const TrackValue& self, nb::handle value) {
+                const std::optional<i64> raw
+                    = value.is_none() ? std::nullopt
+                                      : std::optional<i64>(read_integer(value, "channel"));
+                self.visit([raw](const auto& ptr) {
+                    ptr->channel = detail::checked_track_channel(raw, ptr->is_drum);
+                });
+            },
+            nb::for_setter(nb::arg("value").none()),
+            "Optional MIDI channel in 0..15 (9 when is_drum is True), or None for auto-allocation."
         )
         .def(
             "start",

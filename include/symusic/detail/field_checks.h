@@ -4,6 +4,7 @@
 #include <cmath>
 #include <concepts>
 #include <limits>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -35,6 +36,7 @@ SYMUSIC_DETAIL_COLD_NORETURN void throw_int_range_error(
 );
 SYMUSIC_DETAIL_COLD_NORETURN void throw_denominator_error(i64 value);
 SYMUSIC_DETAIL_COLD_NORETURN void throw_denominator_range_error();
+SYMUSIC_DETAIL_COLD_NORETURN void throw_drum_channel_error(u8 channel);
 
 /** Narrow `value` to `f32`; throws `invalid_argument` (non-finite) or `overflow_error`. */
 [[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE f32
@@ -161,6 +163,25 @@ checked_int_range(const Input value, const i64 low, const i64 high, const char* 
 /** Validate ticks-per-quarter in `[1, INT32_MAX]`; throws `invalid_argument`. */
 [[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE i32 checked_tpq(const i64 value) {
     return checked_int_range<i32>(value, 1, std::numeric_limits<i32>::max(), "tpq");
+}
+
+
+/** Validate optional MIDI channel (`[0, 15]`, and `9` when `is_drum` is true); throws `invalid_argument`. */
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE std::optional<u8> checked_track_channel(
+    const std::optional<i64> channel, const bool is_drum
+) {
+    if (!channel.has_value()) { return std::nullopt; }
+    const u8 ch = checked_int_range<u8>(*channel, 0, 15, "channel");
+    if (is_drum && ch != 9u) [[unlikely]] { throw_drum_channel_error(ch); }
+    return ch;
+}
+
+/** Validate stored optional `u8` MIDI channel against `is_drum`; throws `invalid_argument`. */
+[[nodiscard]] SYMUSIC_DETAIL_ALWAYS_INLINE std::optional<u8> checked_stored_track_channel(
+    const std::optional<u8> channel, const bool is_drum
+) {
+    if (!channel.has_value()) { return std::nullopt; }
+    return checked_track_channel(static_cast<i64>(*channel), is_drum);
 }
 
 }   // namespace symusic::detail

@@ -66,12 +66,25 @@ vec<u8> encode_midi_tick(const Score<Tick>& score) {
     constexpr std::array<u8, 15> MELODIC_CHANNELS{
         0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15
     };
-    std::size_t melodic_idx = 0;
+    std::array<bool, 16> pinned{};
+    for (const Track<Tick>& tr : score.tracks) {
+        const auto ch = detail::checked_stored_track_channel(tr.channel, tr.is_drum);
+        if (ch.has_value() && !tr.is_empty()) { pinned[*ch] = true; }
+    }
+    vec<u8> pool;
+    pool.reserve(MELODIC_CHANNELS.size());
+    for (const u8 ch : MELODIC_CHANNELS) {
+        if (!pinned[ch]) { pool.push_back(ch); }
+    }
+    if (pool.empty()) { pool.assign(MELODIC_CHANNELS.begin(), MELODIC_CHANNELS.end()); }
 
+    std::size_t melodic_idx = 0;
     for (const Track<Tick>& track : score.tracks) {
-        const u8 channel
-            = track.is_drum ? u8{9} : MELODIC_CHANNELS[melodic_idx % MELODIC_CHANNELS.size()];
-        if (detail::write_instrument_track(writer, track, channel) && !track.is_drum) {
+        const bool auto_melodic = !track.is_drum && !track.channel.has_value();
+        const u8   channel      = track.channel.value_or(
+            track.is_drum ? u8{9} : pool[melodic_idx % pool.size()]
+        );
+        if (detail::write_instrument_track(writer, track, channel) && auto_melodic) {
             ++melodic_idx;
         }
     }

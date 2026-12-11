@@ -268,6 +268,37 @@ template<typename Scalar>
     return box_array(make_array_val(len, {nullptr, ptr}, {}, std::move(holder)));
 }
 
+[[nodiscard]] inline OwnedArrayPtr make_nullable_u8_col(
+    const std::span<const std::optional<u8>> values
+) {
+    auto data  = std::make_shared<vec<u8>>(values.size(), u8{0});
+    auto valid = std::make_shared<vec<u8>>((values.size() + 7) / 8, u8{0});
+    i64  nulls = 0;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (values[i].has_value()) {
+            (*data)[i]        = *values[i];
+            (*valid)[i >> 3] = static_cast<u8>((*valid)[i >> 3] | (1u << (i & 7u)));
+        } else {
+            ++nulls;
+        }
+    }
+    const void* dptr = data->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : data->data();
+    if (nulls == 0) {
+        return box_array(
+            make_array_val(static_cast<i64>(values.size()), {nullptr, dptr}, {}, std::move(data))
+        );
+    }
+    const void* vptr = valid->empty() ? static_cast<const void*>(EMPTY_BUF.data()) : valid->data();
+    return box_array(make_array_val(
+        static_cast<i64>(values.size()),
+        {vptr, dptr},
+        {},
+        std::move(data),
+        std::move(valid),
+        nulls
+    ));
+}
+
 [[nodiscard]] inline OwnedArrayPtr make_bool_col(const std::span<const u8> flags) {
     vec<u8> bits((flags.size() + 7) / 8, u8{0});
     for (std::size_t i = 0; i < flags.size(); ++i) {
@@ -428,8 +459,9 @@ template<TType T, typename ScoreLike>
     const std::size_t total  = score_note_count(score);
 
     vec<u32>  track_idx;
-    vec<u8>   progs;
-    vec<u8>   drums;
+    vec<u8>                progs;
+    vec<u8>                drums;
+    vec<std::optional<u8>> chans;
     vec<unit> times;
     vec<unit> durs;
     vec<i8>   pitches;
@@ -437,6 +469,7 @@ template<TType T, typename ScoreLike>
     track_idx.reserve(total);
     progs.reserve(total);
     drums.reserve(total);
+    chans.reserve(total);
     times.reserve(total);
     durs.reserve(total);
     pitches.reserve(total);
@@ -450,6 +483,7 @@ template<TType T, typename ScoreLike>
         const auto  tu32 = static_cast<u32>(ti);
         const u8    prog = checked_program(tr.program);
         const u8    drum = tr.is_drum ? u8{1} : u8{0};
+        const auto  chan = checked_stored_track_channel(tr.channel, tr.is_drum);
         for (const Note<T>& n : stored_range(tr.notes)) {
             times.push_back(checked_event_field<Note<T>, 0>(n.time));
             durs.push_back(checked_event_field<Note<T>, 1>(n.duration));
@@ -458,6 +492,7 @@ template<TType T, typename ScoreLike>
             track_idx.push_back(tu32);
             progs.push_back(prog);
             drums.push_back(drum);
+            chans.push_back(chan);
         }
     }
 
@@ -466,6 +501,7 @@ template<TType T, typename ScoreLike>
     sch_ch.push_back(box_schema(make_schema_val("I", "track_index")));
     sch_ch.push_back(box_schema(make_schema_val("C", "program")));
     sch_ch.push_back(box_schema(make_schema_val("b", "is_drum")));
+    sch_ch.push_back(box_schema(make_schema_val("C", "channel", {}, {}, ARROW_FLAG_NULLABLE)));
     sch_ch.push_back(box_schema(make_schema_val(scalar_format<unit>(), "time")));
     sch_ch.push_back(box_schema(make_schema_val(scalar_format<unit>(), "duration")));
     sch_ch.push_back(box_schema(make_schema_val("c", "pitch")));
@@ -475,6 +511,7 @@ template<TType T, typename ScoreLike>
     arr_ch.push_back(make_primitive_col(std::move(track_idx)));
     arr_ch.push_back(make_primitive_col(std::move(progs)));
     arr_ch.push_back(make_bool_col(drums));
+    arr_ch.push_back(make_nullable_u8_col(chans));
     arr_ch.push_back(make_primitive_col(std::move(times)));
     arr_ch.push_back(make_primitive_col(std::move(durs)));
     arr_ch.push_back(make_primitive_col(std::move(pitches)));
@@ -497,13 +534,16 @@ template<TType T, typename ScoreLike>
     const auto&       tracks = stored_range(score.tracks);
     const std::size_t m      = tracks.size();
 
-    vec<u8> progs;
-    vec<u8> drums;
+    vec<u8>                progs;
+    vec<u8>                drums;
+    vec<std::optional<u8>> chans;
     progs.reserve(m);
     drums.reserve(m);
+    chans.reserve(m);
     for (const auto& tr : tracks) {
         progs.push_back(checked_program(tr.program));
         drums.push_back(tr.is_drum ? u8{1} : u8{0});
+        chans.push_back(checked_stored_track_channel(tr.channel, tr.is_drum));
     }
     auto [name_s, name_a] = make_utf8_col("name", m, [&](auto&& fn) {
         for (const auto& tr : tracks) { fn(std::string_view(tr.name)); }
@@ -545,6 +585,7 @@ template<TType T, typename ScoreLike>
     tr_sch.push_back(std::move(name_s));
     tr_sch.push_back(box_schema(make_schema_val("C", "program")));
     tr_sch.push_back(box_schema(make_schema_val("b", "is_drum")));
+    tr_sch.push_back(box_schema(make_schema_val("C", "channel", {}, {}, ARROW_FLAG_NULLABLE)));
     tr_sch.push_back(std::move(notes_s));
     tr_sch.push_back(std::move(cc_s));
     tr_sch.push_back(std::move(pb_s));
@@ -554,6 +595,7 @@ template<TType T, typename ScoreLike>
     tr_arr.push_back(std::move(name_a));
     tr_arr.push_back(make_primitive_col(std::move(progs)));
     tr_arr.push_back(make_bool_col(drums));
+    tr_arr.push_back(make_nullable_u8_col(chans));
     tr_arr.push_back(std::move(notes_a));
     tr_arr.push_back(std::move(cc_a));
     tr_arr.push_back(std::move(pb_a));

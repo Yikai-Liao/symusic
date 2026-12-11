@@ -75,6 +75,7 @@ template<TType T>
     out += " name=" + py_repr_str(track.name);
     out += " program=" + field_repr(track.program);
     out += " is_drum=" + field_repr(track.is_drum);
+    if (track.channel.has_value()) { out += " channel=" + std::to_string(*track.channel); }
     return out + " notes=" + std::to_string(track.notes->size()) + '>';
 }
 

@@ -28,10 +28,15 @@ public:
     explicit ScoreBuilder(const i64 tpq) : score_(tpq) {}
 
     [[nodiscard]] Track<Tick>& get_or_create_track(
-        const Key& key, const u8 program, const bool is_drum
+        const Key&              key,
+        const u8                program,
+        const bool              is_drum,
+        const std::optional<u8> channel = std::nullopt
     ) {
         if (last_track_ != nullptr && last_key_ == key) { return *last_track_; }
-        auto it     = group_tracks_.try_emplace(key, "", program, is_drum).first;
+        const std::optional<i64> ch_arg
+            = channel.has_value() ? std::optional<i64>(*channel) : std::nullopt;
+        auto it     = group_tracks_.try_emplace(key, "", program, is_drum, ch_arg).first;
         last_key_   = key;
         last_track_ = &it->second;
         return *last_track_;
@@ -86,11 +91,12 @@ public:
         }
 
         if (!group_lyrics.empty()) {
-            const Key target_key = earliest_note_key.has_value() ?
-                                       *earliest_note_key :
-                                       (fallback_key.has_value() ? *fallback_key : default_key);
-            const auto [program, is_drum] = key_meta(target_key);
-            auto& target_lyrics = get_or_create_track(target_key, program, is_drum).lyrics;
+            const bool has_key    = earliest_note_key.has_value() || fallback_key.has_value();
+            const Key  target_key = earliest_note_key.has_value() ?
+                                        *earliest_note_key :
+                                        (fallback_key.has_value() ? *fallback_key : default_key);
+            const auto [program, is_drum, ch] = key_meta(target_key, has_key);
+            auto& target_lyrics = get_or_create_track(target_key, program, is_drum, ch).lyrics;
             target_lyrics.insert(
                 target_lyrics.end(),
                 std::make_move_iterator(group_lyrics.begin()),

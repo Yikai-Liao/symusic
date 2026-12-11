@@ -69,7 +69,8 @@ bool track_is_empty(const Track& track) {
 
 template<class Track>
 bool track_equal(const Track& a, const Track& b) {
-    if (std::tie(a.name, a.program, a.is_drum) != std::tie(b.name, b.program, b.is_drum)) {
+    if (std::tie(a.name, a.program, a.is_drum, a.channel)
+        != std::tie(b.name, b.program, b.is_drum, b.channel)) {
         return false;
     }
     return [&]<std::size_t... I>(std::index_sequence<I...>) {
@@ -84,21 +85,26 @@ bool track_equal(const Track& a, const Track& b) {
 }   // namespace detail
 
 template<TType T>
-Track<T>::Track(std::string name, const i64 program, const bool is_drum) :
-    name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum} {}
+Track<T>::Track(
+    std::string name, const i64 program, const bool is_drum, const std::optional<i64> channel
+) :
+    name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum},
+    channel{detail::checked_track_channel(channel, is_drum)} {}
 
 template<TType T>
 Track<T>::Track(
-    std::string           name,
-    const i64             program,
-    const bool            is_drum,
-    vec<Note<T>>          notes,
-    vec<ControlChange<T>> controls,
-    vec<PitchBend<T>>     pitch_bends,
-    vec<TextEvent<T>>     lyrics
+    std::string              name,
+    const i64                program,
+    const bool               is_drum,
+    vec<Note<T>>             notes,
+    vec<ControlChange<T>>    controls,
+    vec<PitchBend<T>>        pitch_bends,
+    vec<TextEvent<T>>        lyrics,
+    const std::optional<i64> channel
 ) :
     name{std::move(name)}, program{detail::checked_program(program)}, is_drum{is_drum},
-    notes{std::move(notes)}, controls{std::move(controls)}, pitch_bends{std::move(pitch_bends)},
+    channel{detail::checked_track_channel(channel, is_drum)}, notes{std::move(notes)},
+    controls{std::move(controls)}, pitch_bends{std::move(pitch_bends)},
     lyrics{std::move(lyrics)} {}
 
 template<TType T>
@@ -167,6 +173,7 @@ template<TType T>
     const ClipOptions&     opts
 ) {
     Track<T> result(track.name, track.program, track.is_drum);
+    result.channel  = checked_stored_track_channel(track.channel, track.is_drum);
     result.notes    = clip_notes<T>(stored_range(track.notes), start, end, opts);
     result.controls = clip_point_events<ControlChange<T>>(stored_range(track.controls), start, end);
     result.pitch_bends
@@ -182,6 +189,7 @@ template<TType T>
     std::span<const typename T::unit> target
 ) {
     Track<T> result(track.name, track.program, track.is_drum);
+    result.channel = checked_stored_track_channel(track.channel, track.is_drum);
     result.notes = adjust_time_events<Note<T>>(stored_range(track.notes), original, target);
     result.controls
         = adjust_time_events<ControlChange<T>>(stored_range(track.controls), original, target);

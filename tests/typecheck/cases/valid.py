@@ -213,3 +213,7 @@ def public_helpers(synth: Synthesizer, audio: NDArray[np.float32]) -> None:
     assert_type(skill.path(), Path)
     warn_cls: type[UserWarning] = ABCConversionWarning
     _ = warn_cls
+
+_tr_ch = Track('Ch', 0, False, channel=3)
+assert_type(_tr_ch.channel, int | None)
+_tr_ch.channel = None

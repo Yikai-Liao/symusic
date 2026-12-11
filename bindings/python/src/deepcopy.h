@@ -116,7 +116,8 @@ Track<T> deepcopy_track(const Track<T>& src, nb::dict& memo) {
         deepcopy_event_vec_handle(src.notes, memo),
         deepcopy_event_vec_handle(src.controls, memo),
         deepcopy_event_vec_handle(src.pitch_bends, memo),
-        deepcopy_event_vec_handle(src.lyrics, memo)
+        deepcopy_event_vec_handle(src.lyrics, memo),
+        src.channel.has_value() ? std::optional<i64>(*src.channel) : std::nullopt
     );
 }
 

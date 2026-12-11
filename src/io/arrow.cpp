@@ -189,17 +189,17 @@ void append_bools(
     }
 }
 
-template<typename Fn>
-void visit_ints(
+template<typename ValidFn, typename EmitFn>
+void scan_int_buffer(
     const ArrowSchema&     s,
     const ArrowArray&      col,
     const std::string_view name,
     const bool             is_tick_time,
-    Fn&&                   fn
+    ValidFn&&              is_valid,
+    EmitFn&&               emit
 ) {
     const auto off = static_cast<std::size_t>(col.offset);
     const auto len = static_cast<std::size_t>(col.length);
-    check_plain_column(s, col, off, len, name);
     if (len == 0) { return; }
     if (col.n_buffers < 2 || col.buffers == nullptr || col.buffers[1] == nullptr) {
         throw std::invalid_argument("Malformed Arrow integer buffer");
@@ -208,11 +208,14 @@ void visit_ints(
     const std::string_view fmt(s.format ? s.format : "");
     auto run_s = [&]<typename Src>() {
         const auto* p = static_cast<const Src*>(buf) + off;
-        for (std::size_t r = 0; r < len; ++r) { fn(static_cast<i64>(p[r])); }
+        for (std::size_t r = 0; r < len; ++r) {
+            if (is_valid(r)) { emit(r, static_cast<i64>(p[r])); }
+        }
     };
     auto run_u = [&]<typename Src>() {
         const auto* p = static_cast<const Src*>(buf) + off;
         for (std::size_t r = 0; r < len; ++r) {
+            if (!is_valid(r)) { continue; }
             if constexpr (sizeof(Src) >= sizeof(u64)) {
                 if (p[r] > static_cast<u64>(std::numeric_limits<i64>::max())) {
                     if (is_tick_time) {
@@ -221,7 +224,7 @@ void visit_ints(
                     throw std::invalid_argument(std::string(name) + " is out of range");
                 }
             }
-            fn(static_cast<i64>(p[r]));
+            emit(r, static_cast<i64>(p[r]));
         }
     };
     if (fmt == "c") { return run_s.template operator()<i8>(); }
@@ -233,6 +236,51 @@ void visit_ints(
     if (fmt == "I") { return run_u.template operator()<u32>(); }
     if (fmt == "L") { return run_u.template operator()<u64>(); }
     throw std::invalid_argument("Arrow column '" + std::string(name) + "' must have integer type");
+}
+
+template<typename Fn>
+void visit_ints(
+    const ArrowSchema&     s,
+    const ArrowArray&      col,
+    const std::string_view name,
+    const bool             is_tick_time,
+    Fn&&                   fn
+) {
+    check_plain_column(s, col, static_cast<std::size_t>(col.offset), static_cast<std::size_t>(col.length), name);
+    scan_int_buffer(
+        s, col, name, is_tick_time, [](std::size_t) { return true; }, [&](std::size_t, const i64 v) { fn(v); }
+    );
+}
+
+[[nodiscard]] vec<std::optional<u8>> read_nullable_channels(
+    const ArrowSchema& s, const ArrowArray& col, const vec<bool>& drums
+) {
+    if (s.dictionary != nullptr || col.dictionary != nullptr) {
+        throw std::invalid_argument("Dictionary-encoded Arrow column 'channel' is not supported");
+    }
+    const auto             off = static_cast<std::size_t>(col.offset);
+    const auto             len = static_cast<std::size_t>(col.length);
+    vec<std::optional<u8>> out(len, std::nullopt);
+    if (len == 0 || std::string_view(s.format ? s.format : "") == "n") { return out; }
+    const u8* bm = (col.n_buffers >= 1 && col.buffers != nullptr)
+                       ? static_cast<const u8*>(col.buffers[0])
+                       : nullptr;
+    if (col.null_count != 0 && bm == nullptr) {
+        throw std::invalid_argument("Malformed Arrow null bitmap in column 'channel'");
+    }
+    scan_int_buffer(
+        s,
+        col,
+        "channel",
+        false,
+        [&](const std::size_t r) noexcept {
+            if (bm == nullptr || col.null_count == 0) { return true; }
+            const std::size_t bit = off + r;
+            return ((bm[bit >> 3] >> (bit & 7u)) & 1u) != 0u;
+        },
+        [&](const std::size_t r, const i64 v) { out[r] = checked_track_channel(v, drums[r]); }
+    );
+    return out;
 }
 
 template<typename Fn>
@@ -367,10 +415,11 @@ template<TType T>
 
     auto [tr_s, tr_a] = slice_list_row(*root_s.children[i_tr], *target->children[i_tr], row, "tracks");
     if (tr_s.dictionary != nullptr || std::string_view(tr_s.format ? tr_s.format : "") != "+s"
-        || tr_s.n_children != 7) {
-        throw std::invalid_argument("Arrow tracks item must be a 7-field Track struct");
+        || (tr_s.n_children != 7 && tr_s.n_children != 8)) {
+        throw std::invalid_argument("Arrow tracks item must be a 7- or 8-field Track struct");
     }
-    if (tr_a.dictionary != nullptr || tr_a.n_children != 7 || tr_a.children == nullptr) {
+    if (tr_a.dictionary != nullptr || tr_a.n_children != tr_s.n_children
+        || tr_a.children == nullptr) {
         throw std::invalid_argument("Arrow Track struct child count mismatch");
     }
     const auto m      = static_cast<std::size_t>(tr_a.length);
@@ -384,6 +433,9 @@ template<TType T>
     const std::size_t t_cc   = find_child(tr_s, "controls");
     const std::size_t t_pb   = find_child(tr_s, "pitch_bends");
     const std::size_t t_lyr  = find_child(tr_s, "lyrics");
+    const std::optional<std::size_t> t_chan
+        = (tr_s.n_children == 8) ? std::optional<std::size_t>(find_child(tr_s, "channel"))
+                                 : std::nullopt;
 
     vec<std::string> names;
     append_strings(names, *tr_s.children[t_name], slice_child(*tr_a.children[t_name], tr_off, m), "name");
@@ -398,6 +450,13 @@ template<TType T>
     );
     vec<bool> drums;
     append_bools(drums, *tr_s.children[t_drum], slice_child(*tr_a.children[t_drum], tr_off, m), "is_drum");
+    vec<std::optional<u8>> chans = t_chan.has_value()
+                                       ? read_nullable_channels(
+                                             *tr_s.children[*t_chan],
+                                             slice_child(*tr_a.children[*t_chan], tr_off, m),
+                                             drums
+                                         )
+                                       : vec<std::optional<u8>>(m, std::nullopt);
 
     const ArrowArray tr_notes_col = slice_child(*tr_a.children[t_note], tr_off, m);
     const ArrowArray tr_cc_col    = slice_child(*tr_a.children[t_cc], tr_off, m);
@@ -418,7 +477,8 @@ template<TType T>
             events_from_arrow<Note<T>>(ns, na),
             events_from_arrow<ControlChange<T>>(cs, ca),
             events_from_arrow<PitchBend<T>>(ps, pa),
-            events_from_arrow<TextEvent<T>>(ls, la)
+            events_from_arrow<TextEvent<T>>(ls, la),
+            chans[r].has_value() ? std::optional<i64>(*chans[r]) : std::nullopt
         );
     }
 

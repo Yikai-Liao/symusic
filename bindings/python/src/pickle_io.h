@@ -132,6 +132,8 @@ struct Writer {
         str(tr.name);
         pod<u8>(symusic::detail::checked_program(tr.program));
         pod<bool>(tr.is_drum);
+        const auto ch = symusic::detail::checked_stored_track_channel(tr.channel, tr.is_drum);
+        pod<u8>(ch.value_or(u8{0xFF}));
         events(*tr.notes);
         events(*tr.controls);
         events(*tr.pitch_bends);
@@ -232,13 +234,19 @@ struct Reader {
     [[nodiscard]] Track<T> track() {
         std::string name    = str();
         const u8    prog    = symusic::detail::checked_program(pod<u8>());
-        const bool  is_drum = pod<bool>();
-        auto        notes   = events<Note<T>>();
-        auto        cc      = events<ControlChange<T>>();
-        auto        pb      = events<PitchBend<T>>();
-        auto        lyr     = events<TextEvent<T>>();
+        const bool               is_drum = pod<bool>();
+        const u8                 raw_ch  = pod<u8>();
+        const std::optional<i64> ch      = (raw_ch == 0xFFu)
+                                               ? std::nullopt
+                                               : std::optional<i64>(
+                                                     *symusic::detail::checked_track_channel(raw_ch, is_drum)
+                                                 );
+        auto notes = events<Note<T>>();
+        auto cc    = events<ControlChange<T>>();
+        auto pb    = events<PitchBend<T>>();
+        auto lyr   = events<TextEvent<T>>();
         return Track<T>(
-            std::move(name), prog, is_drum, std::move(notes), std::move(cc), std::move(pb), std::move(lyr)
+            std::move(name), prog, is_drum, std::move(notes), std::move(cc), std::move(pb), std::move(lyr), ch
         );
     }
 
@@ -246,7 +254,7 @@ struct Reader {
     [[nodiscard]] shared<PyVec<Track<T>>> track_list() {
         const u64 n64 = pod<u64>();
         // Each track encodes name_len(8) + program(1) + is_drum(1) + 4 counts(32) >= 42 bytes.
-        if (n64 > remaining() / 42) {
+        if (n64 > remaining() / 43) {
             throw std::invalid_argument("track count in pickle state does not fit buffer");
         }
         const auto    n = static_cast<std::size_t>(n64);

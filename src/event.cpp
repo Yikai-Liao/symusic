@@ -60,6 +60,13 @@ void throw_denominator_error(const i64 value) {
     );
 }
 
+void throw_drum_channel_error(const u8 channel) {
+    throw std::invalid_argument(
+        "drum track (is_drum=true) requires MIDI channel 9 or unset, got "
+        + std::to_string(channel)
+    );
+}
+
 void throw_denominator_range_error() {
     throw std::invalid_argument("denominator must be a power of 2 in [1, 128]");
 }

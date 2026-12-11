@@ -111,11 +111,13 @@ std::string TextEvent<T>::to_string() const {
 
 template<TType T>
 std::string Track<T>::summary() const {
+    const std::string ch_part = channel.has_value() ? fmt::format("channel={}, ", *channel) : "";
     return fmt::format(
-        "Track(ttype={}, program={}, is_drum={}, name={}, notes={}, lyrics={})",
+        "Track(ttype={}, program={}, is_drum={}, {}name={}, notes={}, lyrics={})",
         ttype_name<T>(),
         program,
         is_drum,
+        ch_part,
         name,
         notes.size(),
         lyrics.size()

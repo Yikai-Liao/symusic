@@ -170,6 +170,12 @@
 ^symusic\._core\.Track\.lyrics$:
     lyrics: _ListField[TextEvent[_Unit], EventList[TextEvent[_Unit]]]
 
+^symusic\._core\.Track\.channel$:
+    @property
+    def channel(self) -> int | None: ...
+    @channel.setter
+    def channel(self, arg: int | None, /) -> None: ...
+
 # Event constructors.
 ^symusic\._core\.Note\.__init__$:
     @overload
@@ -238,9 +244,9 @@
 # Track and Score constructors.
 ^symusic\._core\.Track\.__init__$:
     @overload
-    def __init__(self: Track[Tick], name: str = "", program: int = 0, is_drum: bool = False, notes: Iterable[Note[Tick]] | None = None, controls: Iterable[ControlChange[Tick]] | None = None, pitch_bends: Iterable[PitchBend[Tick]] | None = None, lyrics: Iterable[TextEvent[Tick]] | None = None, *, ttype: type[Tick] = Tick) -> None: ...
+    def __init__(self: Track[Tick], name: str = "", program: int = 0, is_drum: bool = False, notes: Iterable[Note[Tick]] | None = None, controls: Iterable[ControlChange[Tick]] | None = None, pitch_bends: Iterable[PitchBend[Tick]] | None = None, lyrics: Iterable[TextEvent[Tick]] | None = None, *, channel: int | None = None, ttype: type[Tick] = Tick) -> None: ...
     @overload
-    def __init__(self: Track[_Unit], name: str = "", program: int = 0, is_drum: bool = False, notes: Iterable[Note[_Unit]] | None = None, controls: Iterable[ControlChange[_Unit]] | None = None, pitch_bends: Iterable[PitchBend[_Unit]] | None = None, lyrics: Iterable[TextEvent[_Unit]] | None = None, *, ttype: type[_Unit]) -> None: ...
+    def __init__(self: Track[_Unit], name: str = "", program: int = 0, is_drum: bool = False, notes: Iterable[Note[_Unit]] | None = None, controls: Iterable[ControlChange[_Unit]] | None = None, pitch_bends: Iterable[PitchBend[_Unit]] | None = None, lyrics: Iterable[TextEvent[_Unit]] | None = None, *, channel: int | None = None, ttype: type[_Unit]) -> None: ...
 
 ^symusic\._core\.Score\.__init__$:
     @overload
