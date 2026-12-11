@@ -52,7 +52,14 @@ def test_install(tmp_path: Path):
 def test_command_line(tmp_path: Path):
     def run(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, "-m", "symusic.skill", *args],
+            [
+                sys.executable,
+                "-W",
+                "error::RuntimeWarning",
+                "-m",
+                "symusic.skill",
+                *args,
+            ],
             capture_output=True,
             text=True,
             check=False,

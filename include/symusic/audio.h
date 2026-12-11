@@ -1,133 +1,106 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
-#include <vector>
+
+#include "symusic/mtype.h"
 
 namespace symusic {
 
 /**
- * Channel layout for rendered and encoded audio.
- *
- * Underlying values equal the channel count (`1` for `Mono`, `2` for `Stereo`).
- */
-enum class AudioChannels : std::uint8_t { Mono = 1, Stereo = 2 };
-
-/**
- * Sample encoding for WAV output.
- *
- * - `Pcm16`: signed 16-bit little-endian linear PCM (format tag 1, 44-byte header).
- * - `Float32`: 32-bit IEEE-754 little-endian float (format tag 3, 58-byte header with `fact`).
- */
-enum class AudioEncoding : std::uint8_t { Pcm16, Float32 };
-
-/**
  * Per-render options shared across companion synthesizer backends.
  *
- * When `sample_frames` is set, rendering produces that exact frame count and ignores
- * `tail_seconds`. When empty, the backend chooses the length and appends `tail_seconds`
- * (finite, `>= 0`) after the score ends.
+ * When `sample_frames` is set, rendering produces that exact frame count (truncating
+ * without fade or padding with silence) and ignores `tail_seconds`. Otherwise, the
+ * backend determines the score length and appends `tail_seconds` after the last event.
  */
 struct RenderOptions {
     AudioChannels              channels      = AudioChannels::Stereo;
-    std::optional<std::size_t> sample_frames = {};
-    double                     tail_seconds  = 1.0;
+    std::optional<std::size_t> sample_frames = {};    // empty => backend-chosen length
+    f64                        tail_seconds  = 1.0;   // >= 0, finite; ignored with sample_frames
 };
 
 /**
- * Owned buffer of interleaved IEEE-754 float32 audio samples.
+ * Interleaved `f32` audio buffer (`L, R, L, R, ...` for stereo).
  *
- * Samples are channel-interleaved (`L, R, L, R, ...` for stereo), with `sample_rate` in Hz.
- * A default-constructed buffer is empty (`channels == 0`, `sample_rate == 0`).
+ * Samples are not normalized and may exceed `[-1, 1]`.
  */
 struct AudioBuffer {
-    std::vector<float> samples;
-    std::size_t        channels    = 0;
-    int                sample_rate = 0;
+    vec<f32>    samples;           // interleaved (sample_frames * channels)
+    std::size_t channels    = 0;   // 1 (Mono) or 2 (Stereo) for WAV export
+    int         sample_rate = 0;   // Hz; must be > 0 for WAV export
 
-    /**
-     * Return the number of complete frames (`samples.size() / channels`), or `0` when
-     * `channels == 0`.
-     */
+    /** Return `samples.size() / channels` (truncated), or `0` when `channels == 0`. */
     [[nodiscard]] std::size_t sample_frames() const noexcept;
 
     /**
-     * Encode this buffer as a complete RIFF/WAVE byte stream.
+     * Encode this buffer as a RIFF/WAVE byte vector.
      *
-     * Validates `channels` as 1 (`Mono`) or 2 (`Stereo`) and delegates to the free `to_wav`
-     * overload.
+     * Delegates to free `to_wav` after checking `channels` is `1` or `2`.
      *
      * Throws
      * ------
      * std::invalid_argument
-     *     If `channels` is not 1 or 2, or any validation check in `to_wav` fails.
+     *     If `channels` is not `1` or `2`, or any validation check in free `to_wav` fails.
      * std::overflow_error
-     *     If byte rate, RIFF chunk size, or total allocation size overflows.
+     *     If the WAV byte rate or 32-bit RIFF size limits are exceeded.
      */
-    [[nodiscard]] std::vector<std::uint8_t> to_wav(
-        AudioEncoding encoding = AudioEncoding::Pcm16
-    ) const;
+    [[nodiscard]] vec<u8> to_wav(AudioEncoding encoding = AudioEncoding::Pcm16) const;
 };
 
 /**
- * Encode interleaved float32 samples into a complete RIFF/WAVE byte stream.
+ * Encode interleaved `f32` samples as a little-endian RIFF/WAVE byte vector.
  *
- * `Pcm16` clamps each sample to `[-1, 1]`, scales by `32767.0` in `double`, and rounds half
- * away from zero into signed 16-bit little-endian integers (44-byte header). `Float32` writes
- * finite IEEE-754 float32 samples unchanged in little-endian byte order with an 18-byte `fmt `
- * chunk (`cbSize = 0`) and a 12-byte `fact` chunk (58-byte header).
+ * `Pcm16` (format 1) emits a 44-byte RIFF/WAVE header (16-byte `fmt ` chunk + `data` chunk),
+ * clamps each sample to `[-1, 1]`, scales in `f64` by `32767.0`, and rounds half away from zero
+ * to signed 16-bit PCM. `Float32` (format 3) emits a 58-byte header (18-byte `fmt ` chunk with
+ * `cbSize = 0` + 12-byte `fact` chunk storing the frame count + `data` chunk) and writes finite
+ * IEEE-754 `f32` samples unchanged.
  *
  * Parameters
  * ----------
- * samples : std::span<const float>
- *     Interleaved samples; length must be a multiple of `channels` and all values finite.
- *     An empty span produces a valid 0-frame WAV header.
+ * samples : std::span<const f32>
+ *     Interleaved finite audio samples whose length must be a multiple of `channels`.
  * sample_rate : int
- *     Sampling rate in Hz; must be `> 0`.
+ *     Sample rate in Hz (`> 0`).
  * channels : AudioChannels
- *     Must be `Mono` (1) or `Stereo` (2).
- * encoding : AudioEncoding, default Pcm16
- *     Target sample encoding.
+ *     `Mono` (1) or `Stereo` (2).
+ * encoding : AudioEncoding
+ *     `Pcm16` (default) or `Float32`.
  *
  * Throws
  * ------
  * std::invalid_argument
- *     If `channels` or `encoding` is invalid, `sample_rate <= 0`, `samples.size()` is not a
- *     multiple of `channels`, or any sample is NaN or Inf.
+ *     If `channels` or `encoding` is invalid, `sample_rate <= 0`, `samples.size()` is not
+ *     a multiple of `channels`, or any sample is NaN or infinite.
  * std::overflow_error
- *     If byte rate or RIFF chunk size exceeds `UINT32_MAX`, or total byte size exceeds
- *     `size_t`. Overflow is checked before reading `samples`.
+ *     If WAV byte rate (`sample_rate * channels * bytes_per_sample`) exceeds `UINT32_MAX`,
+ *     the RIFF chunk size exceeds `UINT32_MAX` (4 GiB limit), or total bytes overflow `size_t`.
  */
-[[nodiscard]] std::vector<std::uint8_t> to_wav(
-    std::span<const float> samples,
-    int                    sample_rate,
-    AudioChannels          channels,
-    AudioEncoding          encoding = AudioEncoding::Pcm16
+[[nodiscard]] vec<u8> to_wav(
+    std::span<const f32> samples,
+    int                  sample_rate,
+    AudioChannels        channels,
+    AudioEncoding        encoding = AudioEncoding::Pcm16
 );
 
 /**
- * Encode `audio` as WAV and write the complete byte stream to `path`.
+ * Encode `audio` as WAV and write the bytes to `path`.
  *
- * Validation and encoding finish in memory before `path` is opened, so invalid input never
- * creates or truncates the target file. Existing files at `path` are truncated and overwritten.
+ * Validates and encodes in memory before opening `path`, so validation or overflow errors
+ * leave the filesystem untouched. `path` must name a regular file (or a non-existent path to
+ * create).
  *
  * Throws
  * ------
- * std::invalid_argument
- *     Propagated from `to_wav` on invalid audio metadata or non-finite samples.
- * std::overflow_error
- *     Propagated from `to_wav` on byte-rate or RIFF size overflow.
+ * std::invalid_argument, std::overflow_error
+ *     Same validation and size-limit errors as `AudioBuffer::to_wav`.
  * std::filesystem::filesystem_error
- *     On open, write, or close failure, carrying the underlying OS error code.
- *
- * Notes
- * -----
- * On POSIX, `SIGPIPE` is suppressed without modifying process-wide signal handlers, so writing
- * to a closed pipe or FIFO throws `filesystem_error` (`std::errc::broken_pipe`) instead of
- * terminating the process.
+ *     If `path` names a directory (`EISDIR`) or any other non-regular file such as a FIFO,
+ *     socket, or character/block device (`ESPIPE`), or if opening, writing, or closing `path`
+ *     fails.
  */
 void write_wav(
     const std::filesystem::path& path,
@@ -136,14 +109,24 @@ void write_wav(
 );
 
 /**
- * Encode raw interleaved samples as WAV and write the complete byte stream to `path`.
+ * Encode interleaved `samples` as WAV and write the bytes to `path`.
  *
- * Validates via `to_wav` before opening `path` and shares the truncation, error, and POSIX
- * `SIGPIPE` semantics of the `AudioBuffer` overload.
+ * Validates and encodes in memory via `to_wav` before opening `path`, so validation or
+ * overflow errors leave the filesystem untouched. `path` must name a regular file (or a
+ * non-existent path to create).
+ *
+ * Throws
+ * ------
+ * std::invalid_argument, std::overflow_error
+ *     Same validation and size-limit errors as `to_wav`.
+ * std::filesystem::filesystem_error
+ *     If `path` names a directory (`EISDIR`) or any other non-regular file such as a FIFO,
+ *     socket, or character/block device (`ESPIPE`), or if opening, writing, or closing `path`
+ *     fails.
  */
 void write_wav(
     const std::filesystem::path& path,
-    std::span<const float>       samples,
+    std::span<const f32>         samples,
     int                          sample_rate,
     AudioChannels                channels,
     AudioEncoding                encoding = AudioEncoding::Pcm16

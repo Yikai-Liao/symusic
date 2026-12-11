@@ -1,13 +1,6 @@
 [submodule "3rdparty/minimidi"]
 	path = 3rdparty/minimidi
 	url = https://github.com/lzqlzzq/minimidi.git
-	branch = "template-container"
-[submodule "3rdparty/pdqsort"]
-	path = 3rdparty/pdqsort
-	url = https://github.com/orlp/pdqsort.git
-[submodule "zpp_bits"]
-	path = 3rdparty/zpp_bits
-	url = https://github.com/eyalz800/zpp_bits.git
 [submodule "3rdparty/fmt"]
 	path = 3rdparty/fmt
 	url = https://github.com/fmtlib/fmt.git
@@ -17,16 +10,13 @@
 [submodule "3rdparty/abcmidi"]
 	path = 3rdparty/abcmidi
 	url = https://github.com/sshlien/abcmidi.git
-[submodule "3rdparty/prestosynth"]
-	path = 3rdparty/prestosynth
-	url = https://github.com/lzqlzzq/prestosynth.git
 [submodule "3rdparty/pyvec"]
 	path = 3rdparty/pyvec
 	url = https://github.com/Yikai-Liao/pyvec.git
 [submodule "3rdparty/nanobind"]
 	path = 3rdparty/nanobind
 	url = https://github.com/wjakob/nanobind.git
-	tag = v2.12.0
+	tag = v3.1.0
 [submodule "3rdparty/Catch2"]
 	path = 3rdparty/Catch2
 	url = https://github.com/catchorg/Catch2.git

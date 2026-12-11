@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "symusic-abc"
-version = "0.7.0"
+version = "0.1.0"
 description = "GPL-2.0-or-later ABC notation companion package for symusic (zero-temp-file memfs pipe bridge over abcmidi)."
 readme = { file = "README.md", content-type = "text/markdown" }
 license = { file = "LICENSE" }

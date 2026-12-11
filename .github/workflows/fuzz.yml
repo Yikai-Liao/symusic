@@ -1,0 +1,47 @@
+name: Fuzz
+
+# Weekly scheduled libFuzzer run over the MIDI decoder and Arrow round-trip.
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz-midi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install Clang and Ninja
+        run: sudo apt-get update && sudo apt-get install -y clang ninja-build
+
+      - name: Configure and build fuzzer
+        run: |
+          cmake --preset fuzz
+          cmake --build --preset fuzz -j 2
+
+      - name: Run fuzz_midi
+        run: |
+          mkdir -p fuzz-work-corpus fuzz-artifacts
+          ./build/fuzz/fuzz_midi \
+            fuzz-work-corpus \
+            tests/testcases/MIDIs \
+            -max_total_time=300 \
+            -rss_limit_mb=1024 \
+            -max_len=65536 \
+            -artifact_prefix=fuzz-artifacts/
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-midi-artifacts
+          path: fuzz-artifacts/
+          if-no-files-found: ignore

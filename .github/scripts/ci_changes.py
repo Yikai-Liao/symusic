@@ -45,17 +45,21 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     ("3rdparty/*", ALL),
     ("cmake/*", ALL),
     ("CMakeLists.txt", ALL),
+    ("CMakePresets.json", ALL),
     (".gitmodules", ALL),
+    ("conformance/*", frozenset({"python", "cpp", "docs"})),
     ("tests/cpp/*", frozenset({"cpp"})),
     ("examples/*", frozenset({"cpp"})),
-    ("py_src/CMakeLists.txt", frozenset({"python", "wheels"})),
-    ("py_src/*", frozenset({"python"})),
+    ("bench/*", frozenset({"cpp"})),
+    ("assets/*", frozenset({"python", "wheels"})),
+    ("bindings/python/CMakeLists.txt", frozenset({"python", "wheels"})),
+    ("bindings/python/core_stubgen.pattern", frozenset({"python", "wheels"})),
+    ("bindings/*", frozenset({"python"})),
     ("pyproject.toml", frozenset({"python", "wheels"})),
     ("MANIFEST.in", frozenset({"wheels"})),
     ("scripts/update_submodules.py", frozenset()),
     ("scripts/*", frozenset({"python", "wheels"})),
-    ("python/*", frozenset({"python"})),
-    # Standalone companion packages (excluded from root core CMake/sdist; lint still runs).
+    # Companion packages have no CI lane yet; the lint job still checks them.
     ("packages/*", frozenset()),
     # pytest runs the guide pages' examples, the site includes them and the
     # wheel bundles them. This rule must precede "*.md", which would otherwise

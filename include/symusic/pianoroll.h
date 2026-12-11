@@ -1,132 +1,190 @@
 #pragma once
 
-#ifndef LIBSYMUSIC_PIANOROLL_H
-#define LIBSYMUSIC_PIANOROLL_H
-
-#include <cstdint>
-#include <memory>
-#include <stdexcept>
+#include <cstddef>
+#include <span>
 #include <tuple>
-#include <utility>
 
-#include "symusic/score.h"
-#include "symusic/track.h"
+#include "symusic/mtype.h"
 
 namespace symusic {
 
-typedef uint8_t pianoroll_t;
+/** Cell value type for dense pianoroll arrays (binary 0/1 or MIDI velocity 0..127). */
+using pianoroll_t = u8;
 
-#define PIANOROLL_MODES      \
-    PIANOROLL_MODE(onset, 0) \
-    PIANOROLL_MODE(frame, 1) \
-    PIANOROLL_MODE(offset, 2)
-
-enum class PianorollMode : uint8_t {
-#define PIANOROLL_MODE(name, flag) name = flag,
-    PIANOROLL_MODES
-#undef PIANOROLL_MODE
-};
-
-static PianorollMode str_to_pianoroll_mode(const std::string& modeStr) {
-#define PIANOROLL_MODE(name, flag) \
-    if (modeStr == (#name)) return PianorollMode::name;
-    PIANOROLL_MODES
-#undef PIANOROLL_MODE
-    throw std::invalid_argument("No such pianoroll mode called " + modeStr + ".");
-};
-
+/**
+ * Dense row-major `(mode, pitch, time)` pianoroll owned by a contiguous `vec<pianoroll_t>`.
+ *
+ * Cell `(mode, pitch, time)` lives at `(mode * pitch_dim + pitch) * time_dim + time`.
+ * Moved-from instances have all dimensions reset to `0` and an empty buffer.
+ */
 class TrackPianoroll {
-private:
-    size_t                         modeDim;
-    size_t                         pitchDim;
-    size_t                         timeDim;
-    std::unique_ptr<pianoroll_t[]> dataPtr;
-
-    /// Unchecked fill used by `from_track` after it has validated every index.
-    void fill_unchecked(
-        size_t mode, size_t pitch, size_t start, size_t duration, pianoroll_t value
-    ) noexcept;
-
 public:
-    TrackPianoroll(size_t modeDim, size_t pitchDim, size_t timeDim);
-    TrackPianoroll(const TrackPianoroll&)                = delete;
-    TrackPianoroll& operator=(const TrackPianoroll&)     = delete;
-    TrackPianoroll(TrackPianoroll&&) noexcept            = default;
-    TrackPianoroll& operator=(TrackPianoroll&&) noexcept = default;
-    ~TrackPianoroll()                                    = default;
+    /**
+     * Allocate a zero-initialized `(mode_dim, pitch_dim, time_dim)` pianoroll.
+     *
+     * Any zero dimension allocates an empty buffer while preserving the recorded dimensions.
+     *
+     * Throws
+     * ------
+     * std::overflow_error
+     *     If the total cell count overflows `size_t` or exceeds `vec<pianoroll_t>::max_size()`.
+     */
+    TrackPianoroll(std::size_t mode_dim, std::size_t pitch_dim, std::size_t time_dim);
+    TrackPianoroll(const TrackPianoroll&)            = default;
+    TrackPianoroll& operator=(const TrackPianoroll&) = default;
+    TrackPianoroll(TrackPianoroll&& other) noexcept;
+    TrackPianoroll& operator=(TrackPianoroll&& other) noexcept;
+    ~TrackPianoroll() = default;
 
-    static TrackPianoroll from_track(
-        const Track<Tick>&                track,
-        const std::vector<PianorollMode>& modes,
-        std::pair<uint8_t, uint8_t>       pitchRange,
-        bool                              encodeVelocity
+    /**
+     * Return a borrowed pointer to the flat row-major buffer.
+     *
+     * Follows `std::vector::data()` semantics: when empty, the returned pointer may be null or
+     * non-null (e.g. after copy-assigning an empty roll into a non-empty one) and must not be
+     * dereferenced.
+     */
+    [[nodiscard]] pianoroll_t*       data() noexcept;
+    [[nodiscard]] const pianoroll_t* data() const noexcept;
+    /** Return a borrowed row-major view over all `mode_dim * pitch_dim * time_dim` cells. */
+    [[nodiscard]] std::span<pianoroll_t>       span() noexcept;
+    [[nodiscard]] std::span<const pianoroll_t> span() const noexcept;
+
+    /**
+     * Bounds-checked cell access at `(mode, pitch, time)`.
+     *
+     * Throws
+     * ------
+     * std::out_of_range
+     *     If any index is `>=` its corresponding dimension.
+     */
+    [[nodiscard]] pianoroll_t& operator()(std::size_t mode, std::size_t pitch, std::size_t time);
+    [[nodiscard]] const pianoroll_t& operator()(
+        std::size_t mode, std::size_t pitch, std::size_t time
+    ) const;
+
+    /**
+     * Fill the half-open time span `[start, start + duration)` at `(mode, pitch)` with `value`.
+     *
+     * A zero `duration` with `start <= time_dim` is a no-op.
+     *
+     * Throws
+     * ------
+     * std::out_of_range
+     *     If `mode >= mode_dim`, `pitch >= pitch_dim`, `start > time_dim`, or
+     *     `duration > time_dim - start`.
+     */
+    void set(
+        std::size_t mode,
+        std::size_t pitch,
+        std::size_t start,
+        std::size_t duration,
+        pianoroll_t value
     );
 
-    pianoroll_t* data();
+    /** Zero all cells in place without changing `dims()` or reallocating. */
+    void clear() noexcept;
+    /** Return `(mode_dim, pitch_dim, time_dim)`. */
+    [[nodiscard]] std::tuple<std::size_t, std::size_t, std::size_t> dims() const noexcept;
+    /** Move out the flat row-major buffer and reset all dimensions to `0`. */
+    [[nodiscard]] vec<pianoroll_t> take() && noexcept;
 
-    [[nodiscard]] const pianoroll_t* data() const;
-
-    pianoroll_t* release();
-
-    pianoroll_t* operator()(size_t mode, size_t pitch, size_t time);
-
-    pianoroll_t get(size_t mode, size_t pitch, size_t time);
-    void        set(size_t mode, size_t pitch, size_t start, size_t duration, pianoroll_t value);
-    void        clear();
-
-    [[nodiscard]] std::tuple<size_t, size_t, size_t> dims() const;
+private:
+    std::size_t      mode_dim_  = 0;
+    std::size_t      pitch_dim_ = 0;
+    std::size_t      time_dim_  = 0;
+    vec<pianoroll_t> data_;
 };
 
-
-
+/**
+ * Dense row-major `(mode, track, pitch, time)` pianoroll owned by a contiguous `vec<pianoroll_t>`.
+ *
+ * Cell `(mode, track, pitch, time)` lives at
+ * `((mode * track_dim + track) * pitch_dim + pitch) * time_dim + time`.
+ * Moved-from instances have all dimensions reset to `0` and an empty buffer.
+ */
 class ScorePianoroll {
-private:
-    size_t                         modeDim;
-    size_t                         trackDim;
-    size_t                         pitchDim;
-    size_t                         timeDim;
-    std::unique_ptr<pianoroll_t[]> dataPtr;
-
-    /// Unchecked fill used by `from_score` after it has validated every index.
-    void fill_unchecked(
-        size_t mode, size_t track, size_t pitch, size_t start, size_t duration, pianoroll_t value
-    ) noexcept;
-
 public:
-    ScorePianoroll(size_t modeDim, size_t trackDim, size_t pitchDim, size_t timeDim);
-    ScorePianoroll(const ScorePianoroll&)                = delete;
-    ScorePianoroll& operator=(const ScorePianoroll&)     = delete;
-    ScorePianoroll(ScorePianoroll&&) noexcept            = default;
-    ScorePianoroll& operator=(ScorePianoroll&&) noexcept = default;
-    ~ScorePianoroll()                                    = default;
-
-    static ScorePianoroll from_score(
-        const Score<Tick>&                score,
-        const std::vector<PianorollMode>& modes,
-        std::pair<uint8_t, uint8_t>       pitchRange,
-        bool                              encodeVelocity
+    /**
+     * Allocate a zero-initialized `(mode_dim, track_dim, pitch_dim, time_dim)` pianoroll.
+     *
+     * Any zero dimension allocates an empty buffer while preserving the recorded dimensions.
+     *
+     * Throws
+     * ------
+     * std::overflow_error
+     *     If the total cell count overflows `size_t` or exceeds `vec<pianoroll_t>::max_size()`.
+     */
+    ScorePianoroll(
+        std::size_t mode_dim, std::size_t track_dim, std::size_t pitch_dim, std::size_t time_dim
     );
+    ScorePianoroll(const ScorePianoroll&)            = default;
+    ScorePianoroll& operator=(const ScorePianoroll&) = default;
+    ScorePianoroll(ScorePianoroll&& other) noexcept;
+    ScorePianoroll& operator=(ScorePianoroll&& other) noexcept;
+    ~ScorePianoroll() = default;
 
-    pianoroll_t* data();
+    /**
+     * Return a borrowed pointer to the flat row-major buffer.
+     *
+     * Follows `std::vector::data()` semantics: when empty, the returned pointer may be null or
+     * non-null (e.g. after copy-assigning an empty roll into a non-empty one) and must not be
+     * dereferenced.
+     */
+    [[nodiscard]] pianoroll_t*       data() noexcept;
+    [[nodiscard]] const pianoroll_t* data() const noexcept;
+    /** Return a borrowed view over all `mode_dim * track_dim * pitch_dim * time_dim` cells. */
+    [[nodiscard]] std::span<pianoroll_t>       span() noexcept;
+    [[nodiscard]] std::span<const pianoroll_t> span() const noexcept;
 
-    [[nodiscard]] const pianoroll_t* data() const;
+    /**
+     * Bounds-checked cell access at `(mode, track, pitch, time)`.
+     *
+     * Throws
+     * ------
+     * std::out_of_range
+     *     If any index is `>=` its corresponding dimension.
+     */
+    [[nodiscard]] pianoroll_t& operator()(
+        std::size_t mode, std::size_t track, std::size_t pitch, std::size_t time
+    );
+    [[nodiscard]] const pianoroll_t& operator()(
+        std::size_t mode, std::size_t track, std::size_t pitch, std::size_t time
+    ) const;
 
-    pianoroll_t* release();
-
-    pianoroll_t* operator()(size_t mode, size_t track, size_t pitch, size_t time);
-
-    pianoroll_t get(size_t mode, size_t track, size_t pitch, size_t time);
-
+    /**
+     * Fill the half-open time span `[start, start + duration)` at `(mode, track, pitch)`.
+     *
+     * A zero `duration` with `start <= time_dim` is a no-op.
+     *
+     * Throws
+     * ------
+     * std::out_of_range
+     *     If `mode >= mode_dim`, `track >= track_dim`, `pitch >= pitch_dim`,
+     *     `start > time_dim`, or `duration > time_dim - start`.
+     */
     void set(
-        size_t mode, size_t track, size_t pitch, size_t start, size_t duration, pianoroll_t value
+        std::size_t mode,
+        std::size_t track,
+        std::size_t pitch,
+        std::size_t start,
+        std::size_t duration,
+        pianoroll_t value
     );
 
-    void clear();
+    /** Zero all cells in place without changing `dims()` or reallocating. */
+    void clear() noexcept;
+    /** Return `(mode_dim, track_dim, pitch_dim, time_dim)`. */
+    [[nodiscard]] std::tuple<std::size_t, std::size_t, std::size_t, std::size_t>
+    dims() const noexcept;
+    /** Move out the flat row-major buffer and reset all dimensions to `0`. */
+    [[nodiscard]] vec<pianoroll_t> take() && noexcept;
 
-    [[nodiscard]] std::tuple<size_t, size_t, size_t, size_t> dims() const;
+private:
+    std::size_t      mode_dim_  = 0;
+    std::size_t      track_dim_ = 0;
+    std::size_t      pitch_dim_ = 0;
+    std::size_t      time_dim_  = 0;
+    vec<pianoroll_t> data_;
 };
 
 }   // namespace symusic
-
-
-#endif   // LIBSYMUSIC_PIANOROLL_H

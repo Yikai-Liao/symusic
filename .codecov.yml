@@ -28,7 +28,7 @@ coverage:
 flags:
   python:
     paths:
-      - "python/symusic/"
+      - "bindings/python/"
   cpp:
     paths:
       - "src/"

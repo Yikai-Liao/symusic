@@ -28,22 +28,21 @@ Run from the repository root inside a virtual environment:
 
 ```sh
 python3 scripts/update_submodules.py                  # per clone or worktree, and after a pin changes
-uv pip install ".[test]" --config-settings-package symusic:cmake.define.SYMUSIC_FAST_BUILD=ON
+uv pip install ".[test]" -C cmake.define.CMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF
 pytest -n auto tests
-cmake -S . -B ../symusic-build -DSYMUSIC_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug \
-  && cmake --build ../symusic-build -j && ctest --test-dir ../symusic-build --output-on-failure
+cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 prek run --all-files                                   # needs clice on PATH
 ```
 
-- Reinstall after any change to `src/`, `include/`, `py_src/`, `python/` or `scripts/lift_generic_stubs.py`; tests import the installed package and its generated `core.pyi`.
+- Reinstall after any change to `src/`, `include/` or `bindings/python/`; tests import the installed package and its generated `_core.pyi`.
 - Use a regular CPython. Free-threaded builds (`3.13t`, `3.14t`) fail `tests/test_abc.py` with a GIL `RuntimeWarning` that pytest turns into an error; `uv venv` may pick one by default, so pass `-p 3.12`.
-- Keep build directories outside the source tree; only `build/`, used by `clice lint`, lives inside it.
+- Keep build directories outside the source tree, except `build/`, which Git ignores: the CMake presets build under `build/<preset>`, and `clice lint` uses the compilation database in `build/`.
 
 ## Always preserve
 
 - The [contracts](docs/design/architecture.md#contracts): the same semantics for `Tick`, `Quarter` and `Second`; stable Python references into containers; MIDI and pickle round trips; explicit errors on invalid input.
-- Algorithms live in the C++ core. The binding adapts types; `symusic.factory` only dispatches.
-- Docstrings live at the binding site in `py_src/bindings/`. Reinstall to regenerate stubs; never edit generated `core.pyi`.
+- Algorithms live in the C++ core. The binding adapts types; the Python package only re-exports and delegates.
+- Docstrings live at the binding site in `bindings/python/src/`. Reinstall to regenerate stubs; never edit generated `_core.pyi`.
 - Never edit `3rdparty/` submodules in place. Update the pinned commit, or fix upstream.
 - Comments explain invariants, units and ownership, not editing history. Delete dead code instead of commenting it out.
 - Each fact lives in one document. Update the owning topic when behavior changes, delete obsolete text, and do not add dated reports or decision records. Planned work and accepted debt go to the [roadmap](ROADMAP.md).

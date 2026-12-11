@@ -619,6 +619,6 @@ def test_multithread_stress() -> None:
 
 
 def test_package_metadata_and_py_typed() -> None:
-    assert symusic_abc.__version__ == "0.7.0"
+    assert symusic_abc.__version__ == "0.1.0"
     pkg_dir = Path(symusic_abc.__file__).resolve().parent
     assert (pkg_dir / "py.typed").is_file()

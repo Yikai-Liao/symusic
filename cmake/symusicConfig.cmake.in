@@ -1,0 +1,7 @@
+@PACKAGE_INIT@
+
+if(NOT TARGET symusic::symusic)
+    include("${CMAKE_CURRENT_LIST_DIR}/symusicTargets.cmake")
+endif()
+
+check_required_components(symusic)

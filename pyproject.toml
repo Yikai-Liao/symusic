@@ -1,13 +1,12 @@
 [build-system]
 requires = [
-    "setuptools>=42",
-    "scikit-build>=0.13",
-    "scikit-build-core>=0.3.3",
+    "scikit-build-core>=0.10",
 ]
 build-backend = "scikit_build_core.build"
 
 [project]
 name = "symusic"
+dynamic = ["version"]
 requires-python = ">=3.10"
 authors = [
     {name = "Yikai Liao", email = "lyk-boya@outlook.com"},
@@ -49,11 +48,12 @@ classifiers = [
 
 dependencies = [
     "numpy",
-    "pySmartDL",
-    "platformdirs"
+    "click",
+    "platformdirs",
 ]
 
-dynamic = ["version"]
+[project.scripts]
+symusic = "symusic._cli:main"
 
 [project.urls]
 Homepage = "https://github.com/Yikai-Liao/symusic"
@@ -66,6 +66,8 @@ ninja.version = ">=1.11"
 # The extension uses the stable ABI from 3.12 on, so one cp312-abi3 wheel covers
 # every later CPython; older versions still get version-specific wheels.
 wheel.py-api = "cp312"
+wheel.packages = ["bindings/python/python/symusic"]
+sdist.exclude = ["packages/**", "3rdparty/abcmidi/**"]
 
 [[tool.scikit-build.overrides]]
 if.platform-system = "^win32$"
@@ -82,16 +84,28 @@ build.tool-args = []
 if.env.CMAKE_GENERATOR = "^Ninja( Multi-Config)?$"
 build.tool-args = []
 
-[tool.scikit-build.cmake.define]
-SYMUSIC_BUILD_PYTHON = "ON"
-CMAKE_POLICY_VERSION_MINIMUM = "3.5"
-
 [tool.scikit-build.metadata]
 version.provider = "scikit_build_core.metadata.regex"
-version.input = "python/symusic/__init__.py"
+version.input = "bindings/python/python/symusic/__init__.py"
+
+[tool.scikit-build.cmake.define]
+SYMUSIC_BUILD_PYTHON = "ON"
+SYMUSIC_INSTALL = "OFF"
+CMAKE_INTERPROCEDURAL_OPTIMIZATION = "ON"
 
 [project.optional-dependencies]
-test = ["pytest-cov", "pytest-xdist[psutil]", "mypy", "pretty_midi"]
+fluidsynth = ["symusic-fluidsynth>=0.1,<0.2"]
+abc = ["symusic-abc>=0.1,<0.2"]
+all = ["symusic[fluidsynth,abc]"]
+test = [
+    "pytest",
+    "pytest-cov",
+    "pytest-xdist[psutil]",
+    "mypy",
+    "pyright[nodejs]",
+    "pretty_midi",
+    "typing-extensions",
+]
 
 [tool.pytest.ini_options]
 minversion = "6.0"

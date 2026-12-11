@@ -1,251 +1,227 @@
 #pragma once
 
-#ifndef LIBSYMUSIC_TRACK_H
-#define LIBSYMUSIC_TRACK_H
-
+#include <concepts>
+#include <iosfwd>
+#include <optional>
 #include <span>
-#include "symusic/mtype.h"
-#include "symusic/io/iodef.h"
-#include "symusic/event.h"
+#include <string>
 
+#include "symusic/event.h"
+#include "symusic/pianoroll.h"
 
 namespace symusic {
-template<TType T>
-struct Track {
-    typedef T                ttype;
-    typedef typename T::unit unit;
 
-    std::string                     name;
-    u8                              program = 0;
-    bool                            is_drum = false;
-    shared<pyvec<Note<T>>>          notes;
-    shared<pyvec<ControlChange<T>>> controls;
-    shared<pyvec<PitchBend<T>>>     pitch_bends;
-    shared<pyvec<Pedal<T>>>         pedals;
-    shared<pyvec<TextMeta<T>>>      lyrics;
-
-    POINTER_METHODS(Track)
-
-    Track() : name{""}, program{0}, is_drum{false} {
-        notes       = std::make_shared<pyvec<Note<T>>>();
-        controls    = std::make_shared<pyvec<ControlChange<T>>>();
-        pitch_bends = std::make_shared<pyvec<PitchBend<T>>>();
-        pedals      = std::make_shared<pyvec<Pedal<T>>>();
-        lyrics      = std::make_shared<pyvec<TextMeta<T>>>();
-    }
-
-    Track(const Track&) = default;
-
-    Track(std::string name, const u8 program, const bool is_drum) :
-        name{std::move(name)}, program{program}, is_drum{is_drum} {
-        notes       = std::make_shared<pyvec<Note<T>>>();
-        controls    = std::make_shared<pyvec<ControlChange<T>>>();
-        pitch_bends = std::make_shared<pyvec<PitchBend<T>>>();
-        pedals      = std::make_shared<pyvec<Pedal<T>>>();
-        lyrics      = std::make_shared<pyvec<TextMeta<T>>>();
-    }
-
-    void move_other(Track&& other) {
-        name        = std::move(other.name);
-        program     = other.program;
-        is_drum     = other.is_drum;
-        notes       = std::move(other.notes);
-        controls    = std::move(other.controls);
-        pitch_bends = std::move(other.pitch_bends);
-        pedals      = std::move(other.pedals);
-        lyrics      = std::move(other.lyrics);
-    }
-
-    Track(Track&& other) noexcept { move_other(std::move(other)); }
-
-    Track(
-        std::string               name,
-        const u8                  program,
-        const bool                is_drum,
-        pyvec<Note<T>>&&          notes,
-        pyvec<ControlChange<T>>&& controls,
-        pyvec<PitchBend<T>>&&     pitch_bends,
-        pyvec<Pedal<T>>&&         pedals,
-        pyvec<TextMeta<T>>&&      lyrics
-    ) {
-        this->name        = std::move(name);
-        this->program     = program;
-        this->is_drum     = is_drum;
-        this->notes       = std::make_shared<pyvec<Note<T>>>(std::move(notes));
-        this->controls    = std::make_shared<pyvec<ControlChange<T>>>(std::move(controls));
-        this->pitch_bends = std::make_shared<pyvec<PitchBend<T>>>(std::move(pitch_bends));
-        this->pedals      = std::make_shared<pyvec<Pedal<T>>>(std::move(pedals));
-        this->lyrics      = std::make_shared<pyvec<TextMeta<T>>>(std::move(lyrics));
-    }
-
-    Track(
-        std::string                     name,
-        const u8                        program,
-        const bool                      is_drum,
-        shared<pyvec<Note<T>>>          notes,
-        shared<pyvec<ControlChange<T>>> controls,
-        shared<pyvec<PitchBend<T>>>     pitch_bends,
-        shared<pyvec<Pedal<T>>>         pedals,
-        shared<pyvec<TextMeta<T>>>      lyrics
-    ) :   // clang-format off
-        name{std::move(name)},
-        program{program},
-        is_drum{is_drum},
-        notes{std::move(notes)},
-        controls{std::move(controls)},
-        pitch_bends{std::move(pitch_bends)},
-        pedals{std::move(pedals)},
-        lyrics{std::move(lyrics)} {}
-    // clang-format on
-
-    auto default_key() const { return std::make_tuple(is_drum, program, name, notes->size()); }
-
-    // shallow copy
-    [[nodiscard]] Track copy() const { return {*this}; }
-
-    [[nodiscard]] Track deepcopy() const {
-        return {
-            name,
-            program,
-            is_drum,
-            std::move(notes->deepcopy()),
-            std::move(controls->deepcopy()),
-            std::move(pitch_bends->deepcopy()),
-            std::move(pedals->deepcopy()),
-            std::move(lyrics->deepcopy())
-        };
-    }
-
-    Track& operator=(const Track&) = default;
-    Track& operator=(Track&& other) noexcept {
-        move_other(std::move(other));
-        return *this;
-    }
-
-    bool operator==(const Track& other) const {
-        // clang-format off
-        return name == other.name
-            && program == other.program
-            && is_drum == other.is_drum
-            && *notes == *other.notes
-            && *controls == *other.controls
-            && *pitch_bends == *other.pitch_bends
-            && *pedals == *other.pedals
-            && *lyrics == *other.lyrics;
-        // clang-format on
-    };
-
-    bool operator!=(const Track& other) const { return !(*this == other); }
-
-    template<DataFormat F>
-    [[nodiscard]] static Track parse(std::span<const u8> bytes);
-
-    template<DataFormat F>
-    [[nodiscard]] vec<u8> dumps() const;
-
-
-    // return the start time of the track
-    [[nodiscard]] unit start() const;
-
-    // return the end time of the track
-    [[nodiscard]] unit end() const;
-
-    // return the number of notes in the track
-    [[nodiscard]] size_t note_num() const;
-
-    // return true if the track is empty
-    [[nodiscard]] bool empty() const;
-
-    // return a string representation of the track, same as summary
-    [[nodiscard]] std::string to_string() const;
-
-    // summary info of the track
-    [[nodiscard]] std::string summary() const;
-
-    // non-inplace sort, return a new Track
-    [[nodiscard]] Track sort(bool reverse = false);
-
-    // inplace sort, and return self reference
-    void sort_inplace(bool reverse = false);
-
-    // Clip all the events in the track, non-inplace, return a new Track
-    // For events with duration, clip_end is used to determine whether to clip based on end time.
-    void clip_inplace(unit start, unit end, bool clip_end = false);
-
-    [[nodiscard]] Track clip(unit start, unit end, bool clip_end = false) const;
-
-    void trim_inplace(
-        unit               start,
-        unit               end,
-        unit               min_overlap = 0,
-        const std::string& start_mode  = "remove",
-        const std::string& end_mode    = "remove"
-    );
-
-    [[nodiscard]] Track trim(
-        unit               start,
-        unit               end,
-        unit               min_overlap = 0,
-        const std::string& start_mode  = "remove",
-        const std::string& end_mode    = "remove"
-    ) const;
-
-    // shift the time of all the events in the track, non-inplace, return a new Track
-    [[nodiscard]] Track shift_time(unit offset) const;
-
-    // shift the time of all the events in the track, inplace, return self reference
-    void shift_time_inplace(unit offset);
-
-    // shift the pitch of all notes in the track, non-inplace, return a new Track
-    [[nodiscard]] Track shift_pitch(i8 offset) const;
-
-    // shift the pitch of all notes in the track, inplace, return self reference
-    void shift_pitch_inplace(i8 offset);
-
-    // shift the velocity of all notes in the track, non-inplace, return a new Track
-    [[nodiscard]] Track shift_velocity(i8 offset) const;
-
-    // shift the velocity of all notes in the track, inplace, return self reference
-    void shift_velocity_inplace(i8 offset);
-};
-
-/*
- *  TrackNative is a original version of Track, which doesn't use shared_ptr
+/**
+ * Single instrument or drum track holding timed musical events.
+ *
+ * Notes
+ * -----
+ * Sustain pedals are not stored separately; derive them from CC64 `controls` via `pedals()`.
  */
+template<TType T = Tick>
+struct Track {
+    using ttype = T;
+    using unit  = typename T::unit;
 
-template<TType T>
-struct TrackNative {
     std::string           name;
-    u8                    program{};
-    bool                  is_drum{};
+    u8                    program = 0;   // General MIDI program in [0, 127]
+    bool                  is_drum = false;
+    std::optional<u8>     channel = std::nullopt;   // Explicit MIDI channel in [0, 15], or nullopt
     vec<Note<T>>          notes;
     vec<ControlChange<T>> controls;
     vec<PitchBend<T>>     pitch_bends;
-    vec<Pedal<T>>         pedals;
-    vec<TextMeta<T>>      lyrics;
+    vec<TextEvent<T>>     lyrics;
 
-    TrackNative() = default;
+    Track() = default;
 
-    TrackNative(std::string name, const u8 program, const bool is_drum) :
-        name{std::move(name)}, program{program}, is_drum{is_drum} {}
+    /**
+     * Construct an empty track with validated General MIDI `program` (`[0, 127]`).
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If `program` leaves `[0, 127]`.
+     */
+    explicit Track(
+        std::string        name,
+        i64                program = 0,
+        bool               is_drum = false,
+        std::optional<i64> channel = std::nullopt
+    );
 
-    [[nodiscard]] bool empty() const {
-        // clang-format off
-        return notes.empty()
-            && controls.empty()
-            && pitch_bends.empty()
-            && pedals.empty()
-            && lyrics.empty();
-        // clang-format on
-    }
+    /**
+     * Construct a track with validated `program` (`[0, 127]`) and moved event vectors.
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If `program` leaves `[0, 127]`.
+     */
+    Track(
+        std::string           name,
+        i64                   program,
+        bool                  is_drum,
+        vec<Note<T>>          notes,
+        vec<ControlChange<T>> controls,
+        vec<PitchBend<T>>     pitch_bends,
+        vec<TextEvent<T>>     lyrics,
+        std::optional<i64>    channel = std::nullopt
+    );
 
-    template<DataFormat F>
-    [[nodiscard]] static TrackNative parse(std::span<const u8> bytes);
+    /** Return the earliest event `time` across all event lists, or `0` if empty. */
+    [[nodiscard]] unit start() const;
 
-    template<DataFormat F>
-    [[nodiscard]] vec<u8> dumps() const;
+    /**
+     * Return the latest event end (`note.end()` for notes, `time` for point events), or `0` if
+     * empty.
+     *
+     * Throws
+     * ------
+     * std::overflow_error
+     *     If any note's `time + duration` leaves `T::unit` range.
+     * std::invalid_argument
+     *     If any note's `time` or `duration` is non-finite.
+     */
+    [[nodiscard]] unit end() const;
+
+    /** Return true if all event lists (`notes`, `controls`, `pitch_bends`, `lyrics`) are empty. */
+    [[nodiscard]] bool is_empty() const;
+
+    /**
+     * Derive closed sustain-pedal intervals from CC64 events in `controls`.
+     *
+     * Presses start on `value >= 64` and close on `value < 64`; unclosed presses are ignored, and
+     * same-time CC64 events preserve list order.
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If any CC64 event has a non-finite `time`.
+     * std::overflow_error
+     *     If a derived pedal duration leaves `T::unit` range.
+     */
+    [[nodiscard]] vec<Pedal<T>> pedals() const;
+
+    /** Format a one-line summary of this track (same as `summary()`). */
+    [[nodiscard]] std::string to_string() const;
+
+    /** Format a one-line summary of this track's metadata and event counts. */
+    [[nodiscard]] std::string summary() const;
+    bool                      operator==(const Track& other) const;
+
+    /**
+     * Stably sort every event list in place.
+     *
+     * Notes sort by `(time, duration, pitch, velocity)`; all other events sort by `time`.
+     */
+    void sort(SortOrder order = SortOrder::Ascending);
+
+    /**
+     * Shift every event's `time` by `offset` in place, preserving event order.
+     *
+     * Throws
+     * ------
+     * std::overflow_error
+     *     If `offset` or any shifted time leaves `T::unit` range. The track is unchanged.
+     * std::invalid_argument
+     *     If `offset` or any event time is non-finite. The track is unchanged.
+     */
+    void shift_time(time_input_t<T> offset);
+
+    /**
+     * Add `offset` to every note's `pitch` in place.
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If any shifted pitch leaves `[0, 127]`. The track is unchanged.
+     */
+    void shift_pitch(i64 offset);
+
+    /**
+     * Add `offset` to every note's `velocity` in place.
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If any shifted velocity leaves `[0, 127]`. The track is unchanged.
+     */
+    void shift_velocity(i64 offset);
+
+    /**
+     * Return a new track clipped to half-open `[start, end)`; leaves this track unchanged.
+     *
+     * Point events (`controls`, `pitch_bends`, `lyrics`) and zero-duration notes are kept iff
+     * `time` lies in `[start, end)`. Positive-duration notes straddling the boundaries follow
+     * `opts.head` and `opts.tail`. Track metadata and stored event invariants are validated even
+     * when `start == end` (which returns an empty track with copied metadata).
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If `start > end`, `start` or `end` is non-finite, `opts` contains an invalid `ClipMode`,
+     *     a stored field violates its invariant (for example, `program` outside `[0, 127]`), or
+     *     any event has negative duration or non-finite `time`/`duration`.
+     * std::overflow_error
+     *     If `start`, `end`, or a cut note's time/duration leaves `T::unit` range.
+     */
+    [[nodiscard]] Track clip(
+        time_input_t<T> start, time_input_t<T> end, const ClipOptions& opts = {}
+    ) const;
+
+    /**
+     * Return a new track with event times piecewise-linearly warped from `original` to `target`
+     * anchors; leaves this track unchanged.
+     *
+     * Events outside `[original.front(), original.back()]` (including notes whose end exceeds
+     * `original.back()`) are dropped.
+     *
+     * Parameters
+     * ----------
+     * original, target : std::span<const unit>
+     *     Equal-length (`>= 2`), finite, strictly increasing anchor sequences.
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If anchors are invalid, any note has negative duration, a float value is non-finite, or
+     *     a stored field violates its invariant (for example, `program` outside `[0, 127]`, such as
+     *     `255`).
+     * std::overflow_error
+     *     If a warped time or duration leaves `T::unit` range.
+     */
+    [[nodiscard]] Track adjust_time(
+        std::span<const unit> original, std::span<const unit> target
+    ) const;
+
+    /**
+     * Rasterize `notes` into a dense `(mode, pitch, time)` `TrackPianoroll`.
+     *
+     * `time_dim` is `last_note_end + 1` across audible (`velocity > 0`) notes in
+     * `opts.pitch_range`, or `1` when none exist.
+     *
+     * Throws
+     * ------
+     * std::invalid_argument
+     *     If `opts` is invalid, or any note (even silent or out of pitch range) has negative
+     *     `time`, `duration`, or `velocity`.
+     * std::overflow_error
+     *     If an audible note's `end()` overflows `i32` or equals `INT32_MAX`.
+     */
+    [[nodiscard]] TrackPianoroll pianoroll(const PianorollOptions& opts = {}) const
+        requires std::same_as<T, Tick>;
 };
 
-}   // namespace symusic
+/** Stream `track.to_string()` into `os`. */
+template<TType T>
+std::ostream& operator<<(std::ostream& os, const Track<T>& track);
 
-#endif   // LIBSYMUSIC_TRACK_H
+extern template struct Track<Tick>;
+extern template struct Track<Quarter>;
+extern template struct Track<Second>;
+
+extern template std::ostream& operator<<(std::ostream&, const Track<Tick>&);
+extern template std::ostream& operator<<(std::ostream&, const Track<Quarter>&);
+extern template std::ostream& operator<<(std::ostream&, const Track<Second>&);
+
+}   // namespace symusic

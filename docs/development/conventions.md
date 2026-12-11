@@ -1,6 +1,6 @@
 # Code conventions
 
-Rules for writing and changing code in the C++ core, the nanobind binding and the Python package. Formatters own layout (clice with `.clang-format` for C++, Ruff for Python) and the [architecture](../design/architecture.md) owns layering and contracts; this page covers what neither decides. Much of the existing code predates these rules. New and changed code follows them. When a change touches code that breaks a rule, do not extend that code's pattern; the [roadmap](../ROADMAP.md#code-cleanup) lists the known violations and the planned cleanup.
+Rules for writing and changing code in the C++ core, the nanobind binding and the Python package. Formatters own layout (clice with `.clang-format` for C++, Ruff for Python) and the [architecture](../design/architecture.md) owns layering and contracts; this page covers what neither decides. Much of the existing code predates these rules. New and changed code follows them. When a change touches code that breaks a rule, do not extend that code's pattern; the [roadmap](../ROADMAP.md#cleanup-and-stability) lists the remaining post-0.7 cleanup.
 
 ## Design rules
 
@@ -47,10 +47,10 @@ Identifiers never start with an underscore followed by a capital letter or conta
 ### Namespaces and headers
 
 - Public API is in `symusic`; implementation details in `symusic::detail`, in headers under `include/symusic/detail/` or in `src/`. Binding code is in `symusic::py`. An optional component with its own third-party dependency, such as a file-format module, has a nested namespace (`symusic::musicxml`), its own header and its own CMake target, and exposes free functions rather than specializations of core templates, so that a build without it fails to compile instead of failing to link. Do not open other top-level namespaces, and do not put `using namespace` in a header.
-- Dependencies point from the binding to the core, never back. The core (`include/`, `src/`) does not include `py_src/`, nanobind or pyvec, and the core target does not link them, so the build rejects a violation; a namespace alone does not prevent one. The core still uses pyvec today ([roadmap](../ROADMAP.md#architecture)).
+- Dependencies point from the binding to the core, never back. The core (`include/`, `src/`) does not include `bindings/`, nanobind or pyvec, and the core target does not link them, so the build rejects a violation; a namespace alone does not prevent one.
 - Headers use `#pragma once` only, without an `#ifndef` guard. When two copies of one header meet in a build, it fails with a redefinition instead of silently keeping whichever came first.
-- Include what the file uses, in four groups separated by a blank line: the file's own header, the standard library, third-party headers, project headers. Standard and third-party headers use `<...>`, project headers use `"symusic/..."` (core) or a path relative to `py_src/` (binding). `.clang-format` does not sort includes, so keep each group sorted by hand.
-- A header declares what its users need. A public operation is a non-template member of its class template, so that one explicit instantiation (`template struct Track<Tick>;`) covers it; helpers it calls are instantiated with it. Explicit instantiations are written out, one line per class and unit, in one file per area. Template definitions that every unit instantiates go in `src/` with these instantiations, so that headers stay light and the build stays incremental. Once storage is a template parameter ([roadmap](../ROADMAP.md#architecture)), the definitions move to `include/symusic/detail/*_impl.h`, included only by the translation units that instantiate them: `src/` for the core storage, `py_src/` for the binding storage.
+- Include what the file uses, in four groups separated by a blank line: the file's own header, the standard library, third-party headers, project headers. Standard and third-party headers use `<...>`, project headers use `"symusic/..."` (core) or a path relative to `bindings/python/src/` (binding). `.clang-format` does not sort includes, so keep each group sorted by hand.
+- A header declares what its users need. A public operation is a non-template member of its class template, so that one explicit instantiation (`template struct Track<Tick>;`) covers it; helpers it calls are instantiated with it. Explicit instantiations are written out, one line per class and unit, in one file per area. Template definitions that every unit instantiates go in `src/` with these instantiations, so that headers stay light and the build stays incremental. Algorithms that both storages run are range templates in `src/*_impl.h`, included only by the translation units that instantiate them: `src/` for `std::vector`, `bindings/python/src/` for `pyvec` lists.
 
 ### Types
 
@@ -90,11 +90,11 @@ Throw standard exceptions; nanobind maps them to Python built-ins, and that mapp
 | `std::runtime_error` | `RuntimeError` | Malformed input files, failed external tools |
 | `std::filesystem::filesystem_error` | `OSError` subclass by error code (`FileNotFoundError`, `PermissionError`, ...) | A missing or unreadable file, a failed write |
 
-nanobind maps the first four itself; `filesystem_error` derives from `std::runtime_error`, so one exception translator in `py_src/utils/` maps it by its error code, as `OSError` does for `errno`. Type mismatches are rejected by nanobind as `TypeError`; the core does not throw for them. A message names the parameter or field, the constraint and the received value: `"qpm must be positive and finite, got -1"`. The core never prints to stdout or stderr; it throws, or returns what the caller needs to report.
+nanobind maps the first four itself; `filesystem_error` derives from `std::runtime_error`, so one exception translator in `bindings/python/src/unit_value.h` maps it by its error code, as `OSError` does for `errno`. Type mismatches are rejected by nanobind as `TypeError`; the core does not throw for them. A message names the parameter or field, the constraint and the received value: `"qpm must be positive and finite, got -1"`. The core never prints to stdout or stderr; it throws, or returns what the caller needs to report.
 
 ### Language rules
 
-C++ offers several ways to write most of the following; symusic uses one. Each rule cites the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) entry that gives its reasons, where one exists, and names the clang-tidy check that enforces it once the [roadmap](../ROADMAP.md#static-analysis) enables it in `clice lint`. The Google and LLVM guides are not the base, because both forbid exceptions, and exceptions carry symusic's [error contract](#errors).
+C++ offers several ways to write most of the following; symusic uses one. Each rule cites the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) entry that gives its reasons, where one exists, and names the clang-tidy check that enforces it once the [roadmap](../ROADMAP.md#toolchain-and-static-analysis) enables it in `clice lint`. The Google and LLVM guides are not the base, because both forbid exceptions, and exceptions carry symusic's [error contract](#errors).
 
 - **Modifying operations give the strong guarantee.** An operation that mutates its object and can throw computes and checks every new value before it writes any, so a failure leaves the object unchanged: a `shift_time` that overflows at the 500th note has not moved the first 499. Python code that catches the exception keeps using the object.
 - **Producing functions are `[[nodiscard]]`**, so that `score.clip(0, 960);`, written as if it mutated, is diagnosed (`modernize-use-nodiscard`).
@@ -110,7 +110,7 @@ Style choices that carry no risk, such as when to write `auto` or a range-`for` 
 
 ### Standard and toolchain
 
-The code is C++20. A feature may be used when every compiler of the supported floor provides it; for a standard library feature, Apple's libc++ must also provide it at the macOS deployment target (13.0, set in `pyproject.toml`), because that library ships with the operating system. The [roadmap](../ROADMAP.md#toolchain-compatibility) sets the floor and the list of features outside it from a compile probe. Until then the floor is the one in [CONTRIBUTING](../CONTRIBUTING.md#set-up), and the clang-tidy checks that suggest newer library features (`modernize-use-std-format`, `modernize-use-std-print`, `modernize-use-ranges`) stay off.
+The code is C++20. A feature may be used when every compiler of the supported floor provides it; for a standard library feature, Apple's libc++ must also provide it at the macOS deployment target (13.0, set in `pyproject.toml`), because that library ships with the operating system. The [roadmap](../ROADMAP.md#toolchain-and-static-analysis) sets the floor and the list of features outside it from a compile probe. Until then the floor is the one in [CONTRIBUTING](../CONTRIBUTING.md#set-up), and the clang-tidy checks that suggest newer library features (`modernize-use-std-format`, `modernize-use-std-print`, `modernize-use-ranges`) stay off.
 
 ### Macros
 
@@ -152,16 +152,16 @@ Neither kind restates the signature ("inplace sort, and return self reference"),
 
 ## Binding
 
-- **One binding function per type**, a template over the time unit (`bind_score<T>(m)`). Registering all units goes through one helper that holds the unit list, not a macro or three hand-written calls.
-- **Shared adapters, not repeated lambdas.** Bytes to `std::span` conversion, NumPy array ownership and pickle state are each one helper in `py_src/utils/`. A method definition names the core function and its arguments; a lambda body longer than a few lines is core logic in the wrong layer.
-- **Generated signatures.** Let nanobind derive signatures from the C++ types. The derived signature is also the first line of the docstring, the only signature available at run time (`help()` shows it; `inspect.signature` does not work on nanobind functions), so it must read correctly for a Python user. Use `nb::sig` only where it does not, such as a per-unit class name. Typing that no single runtime signature can state, such as a result type that depends on the time unit, belongs in the stub generation rather than in `nb::sig`: `scripts/lift_generic_stubs.py` today, a nanobind pattern file after the [per-unit classes](../ROADMAP.md#07-api) change. Test the stubs in `tests/typecheck/`.
+- **One binding function per type** (`bind_score_type(m)`), registering one Python class whose instances hold any time unit. A method dispatches on the unit through the `visit` helpers in `unit_value.h`, not through a macro or three hand-written branches.
+- **Shared adapters, not repeated lambdas.** Bytes to `std::span` conversion, NumPy array ownership and pickle state are each one helper in `bindings/python/src/`. A method definition names the core function and its arguments; a lambda body longer than a few lines is core logic in the wrong layer.
+- **Generated signatures.** Let nanobind derive signatures from the C++ types. The derived signature is also the first line of the docstring, the only signature available at run time (`help()` shows it; `inspect.signature` does not work on nanobind functions), so it must read correctly for a Python user. Use `nb::sig` only where it does not, such as a per-unit class name. Typing that no single runtime signature can state, such as a result type that depends on the time unit, belongs in the stub pattern file `bindings/python/core_stubgen.pattern` rather than in `nb::sig`. Test the stubs in `tests/typecheck/`.
 - **Docstrings** live at the binding site, as `NAME_DOC` constants in the binding file for the area (or a function template where the text names the unit), and follow the [documentation rules](../CONTRIBUTING.md#documentation).
 - **Each language writes its own text form.** The Python `repr` is written in the binding. For an event or another small value it is an expression that rebuilds an equal value after `from symusic import *` (`Note(time=0, duration=480, pitch=60, velocity=100, ttype=Tick)`); `Score` and `Track` print a summary such as `<Score ttype=Tick tpq=480 tracks=3 notes=1200>`.
 - **No private debugging API.** Helpers such as reference counts belong in tests or behind a test-only build option, not in the public classes.
 
 ## Python API
 
-These rules decide the Python surface of new APIs and the [0.7 API](../ROADMAP.md#07-api) changes.
+These rules decide the Python surface of new APIs and the 0.7 API changes; remaining 0.6 shim removal is in the [roadmap](../ROADMAP.md#cleanup-and-stability).
 
 - **Python protocols before custom methods.** Use `len`, iteration, `==`, `copy.copy`/`copy.deepcopy`, pickling and `repr` with their standard meaning; a `copy` method, where one exists, agrees with them. A list type implements `collections.abc.MutableSequence`. A mutable type that compares by value is unhashable.
 - **Closed sets are typed.** A parameter that takes one of a fixed set of values (a time unit, a mode, a format) is an enum or a `Literal` in the stubs, and an unknown value raises `ValueError`.

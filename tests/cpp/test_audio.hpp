@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -14,9 +15,6 @@
 #include <vector>
 
 #ifndef _WIN32
-#include <cerrno>
-#include <future>
-
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -25,6 +23,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "symusic/audio.h"
+#include "../../src/wav_size.h"
 
 namespace symusic_test_audio {
 
@@ -222,20 +221,17 @@ TEST_CASE("WAV input validation errors", "[symusic][audio]") {
     const std::vector<float> valid_stereo = {0.0f, 0.0f};
 
     SECTION("Invalid channels") {
-        symusic::AudioBuffer zero_ch{valid_stereo, 0, 44100};
-        REQUIRE_THROWS_AS(zero_ch.to_wav(), std::invalid_argument);
-
-        symusic::AudioBuffer three_ch{{0.0f, 0.0f, 0.0f}, 3, 44100};
-        REQUIRE_THROWS_AS(three_ch.to_wav(), std::invalid_argument);
-
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(valid_stereo, 44100, static_cast<symusic::AudioChannels>(0)),
-            std::invalid_argument
-        );
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(valid_stereo, 44100, static_cast<symusic::AudioChannels>(3)),
-            std::invalid_argument
-        );
+        for (const auto channels : {0u, 3u}) {
+            CAPTURE(channels);
+            const symusic::AudioBuffer buffer{
+                std::vector<float>(channels == 0 ? 2 : 3), channels, 44100
+            };
+            REQUIRE_THROWS_AS(buffer.to_wav(), std::invalid_argument);
+            REQUIRE_THROWS_AS(
+                symusic::to_wav(valid_stereo, 44100, static_cast<symusic::AudioChannels>(channels)),
+                std::invalid_argument
+            );
+        }
     }
 
     SECTION("Invalid encoding") {
@@ -251,19 +247,13 @@ TEST_CASE("WAV input validation errors", "[symusic][audio]") {
     }
 
     SECTION("Non-positive sample rate") {
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(valid_stereo, 0, symusic::AudioChannels::Stereo), std::invalid_argument
-        );
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(valid_stereo, -44100, symusic::AudioChannels::Stereo),
-            std::invalid_argument
-        );
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(
-                valid_stereo, std::numeric_limits<int>::min(), symusic::AudioChannels::Stereo
-            ),
-            std::invalid_argument
-        );
+        for (const int rate : {0, -44100, std::numeric_limits<int>::min()}) {
+            CAPTURE(rate);
+            REQUIRE_THROWS_AS(
+                symusic::to_wav(valid_stereo, rate, symusic::AudioChannels::Stereo),
+                std::invalid_argument
+            );
+        }
     }
 
     SECTION("Partial stereo frame") {
@@ -283,116 +273,71 @@ TEST_CASE("WAV input validation errors", "[symusic][audio]") {
 
         for (const float bad : {qnan, pinf, ninf}) {
             const std::vector<float> buf = {0.25f, bad};
-            REQUIRE_THROWS_AS(
-                symusic::to_wav(
-                    buf, 44100, symusic::AudioChannels::Stereo, symusic::AudioEncoding::Pcm16
-                ),
-                std::invalid_argument
-            );
-            REQUIRE_THROWS_AS(
-                symusic::to_wav(
-                    buf, 44100, symusic::AudioChannels::Stereo, symusic::AudioEncoding::Float32
-                ),
-                std::invalid_argument
-            );
+            for (const auto encoding :
+                 {symusic::AudioEncoding::Pcm16, symusic::AudioEncoding::Float32}) {
+                REQUIRE_THROWS_AS(
+                    symusic::to_wav(buf, 44100, symusic::AudioChannels::Stereo, encoding),
+                    std::invalid_argument
+                );
+            }
         }
     }
 }
 
-TEST_CASE("WAV byte-rate and 4 GiB RIFF overflow checks", "[symusic][audio]") {
+TEST_CASE("WAV byte-rate UINT32_MAX boundaries", "[symusic][audio]") {
+    using symusic::AudioChannels;
+    using symusic::AudioEncoding;
     const std::vector<float> empty_samples;
-
-    SECTION("Byte-rate UINT32_MAX boundaries") {
-        // Stereo Float32: block_align = 8 -> threshold 2^29 = 536870912
-        REQUIRE_NOTHROW(
-            symusic::to_wav(
-                empty_samples,
-                536870911,
-                symusic::AudioChannels::Stereo,
-                symusic::AudioEncoding::Float32
-            )
-        );
+    struct Case {
+        AudioChannels channels;
+        AudioEncoding encoding;
+        int           first_overflow;
+    };
+    for (const auto [channels, encoding, rate] : {
+             Case{AudioChannels::Stereo, AudioEncoding::Float32, 536870912},   // block align 8
+             Case{AudioChannels::Stereo, AudioEncoding::Pcm16, 1073741824},    // block align 4
+             Case{AudioChannels::Mono, AudioEncoding::Float32, 1073741824},
+         }) {
+        CAPTURE(channels, encoding, rate);
+        REQUIRE_NOTHROW(symusic::to_wav(empty_samples, rate - 1, channels, encoding));
         REQUIRE_THROWS_AS(
-            symusic::to_wav(
-                empty_samples,
-                536870912,
-                symusic::AudioChannels::Stereo,
-                symusic::AudioEncoding::Float32
-            ),
-            std::overflow_error
-        );
-
-        // Stereo Pcm16: block_align = 4 -> threshold 2^30 = 1073741824
-        REQUIRE_NOTHROW(
-            symusic::to_wav(
-                empty_samples,
-                1073741823,
-                symusic::AudioChannels::Stereo,
-                symusic::AudioEncoding::Pcm16
-            )
-        );
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(
-                empty_samples,
-                1073741824,
-                symusic::AudioChannels::Stereo,
-                symusic::AudioEncoding::Pcm16
-            ),
-            std::overflow_error
-        );
-
-        // Mono Float32: block_align = 4 -> threshold 2^30 = 1073741824
-        REQUIRE_NOTHROW(
-            symusic::to_wav(
-                empty_samples,
-                1073741823,
-                symusic::AudioChannels::Mono,
-                symusic::AudioEncoding::Float32
-            )
-        );
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(
-                empty_samples,
-                1073741824,
-                symusic::AudioChannels::Mono,
-                symusic::AudioEncoding::Float32
-            ),
-            std::overflow_error
+            symusic::to_wav(empty_samples, rate, channels, encoding), std::overflow_error
         );
     }
+}
 
-    SECTION("RIFF 4 GiB size limit throws before reading sample payload") {
-        constexpr auto MAX_RIFF_SIZE = std::numeric_limits<std::uint32_t>::max();
-        const float    dummy         = std::numeric_limits<float>::quiet_NaN();
-        const auto     pcm16_over    = static_cast<std::size_t>((MAX_RIFF_SIZE - 36u) / 2u + 1u);
-        const std::span<const float> pcm16_span(&dummy, pcm16_over);
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(
-                pcm16_span, 44100, symusic::AudioChannels::Mono, symusic::AudioEncoding::Pcm16
-            ),
-            std::overflow_error
+TEST_CASE(
+    "RIFF size is checked from counts before reading samples", "[symusic][wav-size-regression]"
+) {
+    using symusic::detail::checked_wav_size;
+    using symusic::detail::FLOAT_WAV_HEADER_BYTES;
+    using symusic::detail::PCM_WAV_HEADER_BYTES;
+
+    constexpr auto MAX_RIFF_SIZE = std::numeric_limits<std::uint32_t>::max();
+    struct Case {
+        std::uint16_t bytes_per_sample;
+        std::uint32_t header_bytes;
+        std::uint32_t riff_overhead;
+    };
+    for (const auto [bytes_per_sample, header_bytes, riff_overhead] : {
+             Case{2, PCM_WAV_HEADER_BYTES, 36},
+             Case{4, FLOAT_WAV_HEADER_BYTES, 50},
+         }) {
+        CAPTURE(bytes_per_sample);
+        const auto riff_limit = (MAX_RIFF_SIZE - riff_overhead) / bytes_per_sample;
+        const auto address_limit
+            = (std::numeric_limits<std::size_t>::max() - header_bytes) / bytes_per_sample;
+        const auto max_samples = std::min<std::size_t>(riff_limit, address_limit);
+        REQUIRE(
+            checked_wav_size(max_samples, bytes_per_sample, header_bytes)
+            == header_bytes + max_samples * bytes_per_sample
         );
-
-        const auto f32_over = static_cast<std::size_t>(((MAX_RIFF_SIZE - 50u) / 8u + 1u) * 2u);
-        const std::span<const float> f32_span(&dummy, f32_over);
         REQUIRE_THROWS_AS(
-            symusic::to_wav(
-                f32_span, 44100, symusic::AudioChannels::Stereo, symusic::AudioEncoding::Float32
-            ),
-            std::overflow_error
-        );
-
-        // Ensure multiplication itself cannot wrap on huge counts.
-        const std::size_t huge_even
-            = (std::numeric_limits<std::size_t>::max() / 2u) & ~std::size_t{1u};
-        const std::span<const float> huge_span(&dummy, huge_even);
-        REQUIRE_THROWS_AS(
-            symusic::to_wav(
-                huge_span, 44100, symusic::AudioChannels::Stereo, symusic::AudioEncoding::Float32
-            ),
-            std::overflow_error
+            checked_wav_size(max_samples + 1, bytes_per_sample, header_bytes), std::overflow_error
         );
     }
+    const auto huge_even = (std::numeric_limits<std::size_t>::max() / 2u) & ~std::size_t{1u};
+    REQUIRE_THROWS_AS(checked_wav_size(huge_even, 4, FLOAT_WAV_HEADER_BYTES), std::overflow_error);
 }
 
 TEST_CASE("write_wav file output and filesystem_error handling", "[symusic][audio]") {
@@ -452,23 +397,36 @@ TEST_CASE("write_wav file output and filesystem_error handling", "[symusic][audi
     }
 
 #ifndef _WIN32
-    SECTION("Closed FIFO reader throws broken_pipe") {
+    SECTION("FIFO path throws filesystem_error") {
         const auto               fifo_path = tmp.path / "out.fifo";
-        const std::vector<float> samples(1u << 20u);
+        const std::vector<float> samples   = {0.0f};
         REQUIRE(::mkfifo(fifo_path.c_str(), 0600) == 0);
+        const auto invalid_seek
+            = Catch::Matchers::Predicate<std::filesystem::filesystem_error>([](const auto& e) {
+                  return e.code() == std::errc::invalid_seek;
+              });
 
-        auto reader = std::async(std::launch::async, [&fifo_path] {
-            int fd;
-            do { fd = ::open(fifo_path.c_str(), O_RDONLY); } while (fd < 0 && errno == EINTR);
-            return fd < 0 ? -1 : ::close(fd);
-        });
-        try {
-            symusic::write_wav(fifo_path, samples, 44100, symusic::AudioChannels::Mono);
-            FAIL("expected std::filesystem::filesystem_error");
-        } catch (const std::filesystem::filesystem_error& e) {
-            REQUIRE(e.code() == std::errc::broken_pipe);
+        SECTION("Without a reader") {
+            REQUIRE_THROWS_MATCHES(
+                symusic::write_wav(fifo_path, samples, 44100, symusic::AudioChannels::Mono),
+                std::filesystem::filesystem_error,
+                invalid_seek
+            );
         }
-        REQUIRE(reader.get() == 0);
+
+        SECTION("With a reader, no bytes are sent") {
+            const int reader = ::open(fifo_path.c_str(), O_RDONLY | O_NONBLOCK);
+            REQUIRE(reader >= 0);
+            CHECK_THROWS_MATCHES(
+                symusic::write_wav(fifo_path, samples, 44100, symusic::AudioChannels::Mono),
+                std::filesystem::filesystem_error,
+                invalid_seek
+            );
+            char       byte     = 0;
+            const auto received = ::read(reader, &byte, 1);
+            REQUIRE(::close(reader) == 0);
+            REQUIRE(received == 0);
+        }
     }
 
     SECTION("Read-only file throws filesystem_error") {

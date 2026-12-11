@@ -1,65 +1,82 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 if(POLICY CMP0137)
-    # LTO probes need the cross-toolchain variables in their test project.
     cmake_policy(SET CMP0137 NEW)
 endif()
-set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum supported macOS version")
-project(symusic LANGUAGES C CXX)
+# The Python package owns the version; pyproject.toml reads the same line.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/bindings/python/python/symusic/__init__.py" _symusic_version
+    REGEX "^__version__ = \"[^\"]+\"$")
+string(REGEX REPLACE "^__version__ = \"([^\"]+)\"$" "\\1" _symusic_version "${_symusic_version}")
+project(symusic VERSION ${_symusic_version} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-set(CMAKE_RULE_MESSAGES OFF CACHE BOOL "Show individual Makefile compile and link steps")
-set_property(GLOBAL PROPERTY RULE_MESSAGES ${CMAKE_RULE_MESSAGES})
 
+include(GNUInstallDirs)
 include(cmake/BuildOptions.cmake)
 include(cmake/Dependencies.cmake)
 
-add_library(symusic
+add_library(symusic STATIC
     src/audio.cpp
     src/conversion.cpp
     src/event.cpp
     src/io/common.cpp
     src/io/midi.cpp
-    src/io/zpp.cpp
     src/pianoroll.cpp
     src/repr.cpp
     src/score.cpp
-    src/synth.cpp
+    src/io/arrow.cpp
     src/track.cpp
     src/utils.cpp
 )
+add_library(symusic::symusic ALIAS symusic)
+
+symusic_apply_warnings(symusic)
+target_compile_features(symusic PUBLIC cxx_std_20)
 target_include_directories(symusic
-    PUBLIC include 3rdparty 3rdparty/pdqsort
-    PRIVATE 3rdparty/zpp_bits
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
-target_link_libraries(symusic PUBLIC fmt::fmt-header-only minimidi prestosynth pyvec)
-set_property(TARGET symusic PROPERTY INTERPROCEDURAL_OPTIMIZATION ${SYMUSIC_CORE_LTO})
-if(SYMUSIC_CORE_LTO)
-    # Consumers must link the core's LTO objects, without enabling IPO on
-    # their own compilation. CMake supplies the compiler-specific flags.
-    if(MSVC)
-        target_link_options(symusic INTERFACE ${CMAKE_CXX_LINK_OPTIONS_IPO})
-    else()
-        target_link_options(symusic INTERFACE
-            ${CMAKE_CXX_COMPILE_OPTIONS_IPO} ${CMAKE_CXX_LINK_OPTIONS_IPO})
-    endif()
+if(MSVC)
+    target_compile_options(symusic PRIVATE /utf-8 /bigobj /Gm-)
 endif()
 
+# fmt (FMT_HEADER_ONLY inside src/repr.cpp) and minimidi (header-only inside src/io/) are
+# build-time PRIVATE dependencies; installed static symusic::symusic stays self-contained
+# with zero exported third-party targets or headers.
+target_link_libraries(symusic
+    PRIVATE
+        $<BUILD_INTERFACE:fmt::fmt-header-only>
+        $<BUILD_INTERFACE:minimidi::minimidi>
+)
+
 if(SYMUSIC_BUILD_PYTHON)
-    add_subdirectory(py_src)
+    add_subdirectory(bindings/python)
 endif()
 if(SYMUSIC_BUILD_EXAMPLES)
     add_subdirectory(examples/cpp)
+endif()
+if(SYMUSIC_BUILD_BENCHMARKS)
+    add_subdirectory(bench)
 endif()
 if(SYMUSIC_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests/cpp)
 endif()
+if(SYMUSIC_BUILD_FUZZERS)
+    add_subdirectory(tests/fuzz)
+endif()
+if(SYMUSIC_INSTALL)
+    include(cmake/InstallCore.cmake)
+endif()
 
 message(STATUS
-    "symusic: Python=${SYMUSIC_BUILD_PYTHON}, tests=${SYMUSIC_BUILD_TESTS}, "
-    "examples=${SYMUSIC_BUILD_EXAMPLES}, fast=${SYMUSIC_FAST_BUILD}, core LTO=${SYMUSIC_CORE_LTO}"
+    "symusic ${PROJECT_VERSION}: Python=${SYMUSIC_BUILD_PYTHON}, tests=${SYMUSIC_BUILD_TESTS}, "
+    "fuzzers=${SYMUSIC_BUILD_FUZZERS}, benchmarks=${SYMUSIC_BUILD_BENCHMARKS}, "
+    "examples=${SYMUSIC_BUILD_EXAMPLES}, install=${SYMUSIC_INSTALL}"
 )
