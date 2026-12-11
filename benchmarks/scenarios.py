@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import importlib.util
 import json
 import pickle
 import statistics
@@ -53,55 +54,57 @@ def scenario(name: str, reps: int):
     return register
 
 
-def _load(path: Path):
-    return symusic.Score(path)
+def _load(path: Path) -> symusic.Score[symusic.Tick]:
+    return symusic.Score.read_midi(path)
 
 
-@scenario("midi_parse_path", 3)
+@scenario("midi_parse_path", 10)
 def _():
-    return lambda: symusic.Score(PIANO)
+    return lambda: symusic.Score.read_midi(PIANO)
 
 
-@scenario("midi_parse_bytes", 3)
+@scenario("midi_parse_bytes", 10)
 def _():
     data = PIANO.read_bytes()
     return lambda: symusic.Score.from_midi(data)
 
 
-@scenario("midi_dump_bytes", 4)
+@scenario("midi_dump_bytes", 10)
 def _():
     score = _load(PIANO)
-    return lambda: score.dumps_midi()
+    return score.to_midi
 
 
-@scenario("abc_parse", 10)
-def _():
-    text = ABC.read_text(encoding="utf-8")
-    return lambda: symusic.Score.from_abc(text)
+if importlib.util.find_spec("symusic_abc") is not None:
+
+    @scenario("abc_parse", 10)
+    def _():
+        text = ABC.read_text(encoding="utf-8")
+        return lambda: symusic.Score.from_abc(text)
 
 
 @scenario("to_quarter", 100)
 def _():
     score = _load(PIANO)
-    return lambda: score.to("quarter")
+    return lambda: score.to(symusic.Quarter)
 
 
 @scenario("to_second", 60)
 def _():
     score = _load(PIANO)
-    return lambda: score.to("second")
+    return lambda: score.to(symusic.Second)
 
 
 @scenario("quarter_to_tick", 20)
 def _():
-    score = _load(PIANO).to("quarter")
-    return lambda: score.to("tick")
+    score = _load(PIANO).to(symusic.Quarter)
+    return lambda: score.to(symusic.Tick)
 
 
 @scenario("second_to_tick", 15)
 def _():
-    score = _load(PIANO).to("second")
-    return lambda: score.to("tick")
+    score = _load(PIANO).to(symusic.Second)
+    return lambda: score.to(symusic.Tick)
 
 
 @scenario("resample", 20)
@@ -110,10 +113,18 @@ def _():
     return lambda: score.resample(96)
 
 
-@scenario("shift_time", 100)
+@scenario("shift_time", 200)
 def _():
     score = _load(PIANO)
-    return lambda: score.shift_time(480)
+    delta = 480
+
+    def run():
+        nonlocal delta
+        score.shift_time(delta)
+        delta = -delta
+        return score
+
+    return run
 
 
 @scenario("clip", 100)
@@ -123,13 +134,11 @@ def _():
     return lambda: score.clip(end // 4, end)
 
 
-@scenario("trim", 100)
+@scenario("clip_cut", 100)
 def _():
     track = _load(PIANO).tracks[0]
     end = track.end() // 2
-    return lambda: track.trim(
-        end // 4, end, min_overlap=1, start_mode="truncate", end_mode="truncate"
-    )
+    return lambda: track.clip(end // 4, end, head="cut", tail="cut")
 
 
 @scenario("adjust_time", 20)
@@ -144,7 +153,13 @@ def _():
 @scenario("sort", 40)
 def _():
     score = _load(PIANO)
-    return lambda: score.sort(inplace=False)
+
+    def run():
+        cloned = score.copy()
+        cloned.sort()
+        return cloned
+
+    return run
 
 
 @scenario("track_shift_clip_sort", 2000)
@@ -153,32 +168,45 @@ def _():
     end = track.end() // 2
 
     def run():
-        shifted = track.shift_time(240)
-        clipped = shifted.clip(0, end)
-        return clipped.sort(inplace=False)
+        clipped = track.clip(0, end)
+        clipped.shift_time(240)
+        clipped.sort()
+        return clipped
 
     return run
 
 
-@scenario("notes_to_numpy", 60)
+@scenario("notes_to_numpy", 100)
 def _():
     notes = _load(PIANO).tracks[0].notes
-    return lambda: notes.numpy()
+    return notes.to_numpy
 
 
 @scenario("notes_from_numpy", 150)
 def _():
-    arrays = _load(PIANO).tracks[0].notes.numpy()
-    return lambda: symusic.Note.from_numpy(**arrays)
+    arrays = _load(PIANO).tracks[0].notes.to_numpy()
+    return lambda: symusic.EventList.from_numpy(symusic.Note, **arrays)
+
+
+@scenario("arrow_score_roundtrip", 60)
+def _():
+    score = _load(PIANO)
+    return lambda: symusic.Score.from_arrow(score)
+
+
+@scenario("notes_arrow_export", 120)
+def _():
+    score = _load(PIANO)
+    return lambda: score.notes_arrow().__arrow_c_array__()
 
 
 @scenario("pianoroll", 1)
 def _():
     score = _load(PIANO).resample(24)
-    return lambda: score.pianoroll(modes=["frame", "onset"], encode_velocity=True)
+    return lambda: score.pianoroll(modes=("frame", "onset"), encode_velocity=True)
 
 
-@scenario("pickle_roundtrip", 30)
+@scenario("pickle_roundtrip", 60)
 def _():
     score = _load(PIANO)
     return lambda: pickle.loads(pickle.dumps(score, protocol=pickle.HIGHEST_PROTOCOL))
