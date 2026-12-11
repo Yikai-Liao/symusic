@@ -63,9 +63,9 @@ private:
 };
 
 #ifdef _WIN32
-using FileStat = struct _stat64;
+using FileStat = struct ::_stat64;
 #else
-using FileStat = struct stat;
+using FileStat = struct ::stat;
 #endif
 
 int non_regular_file_error(const FileStat& st) {
@@ -84,9 +84,13 @@ int open_file(const std::filesystem::path& path, const bool for_write) {
 #ifdef _WIN32
     const int flags = for_write ? _O_WRONLY | _O_CREAT | _O_TRUNC : _O_RDONLY;
 #ifdef _MSC_VER
-#pragma warning(suppress : 4996)
+#pragma warning(push)
+#pragma warning(disable : 4996)
 #endif
     fd = ::_wopen(path.c_str(), flags | _O_BINARY | _O_NOINHERIT, _S_IREAD | _S_IWRITE);
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 #else
     const int flags = for_write ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY;
     do {

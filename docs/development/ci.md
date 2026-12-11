@@ -38,7 +38,7 @@ The `sanitize` job builds the Catch2 tests with the `asan-ubsan` preset (GCC, De
 
 ## Compatibility checks
 
-Every Monday at 08:00 UTC, or when a manual run enables `compatibility`, CI selects all lanes and adds Linux CPython 3.10/3.15 and PyPy 3.11, macOS CPython 3.15, and C++ tests on macOS and Windows. The daily checks remain, with coverage collected only there. External linkcheck runs in this mode; network failures do not delay ordinary PRs.
+Every Monday at 08:00 UTC, or when a manual run enables `compatibility`, CI selects all lanes and adds Linux CPython 3.10/3.15 and PyPy 3.11, macOS CPython 3.15, and C++ tests on macOS and Windows. The daily checks remain, with coverage collected only there. External linkcheck runs in this mode; network failures do not delay ordinary PRs. PyPy 3.11 and the 32-bit `windows-x86` wheel job install the `test-core` runtime dependencies (including `pretty_midi`) and skip `mypy`/`pyright`, whose binary wheels are not published for those targets; 64-bit CPython jobs still fail if either type checker is missing.
 
 ## Reproduce locally
 
