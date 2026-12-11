@@ -5,16 +5,42 @@ namespace symusic {
 namespace detail::arrow {
 namespace {
 
+constexpr std::size_t MAX_ARROW_INDEX = static_cast<std::size_t>(std::min<u64>(
+    static_cast<u64>(std::numeric_limits<i64>::max()),
+    static_cast<u64>(std::numeric_limits<std::size_t>::max())
+));
+
+[[nodiscard]] std::size_t checked_arrow_len(const i64 v, const char* what) {
+    if (v < 0 || static_cast<u64>(v) > MAX_ARROW_INDEX) {
+        throw std::invalid_argument(std::string("Invalid Arrow ") + what);
+    }
+    return static_cast<std::size_t>(v);
+}
+
+[[nodiscard]] std::pair<std::size_t, std::size_t> checked_col_bounds(const ArrowArray& col) {
+    if (col.null_count < -1) { throw std::invalid_argument("Invalid Arrow null_count"); }
+    const std::size_t off = checked_arrow_len(col.offset, "offset");
+    const std::size_t len = checked_arrow_len(col.length, "length");
+    if (len > MAX_ARROW_INDEX - off) {
+        throw std::invalid_argument("Arrow offset + length overflows index range");
+    }
+    return {off, len};
+}
+
+[[nodiscard]] bool bit_is_set(const u8* bm, const std::size_t bit) noexcept {
+    return ((static_cast<u32>(bm[bit >> 3u]) >> (bit & 7u)) & 1u) != 0u;
+}
+
 void check_no_nulls(
     const ArrowArray& col, const std::size_t off, const std::size_t len, const std::string_view name
 ) {
+    if (col.null_count < -1) { throw std::invalid_argument("Invalid Arrow null_count"); }
     if (len == 0) { return; }
     if (col.n_buffers >= 1 && col.buffers != nullptr && col.buffers[0] != nullptr
         && col.null_count != 0) {
         const auto* bm = static_cast<const u8*>(col.buffers[0]);
         for (std::size_t r = 0; r < len; ++r) {
-            const std::size_t bit = off + r;
-            if (((bm[bit >> 3] >> (bit & 7u)) & 1u) == 0u) {
+            if (!bit_is_set(bm, off + r)) {
                 throw std::invalid_argument(
                     "from_arrow does not accept null values in column '" + std::string(name) + "'"
                 );
@@ -45,7 +71,8 @@ void check_plain_column(
 }
 
 [[nodiscard]] std::size_t find_child(const ArrowSchema& s, const std::string_view wanted) {
-    if (s.n_children < 0 || (s.n_children > 0 && s.children == nullptr)) {
+    if (s.n_children < 0 || !std::in_range<std::size_t>(s.n_children)
+        || (s.n_children > 0 && s.children == nullptr)) {
         throw std::invalid_argument("Malformed Arrow struct schema");
     }
     std::optional<std::size_t> found;
@@ -72,12 +99,12 @@ void check_plain_column(
 [[nodiscard]] ArrowArray slice_child(
     const ArrowArray& child, const std::size_t off_add, const std::size_t len
 ) {
-    if (child.offset < 0 || child.length < 0
-        || off_add + len > static_cast<std::size_t>(child.length)) {
+    const auto [child_off, child_len] = checked_col_bounds(child);
+    if (off_add > child_len || len > child_len - off_add) {
         throw std::invalid_argument("Arrow slice exceeds child array bounds");
     }
     ArrowArray out = child;
-    out.offset     = child.offset + static_cast<i64>(off_add);
+    out.offset     = static_cast<i64>(child_off) + static_cast<i64>(off_add);
     out.length     = static_cast<i64>(len);
     out.release    = nullptr;
     return out;
@@ -86,8 +113,7 @@ void check_plain_column(
 void append_strings(
     vec<std::string>& out, const ArrowSchema& s, const ArrowArray& col, const std::string_view name
 ) {
-    const auto off = static_cast<std::size_t>(col.offset);
-    const auto len = static_cast<std::size_t>(col.length);
+    const auto [off, len] = checked_col_bounds(col);
     check_plain_column(s, col, off, len, name);
     if (len == 0) { return; }
     const std::string_view fmt(s.format ? s.format : "");
@@ -102,10 +128,13 @@ void append_strings(
         for (std::size_t r = 0; r < len; ++r) {
             const OffT lo = offs[off + r];
             const OffT hi = offs[off + r + 1];
-            if (lo < 0 || hi < lo || (hi > lo && chars == nullptr)) {
+            if (lo < 0 || hi < lo || !std::in_range<std::size_t>(hi)
+                || (hi > lo && chars == nullptr)) {
                 throw std::invalid_argument("Invalid Arrow utf8 offsets");
             }
-            const std::string_view sv(hi > lo ? chars + lo : "", static_cast<std::size_t>(hi - lo));
+            const auto             lo_sz = static_cast<std::size_t>(lo);
+            const auto             n_sz  = static_cast<std::size_t>(hi - lo);
+            const std::string_view sv(n_sz != 0 ? chars + lo_sz : "", n_sz);
             if (!is_valid_utf8(sv)) {
                 throw std::invalid_argument("Arrow text column contains invalid UTF-8");
             }
@@ -166,8 +195,7 @@ void append_strings(
 void append_bools(
     vec<bool>& out, const ArrowSchema& s, const ArrowArray& col, const std::string_view name
 ) {
-    const auto off = static_cast<std::size_t>(col.offset);
-    const auto len = static_cast<std::size_t>(col.length);
+    const auto [off, len] = checked_col_bounds(col);
     check_plain_column(s, col, off, len, name);
     if (len == 0) { return; }
     if (std::string_view(s.format ? s.format : "") != "b") {
@@ -178,10 +206,7 @@ void append_bools(
     }
     const auto* bits = static_cast<const u8*>(col.buffers[1]);
     out.reserve(out.size() + len);
-    for (std::size_t r = 0; r < len; ++r) {
-        const std::size_t bit = off + r;
-        out.push_back(((bits[bit >> 3] >> (bit & 7u)) & 1u) != 0u);
-    }
+    for (std::size_t r = 0; r < len; ++r) { out.push_back(bit_is_set(bits, off + r)); }
 }
 
 template<typename ValidFn, typename EmitFn>
@@ -193,8 +218,7 @@ void scan_int_buffer(
     ValidFn&&              is_valid,
     EmitFn&&               emit
 ) {
-    const auto off = static_cast<std::size_t>(col.offset);
-    const auto len = static_cast<std::size_t>(col.length);
+    const auto [off, len] = checked_col_bounds(col);
     if (len == 0) { return; }
     if (col.n_buffers < 2 || col.buffers == nullptr || col.buffers[1] == nullptr) {
         throw std::invalid_argument("Malformed Arrow integer buffer");
@@ -241,9 +265,8 @@ void visit_ints(
     const bool             is_tick_time,
     Fn&&                   fn
 ) {
-    check_plain_column(
-        s, col, static_cast<std::size_t>(col.offset), static_cast<std::size_t>(col.length), name
-    );
+    const auto [off, len] = checked_col_bounds(col);
+    check_plain_column(s, col, off, len, name);
     scan_int_buffer(
         s,
         col,
@@ -260,14 +283,13 @@ void visit_ints(
     if (s.dictionary != nullptr || col.dictionary != nullptr) {
         throw std::invalid_argument("Dictionary-encoded Arrow column 'channel' is not supported");
     }
-    const auto             off = static_cast<std::size_t>(col.offset);
-    const auto             len = static_cast<std::size_t>(col.length);
+    const auto [off, len] = checked_col_bounds(col);
     vec<std::optional<u8>> out(len, std::nullopt);
     if (len == 0 || std::string_view(s.format ? s.format : "") == "n") { return out; }
     const u8* bm = (col.n_buffers >= 1 && col.buffers != nullptr) ?
                        static_cast<const u8*>(col.buffers[0]) :
                        nullptr;
-    if (col.null_count != 0 && bm == nullptr) {
+    if (col.null_count > 0 && bm == nullptr) {
         throw std::invalid_argument("Malformed Arrow null bitmap in column 'channel'");
     }
     scan_int_buffer(
@@ -276,9 +298,7 @@ void visit_ints(
         "channel",
         false,
         [&](const std::size_t r) noexcept {
-            if (bm == nullptr || col.null_count == 0) { return true; }
-            const std::size_t bit = off + r;
-            return ((bm[bit >> 3] >> (bit & 7u)) & 1u) != 0u;
+            return bm == nullptr || col.null_count == 0 || bit_is_set(bm, off + r);
         },
         [&](const std::size_t r, const i64 v) { out[r] = checked_track_channel(v, drums[r]); }
     );
@@ -289,8 +309,7 @@ template<typename Fn>
 void visit_floats(
     const ArrowSchema& s, const ArrowArray& col, const std::string_view name, Fn&& fn
 ) {
-    const auto off = static_cast<std::size_t>(col.offset);
-    const auto len = static_cast<std::size_t>(col.length);
+    const auto [off, len] = checked_col_bounds(col);
     check_plain_column(s, col, off, len, name);
     if (len == 0) { return; }
     if (col.n_buffers < 2 || col.buffers == nullptr || col.buffers[1] == nullptr) {
@@ -325,10 +344,9 @@ void visit_floats(
         || la.n_buffers < 2 || la.buffers == nullptr || la.buffers[1] == nullptr) {
         throw std::invalid_argument("Arrow column '" + std::string(name) + "' must be a list");
     }
-    if (la.offset < 0 || la.length < 0 || row >= static_cast<std::size_t>(la.length)) {
-        throw std::invalid_argument("Arrow list row out of bounds");
-    }
-    const std::size_t idx = static_cast<std::size_t>(la.offset) + row;
+    const auto [la_off, la_len] = checked_col_bounds(la);
+    if (row >= la_len) { throw std::invalid_argument("Arrow list row out of bounds"); }
+    const std::size_t idx = la_off + row;
     check_no_nulls(la, idx, 1, name);
     i64 lo = 0;
     i64 hi = 0;
@@ -345,7 +363,9 @@ void visit_floats(
     return {
         *ls.children[0],
         slice_child(
-            *la.children[0], static_cast<std::size_t>(lo), static_cast<std::size_t>(hi - lo)
+            *la.children[0],
+            checked_arrow_len(lo, "list offset"),
+            checked_arrow_len(hi - lo, "list length")
         ),
     };
 }
@@ -382,20 +402,19 @@ template<TType T>
     const std::size_t i_mk  = find_child(root_s, "markers");
 
     const ArrowArray* target = nullptr;
-    std::size_t       rows   = 0;
     for (const ArrowArray& b : batches) {
-        if (b.length < 0 || b.offset < 0 || b.dictionary != nullptr) {
-            throw std::invalid_argument("Invalid Arrow batch");
-        }
-        if (b.length > 0) {
-            rows += static_cast<std::size_t>(b.length);
+        if (b.dictionary != nullptr) { throw std::invalid_argument("Invalid Arrow batch"); }
+        const auto [boff, blen] = checked_col_bounds(b);
+        (void)boff;
+        if (blen > 0) {
+            if (blen > 1 || target != nullptr) {
+                throw std::invalid_argument("Score.from_arrow expects a 1-row Score batch");
+            }
             target = &b;
         }
     }
-    if (rows != 1 || target == nullptr) {
-        throw std::invalid_argument(
-            "Score.from_arrow expects a 1-row Score batch, got " + std::to_string(rows) + " rows"
-        );
+    if (target == nullptr) {
+        throw std::invalid_argument("Score.from_arrow expects a 1-row Score batch, got 0 rows");
     }
     if (target->n_children != root_s.n_children || target->children == nullptr) {
         throw std::invalid_argument("Arrow Score batch child count mismatch");
@@ -571,16 +590,18 @@ vec<E> events_from_arrow(const ArrowSchema& schema, const std::span<const ArrowA
         std::tuple<vec<detail::EventField<E, I>>...> cols;
         std::size_t                                  total = 0;
         for (const ArrowArray& b : batches) {
-            if (b.length < 0 || b.offset < 0 || b.dictionary != nullptr) {
+            if (b.dictionary != nullptr) {
                 throw std::invalid_argument("Invalid Arrow batch length, offset, or dictionary");
             }
-            const auto blen = static_cast<std::size_t>(b.length);
-            const auto boff = static_cast<std::size_t>(b.offset);
+            const auto [boff, blen] = da::checked_col_bounds(b);
             da::check_no_nulls(b, boff, blen, "struct");
             if (b.n_children != schema.n_children || (blen > 0 && b.children == nullptr)) {
                 throw std::invalid_argument("Arrow batch child count does not match schema");
             }
             if (blen == 0) { continue; }
+            if (blen > std::numeric_limits<std::size_t>::max() - total) {
+                throw std::overflow_error("Arrow event stream exceeds size_t");
+            }
             total += blen;
             (
                 [&]() {

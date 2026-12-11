@@ -49,7 +49,7 @@ class Synthesizer(Protocol):
 def download_soundfont(
     name: SoundfontPresetName = "musescore_general_sf3",
     *,
-    cache_dir: os.PathLike[str] | None = None,
+    cache_dir: os.PathLike[str] | str | None = None,
     force: bool = False,
 ) -> Path: ...
 

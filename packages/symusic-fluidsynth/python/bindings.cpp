@@ -165,27 +165,36 @@ symusic::ArrowBatch extract_score_arrow(nb::handle source) {
         auto* raw
             = static_cast<ArrowArrayStream*>(PyCapsule_GetPointer(cap.ptr(), "arrow_array_stream"));
         symusic::UniqueArrowStream stream(std::exchange(*raw, ArrowArrayStream{}));
+        if (stream.value.get_schema == nullptr || stream.value.get_next == nullptr) {
+            throw std::invalid_argument("Malformed ArrowArrayStream callbacks");
+        }
         symusic::UniqueArrowSchema schema;
         if (stream.value.get_schema(&stream.value, &schema.value) != 0) {
             throw std::runtime_error("Arrow stream get_schema failed");
         }
         symusic::UniqueArrowArray chosen;
-        std::size_t               rows = 0;
         for (;;) {
             symusic::UniqueArrowArray batch;
             if (stream.value.get_next(&stream.value, &batch.value) != 0) {
                 throw std::runtime_error("Arrow stream get_next failed");
             }
             if (batch.value.release == nullptr) { break; }
+            if (batch.value.length < 0 || batch.value.offset < 0 || batch.value.null_count < -1
+                || batch.value.dictionary != nullptr) {
+                throw std::invalid_argument("Invalid Arrow batch in Score stream");
+            }
             if (batch.value.length > 0) {
-                rows += static_cast<std::size_t>(batch.value.length);
+                if (batch.value.length > 1 || chosen.value.release != nullptr) {
+                    throw std::invalid_argument(
+                        "FluidSynth.render expects a 1-row Arrow Score stream"
+                    );
+                }
                 chosen = std::move(batch);
             }
         }
-        if (rows != 1) {
+        if (chosen.value.release == nullptr) {
             throw std::invalid_argument(
-                "FluidSynth.render expects a 1-row Arrow Score stream, got " + std::to_string(rows)
-                + " rows"
+                "FluidSynth.render expects a 1-row Arrow Score stream, got 0 rows"
             );
         }
         return {std::move(schema), std::move(chosen)};
