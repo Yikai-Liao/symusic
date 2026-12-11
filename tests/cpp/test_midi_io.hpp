@@ -589,4 +589,20 @@ TEST_CASE(
     REQUIRE(ch9_reload.track_count() == 1);
     REQUIRE(ch9_reload.tracks[0].channel == u8{9});
     REQUIRE(ch9_reload.tracks[0].is_drum);
+
+    // Interleaved pinned and auto melodic tracks do not skip unpinned pool slots
+    Score<Tick> interleaved(480);
+    for (const auto [name, ch] : std::array<std::pair<const char*, std::optional<i64>>, 4>{
+             {{"Pin0A", 0}, {"Auto1", std::nullopt}, {"Pin0B", 0}, {"Auto2", std::nullopt}}
+         }) {
+        Track<Tick> tr(name, 0, false, ch);
+        tr.notes.emplace_back(0, 120, 60, 80);
+        interleaved.tracks.push_back(std::move(tr));
+    }
+    const auto il_reload = Score<Tick>::from_midi(interleaved.to_midi());
+    REQUIRE(il_reload.track_count() == 4);
+    REQUIRE(il_reload.tracks[0].channel == u8{0});
+    REQUIRE(il_reload.tracks[1].channel == u8{1});
+    REQUIRE(il_reload.tracks[2].channel == u8{0});
+    REQUIRE(il_reload.tracks[3].channel == u8{2});
 }

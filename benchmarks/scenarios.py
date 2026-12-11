@@ -168,8 +168,9 @@ def _():
     end = track.end() // 2
 
     def run():
-        clipped = track.clip(0, end)
-        clipped.shift_time(240)
+        shifted = track.copy()
+        shifted.shift_time(240)
+        clipped = shifted.clip(0, end)
         clipped.sort()
         return clipped
 

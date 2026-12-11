@@ -40,7 +40,7 @@ void throw_negative_duration_i64(const i64 value) {
     throw std::invalid_argument("duration must be non-negative, got " + std::to_string(value));
 }
 
-void throw_int_range_oom(const char* field_name, const i64 low, const i64 high) {
+void throw_int_range_too_large(const char* field_name, const i64 low, const i64 high) {
     throw std::invalid_argument(
         std::string(field_name) + " must be in [" + std::to_string(low) + ", "
         + std::to_string(high) + "]"

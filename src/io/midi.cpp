@@ -106,8 +106,10 @@ vec<u8> encode_midi_tick(const Score<Tick>& score) {
     for (std::size_t i = 0; i < n_tracks; ++i) {
         if (!uses_ch[i]) { continue; }
         const Track<Tick>& tr = score.tracks[i];
-        const u8 ch = tr.channel.value_or(tr.is_drum ? u8{9} : pool[melodic_idx++ % pool.size()]);
-        assigned[i] = ch;
+        const u8           ch = tr.channel.has_value() ?
+                                    *tr.channel :
+                                    (tr.is_drum ? u8{9} : pool[melodic_idx++ % pool.size()]);
+        assigned[i]           = ch;
         by_channel[ch].push_back(i);
     }
 
