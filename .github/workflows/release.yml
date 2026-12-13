@@ -12,10 +12,13 @@ permissions:
 
 jobs:
   build:
+    # Ignore companion-package releases (symusic-abc-v*, symusic-fluidsynth-v*).
+    if: startsWith(github.event.release.tag_name, 'v')
     uses: ./.github/workflows/wheels.yml
 
   publish:
     needs: build
+    if: startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     environment:
       name: pypi

@@ -1,0 +1,258 @@
+name: Companion Wheels
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Which companion package to build (all, symusic-abc, symusic-fluidsynth)
+        required: false
+        type: string
+        default: all
+      smoke:
+        description: Build only one platform per selected companion package
+        required: false
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Which companion package to build
+        required: false
+        type: choice
+        default: all
+        options:
+          - all
+          - symusic-abc
+          - symusic-fluidsynth
+      smoke:
+        description: Build only one platform per selected companion package
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.package || 'all' }}
+  cancel-in-progress: ${{ github.event_name != 'release' && !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  abc-sdist:
+    if: ${{ !inputs.smoke && (inputs.package == '' || inputs.package == 'all' || inputs.package == 'symusic-abc') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - name: Stage abcmidi sources
+        run: python3 .github/scripts/prepare_companion_sources.py abc
+      - name: Build sdist
+        run: uv build --sdist --out-dir dist-abc packages/symusic-abc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symusic-abc-sdist
+          path: dist-abc/*.tar.gz
+          retention-days: 7
+
+  abc-wheels:
+    if: ${{ !inputs.smoke && (inputs.package == '' || inputs.package == 'all' || inputs.package == 'symusic-abc') }}
+    name: abc-wheels (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: manylinux-x86_64, skip: "*-musllinux_*" }
+          - { os: ubuntu-latest, platform: musllinux-x86_64, skip: "*-manylinux_*" }
+          - { os: ubuntu-24.04-arm, platform: manylinux-aarch64, skip: "*-musllinux_*" }
+          - { os: ubuntu-24.04-arm, platform: musllinux-aarch64, skip: "*-manylinux_*" }
+          - { os: ubuntu-latest, platform: manylinux-riscv64, archs: riscv64, skip: "*-musllinux_*", qemu: true }
+          - { os: ubuntu-latest, platform: musllinux-riscv64, archs: riscv64, skip: "*-manylinux_*", qemu: true }
+          - { os: macos-15-intel, platform: macos-x86_64 }
+          - { os: macos-15, platform: macos-arm64 }
+          - { os: windows-latest, platform: windows-x64, msvc: x64 }
+          - { os: windows-2022, platform: windows-x86, msvc: x86, archs: x86 }
+          - { os: windows-11-arm, platform: windows-arm64, msvc: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Set up QEMU
+        if: matrix.qemu
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+        with:
+          platforms: riscv64
+      - name: MSVC developer shell
+        if: matrix.msvc
+        uses: bus1/cabuild/action/msdevshell@e22aba57d6e74891d059d66501b6b5aed8123c4d  # v1
+        with:
+          architecture: ${{ matrix.msvc }}
+      - name: Stage abcmidi sources
+        run: python3 .github/scripts/prepare_companion_sources.py abc
+        if: runner.os != 'Windows'
+      - name: Stage abcmidi sources (Windows)
+        run: python .github/scripts/prepare_companion_sources.py abc
+        if: runner.os == 'Windows'
+      - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+        with:
+          package-dir: packages/symusic-abc
+          output-dir: wheelhouse-abc
+        env:
+          CIBW_ARCHS: ${{ matrix.archs || 'native' }}
+          CIBW_SKIP: ${{ matrix.skip }}
+          CIBW_BEFORE_ALL_LINUX: command -v cmake >/dev/null 2>&1 || ! command -v apk >/dev/null 2>&1 || apk add --no-cache cmake
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symusic-abc-wheels-${{ matrix.platform }}
+          path: wheelhouse-abc/*.whl
+          retention-days: 7
+
+  fluidsynth-sdist:
+    if: ${{ !inputs.smoke && (inputs.package == '' || inputs.package == 'all' || inputs.package == 'symusic-fluidsynth') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - name: Build sdist
+        run: uv build --sdist --out-dir dist-fluidsynth packages/symusic-fluidsynth
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symusic-fluidsynth-sdist
+          path: dist-fluidsynth/*.tar.gz
+          retention-days: 7
+
+  fluidsynth-wheels:
+    if: ${{ !inputs.smoke && (inputs.package == '' || inputs.package == 'all' || inputs.package == 'symusic-fluidsynth') }}
+    name: fluidsynth-wheels (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: manylinux-x86_64, skip: "*-musllinux_*", linux_image: quay.io/pypa/manylinux_2_28_x86_64, docker_platform: linux/amd64 }
+          - { os: ubuntu-latest, platform: musllinux-x86_64, skip: "*-manylinux_*", linux_image: quay.io/pypa/musllinux_1_2_x86_64, docker_platform: linux/amd64 }
+          - { os: ubuntu-24.04-arm, platform: manylinux-aarch64, skip: "*-musllinux_*", linux_image: quay.io/pypa/manylinux_2_28_aarch64, docker_platform: linux/arm64 }
+          - { os: ubuntu-24.04-arm, platform: musllinux-aarch64, skip: "*-manylinux_*", linux_image: quay.io/pypa/musllinux_1_2_aarch64, docker_platform: linux/arm64 }
+          - { os: ubuntu-latest, platform: manylinux-riscv64, archs: riscv64, skip: "*-musllinux_*", qemu: true, linux_image: quay.io/pypa/manylinux_2_39_riscv64, docker_platform: linux/riscv64 }
+          - { os: ubuntu-latest, platform: musllinux-riscv64, archs: riscv64, skip: "*-manylinux_*", qemu: true, linux_image: quay.io/pypa/musllinux_1_2_riscv64, docker_platform: linux/riscv64 }
+          - { os: macos-15-intel, platform: macos-x86_64 }
+          - { os: macos-15, platform: macos-arm64 }
+          - { os: windows-latest, platform: windows-x64, msvc: x64 }
+          - { os: windows-2022, platform: windows-x86, msvc: x86, archs: x86 }
+          - { os: windows-11-arm, platform: windows-arm64, msvc: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Set up QEMU
+        if: matrix.qemu
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+        with:
+          platforms: riscv64
+      - name: MSVC developer shell
+        if: matrix.msvc
+        uses: bus1/cabuild/action/msdevshell@e22aba57d6e74891d059d66501b6b5aed8123c4d  # v1
+        with:
+          architecture: ${{ matrix.msvc }}
+      - name: Cache FluidSynth vendor archives
+        uses: actions/cache@v5
+        with:
+          path: .cache/fluidsynth-vendor
+          key: fluidsynth-vendor-${{ hashFiles('.github/scripts/prepare_companion_sources.py') }}
+      - name: Stage bundled FluidSynth sources
+        if: runner.os != 'Windows'
+        run: python3 .github/scripts/prepare_companion_sources.py fluidsynth --cache-dir .cache/fluidsynth-vendor
+      - name: Stage bundled FluidSynth sources (Windows)
+        if: runner.os == 'Windows'
+        run: python .github/scripts/prepare_companion_sources.py fluidsynth --cache-dir .cache/fluidsynth-vendor
+      - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+        with:
+          package-dir: packages/symusic-fluidsynth
+          output-dir: wheelhouse-fluidsynth
+        env:
+          CIBW_ARCHS: ${{ matrix.archs || 'native' }}
+          CIBW_SKIP: ${{ matrix.skip }}
+          CIBW_BEFORE_ALL_LINUX: bash {project}/_build_vendor/install_ccache.sh /usr/local && (command -v cmake >/dev/null 2>&1 || ! command -v apk >/dev/null 2>&1 || apk add --no-cache cmake)
+          CIBW_BEFORE_ALL_MACOS: brew install ccache
+          CIBW_CONFIG_SETTINGS: ${{ runner.os != 'Windows' && 'cmake.define.SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED=ON cmake.define.CMAKE_C_COMPILER_LAUNCHER=ccache cmake.define.CMAKE_CXX_COMPILER_LAUNCHER=ccache' || 'cmake.define.SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED=ON' }}
+          # Bundled libfluidsynth and libsndfile live side-by-side in
+          # symusic_fluidsynth/_vendor/fluidsynth with $ORIGIN RPATH and are
+          # loaded via dlopen(RTLD_LOCAL). Keep them in place during repair.
+          CIBW_REPAIR_WHEEL_COMMAND_LINUX: auditwheel repair --exclude libfluidsynth.so.3 --exclude libsndfile.so.1 -w {dest_dir} {wheel}
+          CIBW_REPAIR_WHEEL_COMMAND_MACOS: delocate-wheel --require-archs {delocate_archs} -w {dest_dir} -v --ignore-missing-dependencies {wheel}
+      - name: Smoke test Linux bundled wheels
+        if: matrix.linux_image
+        run: |
+          docker run --rm --platform "${{ matrix.docker_platform }}" \
+            -v "$PWD:/work:ro" \
+            "${{ matrix.linux_image }}" \
+            sh -eu -c '
+              for pytag in cp310-cp310 cp311-cp311 cp312-cp312 cp315-cp315; do
+                py="/opt/python/$pytag/bin/python"
+                [ -x "$py" ] || continue
+                venv="/tmp/smoke-fs-$pytag"
+                "$py" -m venv "$venv"
+                "$venv/bin/pip" install -q --no-deps --no-index --find-links /work/wheelhouse-fluidsynth symusic-fluidsynth
+                "$venv/bin/python" /work/.github/scripts/smoke_fluidsynth_wheel.py
+                rm -rf "$venv"
+              done
+            '
+      - name: Smoke test macOS / Windows bundled wheel
+        if: runner.os != 'Linux' && matrix.archs != 'x86'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.12"
+          activate-environment: true
+      - name: Run macOS / Windows bundled wheel smoke check
+        if: runner.os != 'Linux' && matrix.archs != 'x86'
+        shell: bash
+        run: |
+          uv pip install --no-deps --no-index --find-links wheelhouse-fluidsynth symusic-fluidsynth
+          python .github/scripts/smoke_fluidsynth_wheel.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symusic-fluidsynth-wheels-${{ matrix.platform }}
+          path: wheelhouse-fluidsynth/*.whl
+          retention-days: 7
+
+  smoke:
+    if: ${{ inputs.smoke }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Cache FluidSynth vendor archives
+        uses: actions/cache@v5
+        with:
+          path: .cache/fluidsynth-vendor
+          key: fluidsynth-vendor-${{ hashFiles('.github/scripts/prepare_companion_sources.py') }}
+      - name: Stage companion sources
+        run: |
+          python3 .github/scripts/prepare_companion_sources.py abc
+          python3 .github/scripts/prepare_companion_sources.py fluidsynth --cache-dir .cache/fluidsynth-vendor
+      - name: Build symusic-abc smoke wheel
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+        with:
+          package-dir: packages/symusic-abc
+          output-dir: wheelhouse-abc
+        env:
+          CIBW_BUILD: cp312-manylinux_x86_64
+      - name: Build symusic-fluidsynth bundled smoke wheel
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+        with:
+          package-dir: packages/symusic-fluidsynth
+          output-dir: wheelhouse-fluidsynth
+        env:
+          CIBW_BUILD: cp312-manylinux_x86_64
+          CIBW_CONFIG_SETTINGS: cmake.define.SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED=ON
+          CIBW_REPAIR_WHEEL_COMMAND_LINUX: auditwheel repair --exclude libfluidsynth.so.3 --exclude libsndfile.so.1 -w {dest_dir} {wheel}
+      - name: Smoke test bundled symusic-fluidsynth wheel
+        run: |
+          docker run --rm -v "$PWD:/work:ro" quay.io/pypa/manylinux_2_28_x86_64 sh -eu -c '
+            /opt/python/cp312-cp312/bin/python -m venv /tmp/smoke-fs
+            /tmp/smoke-fs/bin/pip install -q --no-deps --no-index --find-links /work/wheelhouse-fluidsynth symusic-fluidsynth
+            /tmp/smoke-fs/bin/python /work/.github/scripts/smoke_fluidsynth_wheel.py
+          '

@@ -46,9 +46,34 @@ Issues = "https://github.com/Yikai-Liao/symusic/issues"
 [tool.scikit-build]
 cmake.version = ">=3.21"
 ninja.version = ">=1.11"
+build-dir = "build/{wheel_tag}"
 wheel.packages = ["src/symusic_abc"]
 wheel.platlib = true
 wheel.py-api = "py3"
+sdist.include = ["third_party/abcmidi/**"]
+sdist.exclude = ["tests/"]
+
+[tool.cibuildwheel]
+# wheel.py-api = "py3" produces a single py3-none-<platform> wheel per OS/arch
+# that serves every Python 3.10+ and PyPy interpreter.
+build = "cp312-*"
+build-verbosity = 1
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+manylinux-riscv64-image = "manylinux_2_39"
+musllinux-x86_64-image = "musllinux_1_2"
+musllinux-aarch64-image = "musllinux_1_2"
+musllinux-riscv64-image = "musllinux_1_2"
+test-extras = ["test"]
+test-command = "cd {project} && pytest tests -p no:cacheprovider"
+
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "13.0"
+
+[tool.cibuildwheel.windows]
+environment = { CMAKE_GENERATOR = "Ninja" }
+test-command = "cd /d {project} && pytest tests -p no:cacheprovider"
+repair-wheel-command = ""
 
 [tool.pytest.ini_options]
 minversion = "7.0"

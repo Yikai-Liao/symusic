@@ -14,6 +14,7 @@ import check_action_pins
 import check_pr_title
 import ci_changes
 import cross_wheels
+import prepare_companion_sources
 
 
 @pytest.mark.parametrize(
@@ -30,9 +31,12 @@ import cross_wheels
         (["bindings/python/CMakeLists.txt"], {"python", "wheels"}),
         (["bindings/python/src/module.cpp"], {"python"}),
         (["bindings/python/python/symusic/__init__.py"], {"python"}),
-        (["packages/symusic-fluidsynth/src/fluid_synth.cpp"], set()),
+        (["packages/symusic-fluidsynth/src/fluid_synth.cpp"], {"packages"}),
+        (["packages/symusic-abc/csrc/memfs.c"], {"packages"}),
+        (["tests/test_abc.py"], {"python", "packages"}),
+        (["tests/test_synth.py"], {"python", "packages"}),
         (["skills/symusic/references/files.md"], {"python", "docs", "wheels"}),
-        (["src/score.cpp"], {"python", "cpp"}),
+        (["src/score.cpp"], {"python", "cpp", "packages"}),
         (["CMakeLists.txt"], set(ci_changes.LANES)),
         (["CMakePresets.json"], set(ci_changes.LANES)),
         (["tests/cpp/consumers/main.cpp"], {"cpp"}),
@@ -223,3 +227,44 @@ def test_stub_literals(literal: str) -> None:
     host = f"def render(name: str = {literal!r}) -> None: ..."
     target = host.replace(", ", ",")
     assert cross_wheels.stub_api(host) != cross_wheels.stub_api(target)
+
+
+def test_prepare_abc_copies_without_git(tmp_path: Path) -> None:
+    abc_src = tmp_path / "3rdparty" / "abcmidi"
+    (abc_src / ".git").mkdir(parents=True)
+    (abc_src / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    (abc_src / "parseabc.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "packages" / "symusic-abc").mkdir(parents=True)
+
+    dest = prepare_companion_sources.prepare_abc(tmp_path)
+    assert (dest / "parseabc.c").is_file()
+    assert not (dest / ".git").exists()
+
+    prepare_companion_sources.clean_staged(tmp_path)
+    assert not (tmp_path / "packages" / "symusic-abc" / "third_party").exists()
+
+
+def test_extract_strip_top_and_sha_check(tmp_path: Path) -> None:
+    import hashlib
+    import tarfile
+
+    payload_dir = tmp_path / "upstream-1.0"
+    payload_dir.mkdir()
+    (payload_dir / "LICENSE").write_text("LGPL\n")
+    tar_path = tmp_path / "upstream.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tf:
+        tf.add(payload_dir, arcname="upstream-1.0")
+
+    dest = tmp_path / "out" / "pkg"
+    prepare_companion_sources.extract_strip_top(tar_path, dest)
+    assert (dest / "LICENSE").read_text() == "LGPL\n"
+
+    expected = hashlib.sha256(tar_path.read_bytes()).hexdigest()
+    archive = prepare_companion_sources.SourceArchive(
+        name="upstream.tar.gz",
+        url="https://example.invalid/upstream.tar.gz",
+        sha256=expected,
+        dest_rel="vendor/pkg",
+    )
+    cached = prepare_companion_sources.download_archive(archive, tmp_path)
+    assert cached == tar_path

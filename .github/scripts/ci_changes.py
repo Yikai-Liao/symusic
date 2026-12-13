@@ -17,9 +17,9 @@ import json
 import subprocess
 import sys
 
-LANES = ("python", "cpp", "docs", "wheels")
+LANES = ("python", "cpp", "docs", "wheels", "packages")
 ALL = frozenset(LANES)
-CORE = frozenset({"python", "cpp"})
+CORE = frozenset({"python", "cpp", "packages"})
 
 PYTHON_BASELINE = (
     {"os": "ubuntu-latest", "python": "3.12", "coverage": True},
@@ -58,12 +58,13 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     ("pyproject.toml", frozenset({"python", "wheels"})),
     ("scripts/update_submodules.py", frozenset()),
     ("scripts/*", frozenset({"python", "wheels"})),
-    # Companion packages have no CI lane yet; the lint job still checks them.
-    ("packages/*", frozenset()),
+    ("packages/*", frozenset({"packages"})),
     # pytest runs the guide pages' examples, the site includes them and the
     # wheel bundles them. This rule must precede "*.md", which would otherwise
     # match them.
     ("skills/*", frozenset({"python", "docs", "wheels"})),
+    ("tests/test_abc.py", frozenset({"python", "packages"})),
+    ("tests/test_synth.py", frozenset({"python", "packages"})),
     ("tests/*", frozenset({"python"})),
     ("docs/*", frozenset({"docs"})),
     ("readthedocs.yml", frozenset({"docs"})),

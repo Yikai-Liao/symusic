@@ -19,6 +19,11 @@ if(SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED AND CMAKE_VERSION VERSION_LESS 3.25)
     message(FATAL_ERROR "SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED requires CMake 3.25 or newer (found ${CMAKE_VERSION}).")
 endif()
 
+if(NOT EXISTS "${SYMUSIC_SOURCE_DIR}/CMakeLists.txt"
+   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/_build_vendor/symusic/CMakeLists.txt")
+    set(SYMUSIC_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/_build_vendor/symusic")
+endif()
+
 if(SYMUSIC_FLUIDSYNTH_INSTALL)
     find_package(symusic CONFIG REQUIRED)
 elseif(NOT TARGET symusic::symusic)
@@ -90,6 +95,12 @@ if(SYMUSIC_FLUIDSYNTH_BUILD_PYTHON)
             "${CMAKE_CURRENT_BINARY_DIR}/nanobind"
             EXCLUDE_FROM_ALL
         )
+    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/_build_vendor/nanobind/CMakeLists.txt")
+        add_subdirectory(
+            "${CMAKE_CURRENT_SOURCE_DIR}/_build_vendor/nanobind"
+            "${CMAKE_CURRENT_BINARY_DIR}/nanobind"
+            EXCLUDE_FROM_ALL
+        )
     else()
         execute_process(
             COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
@@ -105,7 +116,9 @@ if(SYMUSIC_FLUIDSYNTH_BUILD_PYTHON)
     endif()
 
     set(_nb_extra_args)
-    if(Python_VERSION VERSION_GREATER_EQUAL 3.12 AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Emscripten")
+    if(Python_VERSION VERSION_GREATER_EQUAL 3.12
+       AND Python_INTERPRETER_ID STREQUAL "Python"
+       AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Emscripten")
         list(APPEND _nb_extra_args STABLE_ABI)
     endif()
 

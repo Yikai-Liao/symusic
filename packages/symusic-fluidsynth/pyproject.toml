@@ -48,14 +48,42 @@ Repository = "https://github.com/Yikai-Liao/symusic.git"
 Issues = "https://github.com/Yikai-Liao/symusic/issues"
 
 [tool.scikit-build]
-cmake.version = ">=3.21"
+cmake.version = ">=3.25"
 ninja.version = ">=1.11"
+build-dir = "build/{wheel_tag}"
 wheel.packages = ["python/symusic_fluidsynth"]
 wheel.py-api = "cp312"
+sdist.exclude = ["_build_vendor/", "tests/"]
 
 [tool.scikit-build.cmake.define]
 SYMUSIC_FLUIDSYNTH_BUILD_PYTHON = "ON"
 SYMUSIC_FLUIDSYNTH_INSTALL = "OFF"
+
+[tool.cibuildwheel]
+# CPython 3.10 and 3.11 get dedicated wheels; 3.12+ share one cp312-abi3 wheel.
+build = "cp310-* cp311-* cp312-*"
+build-verbosity = 1
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+manylinux-riscv64-image = "manylinux_2_39"
+musllinux-x86_64-image = "musllinux_1_2"
+musllinux-aarch64-image = "musllinux_1_2"
+musllinux-riscv64-image = "musllinux_1_2"
+# Bundled wheels are smoke-tested outside cibuildwheel so they do not depend on
+# symusic 0.7.0rc* already being published on PyPI.
+test-skip = "*"
+
+[tool.cibuildwheel.config-settings]
+"cmake.define.SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED" = "ON"
+
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "13.0"
+
+[tool.cibuildwheel.windows]
+environment = { CMAKE_GENERATOR = "Ninja" }
+# Bundled libfluidsynth-3.dll and sndfile.dll live in symusic_fluidsynth/_vendor/fluidsynth
+# and are loaded via LoadLibraryExW(LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR).
+repair-wheel-command = ""
 
 [tool.pytest.ini_options]
 minversion = "7.0"
