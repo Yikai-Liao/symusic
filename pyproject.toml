@@ -105,9 +105,10 @@ CMAKE_INTERPROCEDURAL_OPTIMIZATION = "ON"
 fluidsynth = ["symusic-fluidsynth>=0.1.0rc0,<0.2"]
 abc = ["symusic-abc>=0.1.0rc0,<0.2"]
 all = ["symusic[fluidsynth,abc]"]
-# Pure-Python runtime test suite; used directly on 32-bit win32 (where WOW64
-# reports platform_machine == 'AMD64') and via `test` on PyPy, since psutil
-# and nodejs-wheel-binaries publish no win32 or PyPy wheels.
+# Pure-Python runtime test suite; selected directly on 32-bit win32 (where
+# WOW64 reports platform_machine == 'AMD64' and nodejs-wheel-binaries has no
+# win32 wheel) and reached via `test` on PyPy, whose CPython-only markers
+# omit psutil (no PyPy wheel) as well as mypy and pyright[nodejs].
 test-core = [
     "pytest",
     "pytest-cov",
