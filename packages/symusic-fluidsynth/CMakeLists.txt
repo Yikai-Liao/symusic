@@ -85,7 +85,8 @@ else()
 endif()
 
 if(SYMUSIC_FLUIDSYNTH_BUILD_PYTHON)
-    find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
+    find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module
+        OPTIONAL_COMPONENTS Development.SABIModule)
 
     if(SYMUSIC_FLUIDSYNTH_NANOBIND_DIR AND EXISTS "${SYMUSIC_FLUIDSYNTH_NANOBIND_DIR}/CMakeLists.txt")
         add_subdirectory("${SYMUSIC_FLUIDSYNTH_NANOBIND_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/nanobind" EXCLUDE_FROM_ALL)
@@ -124,11 +125,22 @@ if(SYMUSIC_FLUIDSYNTH_BUILD_PYTHON)
 
     nanobind_add_module(
         _core
+        NB_STATIC
         ${_nb_extra_args}
         python/bindings.cpp
     )
     target_link_libraries(_core PRIVATE symusic_fluidsynth)
     set_target_properties(_core PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+
+    # nanobind v3.1.0 headers use stdio declarations without including <cstdio>;
+    # libc++ does not provide them transitively under limited-API builds.
+    get_target_property(_fs_nb_libraries _core LINK_LIBRARIES)
+    list(FILTER _fs_nb_libraries INCLUDE REGEX "^nanobind-static($|-)")
+    foreach(_fs_nb_target IN ITEMS _core ${_fs_nb_libraries})
+        target_compile_options(${_fs_nb_target} PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/FIcstdio,SHELL:-include Python.h -include cstdio>>"
+        )
+    endforeach()
 
     if(APPLE)
         set_target_properties(_core PROPERTIES INSTALL_RPATH "@loader_path;@loader_path/_vendor/fluidsynth")
