@@ -142,13 +142,17 @@ build = "cp310-* cp311-* cp312-* cp313-* cp314-* cp315-* pp311-manylinux_x86_64 
 enable = ["pypy"]
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
+manylinux-riscv64-image = "manylinux_2_39"
 musllinux-x86_64-image = "musllinux_1_2"
 musllinux-aarch64-image = "musllinux_1_2"
+musllinux-riscv64-image = "musllinux_1_2"
 test-extras = ["test"]
 test-command = "cd {project} && pytest tests -n auto -p no:cacheprovider"
-# NumPy has no PyPy wheels, so testing would build it from source; the CI
-# python lane tests PyPy instead.
-test-skip = "pp*"
+# NumPy has no PyPy, musllinux-riscv64, or CPython 3.15 manylinux-riscv64
+# wheels. On manylinux-riscv64, cp310/cp311/cp312 run the full runtime suite
+# against RISE's riscv64 NumPy index; cp313-cp315 reuse the cp312-abi3 wheel
+# and are verified with the no-NumPy smoke check under QEMU alongside musllinux.
+test-skip = "pp* *-musllinux_riscv64 cp313-manylinux_riscv64 cp314-manylinux_riscv64 cp315-manylinux_riscv64"
 
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "13.0"

@@ -7,6 +7,7 @@ arch="$(uname -m)"
 case "$arch" in
     x86_64) checksum=e4583fd653b794a480b9915358679a75cdd7a7010dd865eaf4cbdc61e665a3f0 ;;
     aarch64) checksum=4b0ecece7929cbaf548ff1ab9a24074b240132ab8176bc3865a27d88c457a0d8 ;;
+    riscv64) checksum=a62d5f79037a970b149bcf7156e2c6ebf1aa7bbc082be7b273d2711d93a52486 ;;
     *) echo "Unsupported ccache host architecture: $arch" >&2; exit 1 ;;
 esac
 

@@ -38,7 +38,7 @@ The `sanitize` job builds the Catch2 tests with the `asan-ubsan` preset (GCC, De
 
 ## Compatibility checks
 
-Every Monday at 08:00 UTC, or when a manual run enables `compatibility`, CI selects all lanes and adds Linux CPython 3.10/3.15 and PyPy 3.11, macOS CPython 3.15, and C++ tests on macOS and Windows. The daily checks remain, with coverage collected only there. External linkcheck runs in this mode; network failures do not delay ordinary PRs. The 32-bit `windows-x86` wheel job selects `test-core` directly (omitting `psutil`, `mypy`, and `pyright[nodejs]`, which has no `win32` Node.js wheel), while the PyPy 3.11 compatibility job installs `test`, whose CPython-only markers omit `psutil`, `mypy`, and `pyright[nodejs]` and leave the same `test-core` runtime dependencies (including `pretty_midi`). Both jobs skip missing type checkers; 64-bit CPython jobs still fail if either type checker is missing.
+Every Monday at 08:00 UTC, or when a manual run enables `compatibility`, CI selects all lanes and adds Linux CPython 3.10/3.15 and PyPy 3.11, macOS CPython 3.15, and C++ tests on macOS and Windows. The daily checks remain, with coverage collected only there. External linkcheck runs in this mode; network failures do not delay ordinary PRs. The 32-bit `windows-x86` and `linux-riscv64` wheel jobs select `test-core` directly (omitting `psutil`, `mypy`, and `pyright[nodejs]`, which has no `win32` or `riscv64` Node.js wheel), while the PyPy 3.11 compatibility job installs `test`, whose CPython-only markers omit `psutil`, `mypy`, and `pyright[nodejs]` and leave the same `test-core` runtime dependencies (including `pretty_midi`). Those targets skip missing type checkers; 64-bit x86_64/arm64 CPython jobs still fail if either type checker is missing.
 
 ## Reproduce locally
 
@@ -55,7 +55,7 @@ The test lanes use the commands in [CONTRIBUTING.md](../CONTRIBUTING.md#validate
 
 Packaging changes build a single wheel in PRs, so the [release steps](../CONTRIBUTING.md#releasing) start with a manual full **Wheels** run and a manual **CI** run with `compatibility` enabled.
 
-The full build keeps every interpreter for one platform in the same job. It builds separate wheels for CPython 3.10/3.11 and supported PyPy targets, then builds one `cp312-abi3` wheel and reuses it for tests on 3.13, 3.14 and 3.15. Splitting those interpreters into separate jobs would lose reuse.
+The full build keeps every interpreter for one platform in the same job. It builds separate wheels for CPython 3.10/3.11 and supported PyPy targets, then builds one `cp312-abi3` wheel and reuses it for tests on 3.13, 3.14 and 3.15. Splitting those interpreters into separate jobs would lose reuse. Linux `riscv64` jobs (`manylinux_2_39` and `musllinux_1_2`) run under QEMU on `ubuntu-latest`: `manylinux-riscv64` runs the runtime pytest suite on CPython 3.10, 3.11 and 3.12 against RISE's `riscv64` NumPy wheel index, and both `riscv64` jobs verify every produced wheel (including `cp312-abi3` on CPython 3.15) with a no-NumPy container smoke test.
 
 ## Compiler caches
 

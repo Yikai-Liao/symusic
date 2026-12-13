@@ -5,7 +5,7 @@ Each entry starts with the error message or symptom and links to the page that e
 ## Installing and optional extras
 
 - **`pip install symusic` compiles from source.** No wheel matches the interpreter or platform; [quickstart.md](quickstart.md#install) lists the published wheels. The source build needs a C++20 compiler.
-- **`RuntimeWarning` about the GIL on import.** Free-threaded CPython builds (`3.13t`, `3.14t`) are not supported. Use a regular CPython build.
+- **`RuntimeWarning` about the GIL on import.** Free-threaded CPython builds (`3.13t`, `3.14t`, `3.15t`) are not supported. Use a regular CPython build.
 - **`ImportError` calling `FluidSynth` or `Score.read_abc` / `write_abc`.** Synthesis and ABC notation live in optional companion packages; install `pip install "symusic[fluidsynth]"` or `pip install "symusic[abc]"`. See [quickstart.md](quickstart.md#install).
 
 ## Loading and saving files

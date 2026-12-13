@@ -19,7 +19,7 @@ uv tool install prek && prek install   # git hooks from prek.toml
 
 The hooks format C++ with [clice](https://github.com/clice-io/clice), which must be on `PATH`: download a release, or on Linux x86_64 run `.github/scripts/install_clice.sh` and add the directory it prints to `PATH`.
 
-Use a regular CPython build. Free-threaded builds (`3.13t`, `3.14t`) are not supported yet: importing the extension emits a GIL `RuntimeWarning`, which pytest turns into an error. The compiler must support C++20 (GCC 11+, Clang 15+ or MSVC 2022). On Windows, run from a Visual Studio Developer shell so `pip install .` uses Ninja and MSVC.
+Use a regular CPython build. Free-threaded builds (`3.13t`, `3.14t`, `3.15t`) are not supported yet: importing the extension emits a GIL `RuntimeWarning`, which pytest turns into an error. The compiler must support C++20 (GCC 11+, Clang 15+ or MSVC 2022). On Windows, run from a Visual Studio Developer shell so `pip install .` uses Ninja and MSVC.
 
 ## Build
 
