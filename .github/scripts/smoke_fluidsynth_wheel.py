@@ -126,8 +126,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         sf2 = Path(tmp) / "smoke.sf2"
         _write_minimal_sf2(sf2)
-        with FluidSynth(sf2, sample_rate=44100) as synth:
-            assert synth.sample_rate == 44100
+        synth = FluidSynth(sf2, sample_rate=44100)
+        assert synth.sample_rate == 44100
+        assert synth.soundfont == sf2
+        del synth
 
     print(
         f"fluidsynth wheel smoke ok: symusic-fluidsynth "
