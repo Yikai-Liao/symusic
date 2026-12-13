@@ -24,7 +24,7 @@ def test_generated_types(checker: str, valid: bool) -> None:
         or sys.maxsize <= 2**32
         or platform.machine().lower() == "riscv64"
     ) and importlib.util.find_spec(checker) is None:
-        pytest.skip(f"{checker} is not installed under test-core")
+        pytest.skip(f"{checker} is not installed on this target")
     case = CASES / ("valid.py" if valid else "invalid.py")
     args = [sys.executable, "-m", checker]
     if checker == "mypy":

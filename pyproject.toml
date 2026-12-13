@@ -72,7 +72,7 @@ sdist.exclude = [
     "AGENTS.md", "CLAUDE.md", "CMakePresets.json", "CONTRIBUTING.md", "ROADMAP.md",
     "build_docs_with_pagefind.sh", "clice.toml", "pagefind.yml", "paseo.json", "prek.toml", "readthedocs.yml",
     "/benchmarks/", "/conformance/", "/examples/", "/packages/", "/scripts/",
-    "/3rdparty/Catch2/", "/3rdparty/abcmidi/", "/3rdparty/nanobench/",
+    "/3rdparty/Catch2/", "/3rdparty/abcmidi/", "/3rdparty/nanobench/", "/3rdparty/pyvec/assets/",
     "bench/", "doc/", "docs/", "test/", "tests/",
 ]
 

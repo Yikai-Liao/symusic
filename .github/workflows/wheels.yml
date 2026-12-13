@@ -139,7 +139,15 @@ jobs:
         with:
           submodules: recursive
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.12"
       - run: uv build --sdist
+      - name: Verify sdist builds a working wheel
+        run: |
+          uv venv "$RUNNER_TEMP/sdist-venv"
+          uv pip install --python "$RUNNER_TEMP/sdist-venv/bin/python" dist/*.tar.gz \
+            -C cmake.define.CMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF
+          "$RUNNER_TEMP/sdist-venv/bin/python" -c "import symusic; s = symusic.Score(); s.tracks.append(symusic.Track(notes=[symusic.Note(0, 480, 60, 100)])); assert symusic.Score.from_midi(s.to_midi()).tracks[0].notes[0].pitch == 60"
       - uses: actions/upload-artifact@v7
         with:
           name: sdist
