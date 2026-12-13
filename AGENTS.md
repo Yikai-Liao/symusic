@@ -35,7 +35,7 @@ prek run --all-files                                   # needs clice on PATH
 ```
 
 - Reinstall after any change to `src/`, `include/` or `bindings/python/`; tests import the installed package and its generated `_core.pyi`.
-- Use a regular CPython. Free-threaded builds (`3.13t`, `3.14t`) fail `tests/test_abc.py` with a GIL `RuntimeWarning` that pytest turns into an error; `uv venv` may pick one by default, so pass `-p 3.12`.
+- Use a regular CPython. Free-threaded builds (`3.13t`, `3.14t`, `3.15t`) are not supported yet and raise a GIL `RuntimeWarning` when importing the extension (which pytest turns into an error); `uv venv` may pick one by default, so pass `-p 3.12`.
 - Keep build directories outside the source tree, except `build/`, which Git ignores: the CMake presets build under `build/<preset>`, and `clice lint` uses the compilation database in `build/`.
 
 ## Always preserve
