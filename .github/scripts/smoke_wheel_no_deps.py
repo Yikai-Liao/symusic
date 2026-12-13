@@ -52,10 +52,7 @@ def main() -> int:
     skill_dir = symusic.skill.path()
     assert (skill_dir / "SKILL.md").is_file()
 
-    print(
-        f"smoke ok: symusic {symusic.__version__} on "
-        f"Python {sys.version.split()[0]}"
-    )
+    print(f"smoke ok: symusic {symusic.__version__} on Python {sys.version.split()[0]}")
     return 0
 
 
