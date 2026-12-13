@@ -27,6 +27,7 @@ set(INSTALL_CMAKE_PACKAGE_MODULE OFF)
 # libvorbis v1.3.7 predates the minimum policy version accepted by CMake 4.
 # Scope the policy to this dependency.
 block()
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
     set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
     set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
     set(CMAKE_POLICY_DEFAULT_CMP0042 NEW)
