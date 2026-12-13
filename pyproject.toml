@@ -107,8 +107,8 @@ abc = ["symusic-abc>=0.1.0rc0,<0.2"]
 all = ["symusic[fluidsynth,abc]"]
 # Pure-Python runtime test suite; selected directly on 32-bit win32 (where
 # WOW64 reports platform_machine == 'AMD64' and nodejs-wheel-binaries has no
-# win32 wheel) and reached via `test` on PyPy, whose CPython-only markers
-# omit psutil (no PyPy wheel) as well as mypy and pyright[nodejs].
+# win32 wheel), and reached via `test` on PyPy and Linux riscv64 via markers
+# that omit psutil, mypy, and pyright[nodejs] where those wheels are unavailable.
 test-core = [
     "pytest",
     "pytest-cov",
@@ -118,9 +118,9 @@ test-core = [
 ]
 test = [
     "symusic[test-core]",
-    "psutil; implementation_name == 'cpython'",
-    "mypy; implementation_name == 'cpython'",
-    "pyright[nodejs]; implementation_name == 'cpython'",
+    "psutil; implementation_name == 'cpython' and platform_machine != 'riscv64'",
+    "mypy; implementation_name == 'cpython' and platform_machine != 'riscv64'",
+    "pyright[nodejs]; implementation_name == 'cpython' and platform_machine != 'riscv64'",
 ]
 
 [tool.pytest.ini_options]
@@ -142,13 +142,16 @@ build = "cp310-* cp311-* cp312-* cp313-* cp314-* cp315-* pp311-manylinux_x86_64 
 enable = ["pypy"]
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
+manylinux-riscv64-image = "manylinux_2_39"
 musllinux-x86_64-image = "musllinux_1_2"
 musllinux-aarch64-image = "musllinux_1_2"
+musllinux-riscv64-image = "musllinux_1_2"
 test-extras = ["test"]
 test-command = "cd {project} && pytest tests -n auto -p no:cacheprovider"
-# NumPy has no PyPy wheels, so testing would build it from source; the CI
-# python lane tests PyPy instead.
-test-skip = "pp*"
+# NumPy has no PyPy or musllinux-riscv64 wheels, and manylinux-riscv64 tests
+# install NumPy specifically from RISE's riscv64 index inside wheels.yml so
+# that extra index is never exposed to other test dependencies.
+test-skip = "pp* *-manylinux_riscv64 *-musllinux_riscv64"
 
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "13.0"

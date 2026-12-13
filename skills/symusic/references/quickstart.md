@@ -15,10 +15,10 @@ pip install "symusic[abc]"          # ABC notation via abcmidi (GPL-2.0-or-later
 
 Wheels are published for:
 
-- CPython 3.10 and later on Linux (manylinux and musllinux, x86_64 and aarch64), macOS 13 or later (x86_64 and arm64) and Windows (x64, x86 and ARM64). CPython 3.10 and 3.11 get one wheel each; from 3.12 on, one stable-ABI (`abi3`) wheel serves every later version.
+- CPython 3.10 and later on Linux (manylinux and musllinux: x86_64, aarch64 and riscv64), macOS 13 or later (x86_64 and arm64) and Windows (x64, x86 and ARM64). CPython 3.10 and 3.11 get one wheel each; from 3.12 on, one stable-ABI (`abi3`) wheel serves every later version.
 - PyPy 3.11 on manylinux x86_64 and macOS.
 
-Free-threaded CPython builds (`3.13t`, `3.14t`) are not supported. Elsewhere pip builds from the source distribution, which needs a C++20 compiler; pip fetches CMake and Ninja if they are missing.
+Free-threaded CPython builds (`3.13t`, `3.14t`, `3.15t`) are not supported. Elsewhere pip builds from the source distribution, which needs a C++20 compiler; pip fetches CMake and Ninja if they are missing.
 
 ## Command line
 

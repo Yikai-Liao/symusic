@@ -9,7 +9,7 @@ Planned work and accepted debt after 0.7. Remove an item when the change that re
 
 ## Toolchain and static analysis
 
-- **Free-threaded Python.** Importing the extension on `3.13t`/`3.14t` re-enables the GIL with a `RuntimeWarning`. Supporting free-threaded builds requires per-container locking and auditing shared `PyVec` state.
+- **Free-threaded Python.** Importing the extension on `3.13t`/`3.14t`/`3.15t` re-enables the GIL with a `RuntimeWarning`. Supporting free-threaded builds requires per-container locking and auditing shared `PyVec` state.
 - **nanobind `<cstdio>` workaround.** `bindings/python/CMakeLists.txt` force-includes `<cstdio>` because nanobind v3.1.0 omits it under libc++ limited-API builds. Remove once nanobind tags a release containing upstream commit `942e75d`.
 - **Cross-compiled release wheels.** Integrate verified `xclang` targets into `release.yml`, retain native builders for interpreter/platform combinations the experiment does not cover, and extend that coverage before retiring native builders.
 - **Sphinx 9.** `docs/requirements.txt` pins `sphinx==7.4.7` and `docutils<0.21`; check `myst-parser` and `furo` compatibility, raise the pins and keep `-W` passing.

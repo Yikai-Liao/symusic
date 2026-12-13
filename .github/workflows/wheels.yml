@@ -73,15 +73,22 @@ jobs:
           - { os: ubuntu-latest, platform: musllinux-x86_64, skip: "*-manylinux_*" }
           - { os: ubuntu-24.04-arm, platform: manylinux-aarch64, skip: "*-musllinux_*" }
           - { os: ubuntu-24.04-arm, platform: musllinux-aarch64, skip: "*-manylinux_*" }
+          - { os: ubuntu-latest, platform: manylinux-riscv64, archs: riscv64, skip: "*-musllinux_*", qemu: true, riscv_test: manylinux, smoke_image: "quay.io/pypa/manylinux_2_39_riscv64@sha256:7c353f5e76199618437ec0c187cb7d6bb1777d85f2c13d95636b1a55a6b2ca72" }
+          - { os: ubuntu-latest, platform: musllinux-riscv64, archs: riscv64, skip: "*-manylinux_*", qemu: true, riscv_test: musllinux, smoke_image: "quay.io/pypa/musllinux_1_2_riscv64@sha256:c1ecafb83d4442f542877a469c53e45e1bbd4c32aef4d8f81fd009a8fcd6ad97" }
           - { os: macos-15-intel, platform: macos-x86_64 }
           - { os: macos-15, platform: macos-arm64 }
           - { os: windows-latest, platform: windows-x64, msvc: x64 }
-          - { os: windows-2022, platform: windows-x86, msvc: x86, archs: x86 }
+          - { os: windows-2022, platform: windows-x86, msvc: x86, archs: x86, test_extras: test-core }
           - { os: windows-11-arm, platform: windows-arm64, msvc: arm64 }
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: Set up QEMU
+        if: matrix.qemu
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+        with:
+          platforms: riscv64
       - name: MSVC developer shell
         if: matrix.msvc
         uses: bus1/cabuild/action/msdevshell@e22aba57d6e74891d059d66501b6b5aed8123c4d  # v1
@@ -90,17 +97,47 @@ jobs:
       - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
         env:
           CIBW_ARCHS: ${{ matrix.archs || 'native' }}
-          CIBW_TEST_EXTRAS: ${{ matrix.archs == 'x86' && 'test-core' || 'test' }}
+          CIBW_TEST_EXTRAS: ${{ matrix.test_extras || 'test' }}
           # Splits Linux by libc into parallel jobs; empty elsewhere.
           CIBW_SKIP: ${{ matrix.skip }}
           # Keep one cache per container/runner across the Python builds.
           # ccache checks source, headers and compiler flags; Python-dependent
           # objects miss automatically when the interpreter changes.
-          CIBW_BEFORE_ALL_LINUX: bash {project}/.github/scripts/install_ccache.sh /usr/local
+          # On musllinux riscv64, cmake and ninja have no PyPI wheels; install Alpine packages if absent.
+          CIBW_BEFORE_ALL_LINUX: bash {project}/.github/scripts/install_ccache.sh /usr/local && ( ! command -v apk >/dev/null 2>&1 || { pkgs=""; command -v cmake >/dev/null 2>&1 || pkgs="$pkgs cmake"; command -v ninja >/dev/null 2>&1 || pkgs="$pkgs ninja-build"; [ -z "$pkgs" ] || apk add --no-cache $pkgs; } )
           CIBW_BEFORE_ALL_MACOS: brew install ccache
           CIBW_CONFIG_SETTINGS: ${{ runner.os != 'Windows' && 'cmake.define.CMAKE_C_COMPILER_LAUNCHER=ccache cmake.define.CMAKE_CXX_COMPILER_LAUNCHER=ccache' || '' }}
           CIBW_BEFORE_TEST_LINUX: ccache --show-stats
           CIBW_BEFORE_TEST_MACOS: ccache --show-stats
+      - name: Test riscv64 wheels
+        if: matrix.smoke_image
+        run: |
+          docker run --rm --platform linux/riscv64 \
+            -v "$PWD:/work:ro" \
+            -e "RISCV_TEST=${{ matrix.riscv_test }}" \
+            "${{ matrix.smoke_image }}" \
+            sh -eu -c '
+              for pytag in cp310-cp310 cp311-cp311 cp312-cp312 cp313-cp313 cp314-cp314 cp315-cp315; do
+                py="/opt/python/$pytag/bin/python"
+                if [ ! -x "$py" ]; then
+                  echo "Missing expected interpreter in riscv64 image: $py" >&2
+                  exit 1
+                fi
+                venv="/tmp/test-$pytag"
+                "$py" -m venv "$venv"
+                if [ "$RISCV_TEST" = "manylinux" ] && { [ "$pytag" = "cp310-cp310" ] || [ "$pytag" = "cp311-cp311" ] || [ "$pytag" = "cp312-cp312" ]; }; then
+                  # Restrict RISE index strictly to binary NumPy wheels; all other dependencies come from PyPI.
+                  "$venv/bin/pip" install -q --only-binary=numpy --extra-index-url https://pypi.riseproject.dev/simple numpy
+                  "$venv/bin/pip" install -q --find-links /work/wheelhouse "symusic[test-core]"
+                  (cd /work && "$venv/bin/pytest" tests -n auto -p no:cacheprovider)
+                else
+                  "$venv/bin/pip" install -q --no-deps --no-index --find-links /work/wheelhouse symusic
+                  "$venv/bin/pip" install -q --only-binary=:all: click platformdirs
+                  "$venv/bin/python" /work/.github/scripts/smoke_wheel_no_deps.py
+                fi
+                rm -rf "$venv"
+              done
+            '
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.platform }}

@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -18,9 +19,11 @@ CASES = Path(__file__).with_name("cases")
 def test_generated_types(checker: str, valid: bool) -> None:
     if checker == "mypy" and sys.implementation.name != "cpython":
         pytest.skip("mypy requires CPython")
-    if (sys.implementation.name != "cpython" or sys.maxsize <= 2**32) and (
-        importlib.util.find_spec(checker) is None
-    ):
+    if (
+        sys.implementation.name != "cpython"
+        or sys.maxsize <= 2**32
+        or platform.machine().lower() == "riscv64"
+    ) and importlib.util.find_spec(checker) is None:
         pytest.skip(f"{checker} is not installed on this target")
     case = CASES / ("valid.py" if valid else "invalid.py")
     args = [sys.executable, "-m", checker]
