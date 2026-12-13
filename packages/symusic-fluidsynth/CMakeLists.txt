@@ -27,12 +27,16 @@ endif()
 if(SYMUSIC_FLUIDSYNTH_INSTALL)
     find_package(symusic CONFIG REQUIRED)
 elseif(NOT TARGET symusic::symusic)
-    set(SYMUSIC_BUILD_PYTHON OFF)
-    set(SYMUSIC_BUILD_TESTS OFF)
-    set(SYMUSIC_BUILD_BENCHMARKS OFF)
-    set(SYMUSIC_BUILD_EXAMPLES OFF)
-    set(SYMUSIC_INSTALL OFF)
-    add_subdirectory("${SYMUSIC_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/symusic" EXCLUDE_FROM_ALL)
+    if(EXISTS "${SYMUSIC_SOURCE_DIR}/CMakeLists.txt")
+        set(SYMUSIC_BUILD_PYTHON OFF)
+        set(SYMUSIC_BUILD_TESTS OFF)
+        set(SYMUSIC_BUILD_BENCHMARKS OFF)
+        set(SYMUSIC_BUILD_EXAMPLES OFF)
+        set(SYMUSIC_INSTALL OFF)
+        add_subdirectory("${SYMUSIC_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/symusic" EXCLUDE_FROM_ALL)
+    else()
+        find_package(symusic CONFIG REQUIRED)
+    endif()
 endif()
 
 find_package(Threads REQUIRED)
@@ -88,20 +92,23 @@ if(SYMUSIC_FLUIDSYNTH_BUILD_PYTHON)
     find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module
         OPTIONAL_COMPONENTS Development.SABIModule)
 
+    if(SKBUILD_SABI_VERSION AND NOT TARGET Python::SABIModule)
+        message(FATAL_ERROR
+            "SKBUILD_SABI_VERSION=${SKBUILD_SABI_VERSION} was requested, "
+            "but Python::SABIModule was not found. Refusing to build a non-ABI3 wheel."
+        )
+    endif()
+
+    set(_fs_nanobind_dir "")
     if(SYMUSIC_FLUIDSYNTH_NANOBIND_DIR AND EXISTS "${SYMUSIC_FLUIDSYNTH_NANOBIND_DIR}/CMakeLists.txt")
-        add_subdirectory("${SYMUSIC_FLUIDSYNTH_NANOBIND_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/nanobind" EXCLUDE_FROM_ALL)
+        set(_fs_nanobind_dir "${SYMUSIC_FLUIDSYNTH_NANOBIND_DIR}")
+        add_subdirectory("${_fs_nanobind_dir}" "${CMAKE_CURRENT_BINARY_DIR}/nanobind" EXCLUDE_FROM_ALL)
     elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdparty/nanobind/CMakeLists.txt")
-        add_subdirectory(
-            "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdparty/nanobind"
-            "${CMAKE_CURRENT_BINARY_DIR}/nanobind"
-            EXCLUDE_FROM_ALL
-        )
+        set(_fs_nanobind_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdparty/nanobind")
+        add_subdirectory("${_fs_nanobind_dir}" "${CMAKE_CURRENT_BINARY_DIR}/nanobind" EXCLUDE_FROM_ALL)
     elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/_build_vendor/nanobind/CMakeLists.txt")
-        add_subdirectory(
-            "${CMAKE_CURRENT_SOURCE_DIR}/_build_vendor/nanobind"
-            "${CMAKE_CURRENT_BINARY_DIR}/nanobind"
-            EXCLUDE_FROM_ALL
-        )
+        set(_fs_nanobind_dir "${CMAKE_CURRENT_SOURCE_DIR}/_build_vendor/nanobind")
+        add_subdirectory("${_fs_nanobind_dir}" "${CMAKE_CURRENT_BINARY_DIR}/nanobind" EXCLUDE_FROM_ALL)
     else()
         execute_process(
             COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
@@ -126,19 +133,24 @@ if(SYMUSIC_FLUIDSYNTH_BUILD_PYTHON)
     nanobind_add_module(
         _core
         NB_STATIC
+        PROTECT_STACK
+        NOSTRIP
         ${_nb_extra_args}
         python/bindings.cpp
     )
     target_link_libraries(_core PRIVATE symusic_fluidsynth)
-    set_target_properties(_core PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 
     # nanobind v3.1.0 headers use stdio declarations without including <cstdio>;
     # libc++ does not provide them transitively under limited-API builds.
     get_target_property(_fs_nb_libraries _core LINK_LIBRARIES)
     list(FILTER _fs_nb_libraries INCLUDE REGEX "^nanobind-static($|-)")
+    if(NOT _fs_nb_libraries)
+        message(FATAL_ERROR "Expected _core to link against a nanobind-static target")
+    endif()
+    set_target_properties(_core ${_fs_nb_libraries} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
     foreach(_fs_nb_target IN ITEMS _core ${_fs_nb_libraries})
         target_compile_options(${_fs_nb_target} PRIVATE
-            "$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/FIcstdio,SHELL:-include Python.h -include cstdio>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_FRONTEND_VARIANT:MSVC>,/FIcstdio,SHELL:-include Python.h -include cstdio>>"
         )
     endforeach()
 
@@ -149,6 +161,21 @@ if(SYMUSIC_FLUIDSYNTH_BUILD_PYTHON)
     endif()
 
     install(TARGETS _core LIBRARY DESTINATION symusic_fluidsynth)
+
+    # Install licenses for statically linked C++ components into the wheel.
+    set(_fs_license_dest symusic_fluidsynth/_vendor/licenses)
+    if(EXISTS "${SYMUSIC_SOURCE_DIR}/LICENSE")
+        install(FILES "${SYMUSIC_SOURCE_DIR}/LICENSE" DESTINATION "${_fs_license_dest}" RENAME symusic.txt)
+    endif()
+    if(EXISTS "${SYMUSIC_SOURCE_DIR}/3rdparty/fmt/LICENSE")
+        install(FILES "${SYMUSIC_SOURCE_DIR}/3rdparty/fmt/LICENSE" DESTINATION "${_fs_license_dest}" RENAME fmt.txt)
+    endif()
+    if(EXISTS "${SYMUSIC_SOURCE_DIR}/3rdparty/minimidi/LICENSE")
+        install(FILES "${SYMUSIC_SOURCE_DIR}/3rdparty/minimidi/LICENSE" DESTINATION "${_fs_license_dest}" RENAME minimidi.txt)
+    endif()
+    if(_fs_nanobind_dir AND EXISTS "${_fs_nanobind_dir}/LICENSE")
+        install(FILES "${_fs_nanobind_dir}/LICENSE" DESTINATION "${_fs_license_dest}" RENAME nanobind.txt)
+    endif()
 endif()
 
 if(SYMUSIC_FLUIDSYNTH_BUILD_TESTS)

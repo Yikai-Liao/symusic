@@ -1,11 +1,11 @@
 """Smoke-test an installed symusic-fluidsynth wheel with its bundled FluidSynth.
 
 Does not require symusic to be published on PyPI yet: it verifies that the
-bundled shared libraries and third-party license notices are packaged inside
-symusic_fluidsynth/_vendor/fluidsynth, imports FluidSynth, generates a minimal
-valid SoundFont 2 file in a temporary directory, and instantiates FluidSynth
-to prove the bundled libfluidsynth and libsndfile load cleanly through the
-wheel runtime search paths.
+bundled shared libraries and all third-party license notices are packaged inside
+symusic_fluidsynth/_vendor/, confirms no Windows .lib import libraries leaked
+into site-packages/lib/, and instantiates FluidSynth both with an explicit
+bundled library_path (preventing silent fallback to any system FluidSynth) and
+via default discovery.
 """
 
 from __future__ import annotations
@@ -102,6 +102,7 @@ def main() -> int:
     assert vendor_dir.is_dir(), f"missing bundled vendor dir: {vendor_dir}"
 
     expected_notices = {
+        "THIRD_PARTY_NOTICES.txt",
         "FluidSynth.txt",
         "libsndfile.txt",
         "libogg.txt",
@@ -111,6 +112,23 @@ def main() -> int:
     present = {p.name for p in vendor_dir.iterdir()}
     missing_notices = expected_notices - present
     assert not missing_notices, f"missing notices: {sorted(missing_notices)}"
+
+    licenses_dir = pkg_dir / "_vendor" / "licenses"
+    assert licenses_dir.is_dir(), f"missing static licenses dir: {licenses_dir}"
+    expected_static = {"symusic.txt", "fmt.txt", "minimidi.txt", "nanobind.txt"}
+    missing_static = expected_static - {p.name for p in licenses_dir.iterdir()}
+    assert not missing_static, f"missing static licenses: {sorted(missing_static)}"
+
+    leaked_lib_dir = pkg_dir.parent / "lib"
+    if leaked_lib_dir.is_dir():
+        leaked = [
+            p.name
+            for p in leaked_lib_dir.iterdir()
+            if p.name.lower().startswith(("libfluidsynth", "sndfile"))
+        ]
+        assert not leaked, (
+            f"unexpected import libraries leaked into site-packages/lib: {leaked}"
+        )
 
     if sys.platform == "win32":
         expected_libs = ("libfluidsynth-3.dll", "sndfile.dll")
@@ -123,13 +141,32 @@ def main() -> int:
             f"missing bundled library: {vendor_dir / lib}"
         )
 
+    bundled_lib = vendor_dir / expected_libs[0]
     with tempfile.TemporaryDirectory() as tmp:
         sf2 = Path(tmp) / "smoke.sf2"
         _write_minimal_sf2(sf2)
-        synth = FluidSynth(sf2, sample_rate=44100)
-        assert synth.sample_rate == 44100
-        assert synth.soundfont == sf2
-        del synth
+
+        # Explicitly load the bundled library first so a broken bundled binary
+        # cannot silently fall back to a system-installed FluidSynth.
+        explicit = FluidSynth(sf2, sample_rate=44100, library_path=bundled_lib)
+        assert explicit.sample_rate == 44100
+        assert explicit.soundfont == sf2
+        del explicit
+
+        # Also verify default co-located discovery.
+        discovered = FluidSynth(sf2, sample_rate=44100)
+        assert discovered.sample_rate == 44100
+        assert discovered.soundfont == sf2
+        del discovered
+
+        missing_sf2 = Path(tmp) / "does-not-exist.sf2"
+        try:
+            FluidSynth(missing_sf2, sample_rate=44100, library_path=bundled_lib)
+        except (FileNotFoundError, RuntimeError, ValueError):
+            pass
+        else:
+            msg = "FluidSynth accepted a non-existent SoundFont path"
+            raise AssertionError(msg)
 
     print(
         f"fluidsynth wheel smoke ok: symusic-fluidsynth "

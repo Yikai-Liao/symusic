@@ -19,13 +19,18 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import shutil
 import tarfile
+import tempfile
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DOWNLOAD_RETRIES = 3
 
 
 @dataclass(frozen=True)
@@ -72,6 +77,7 @@ FLUIDSYNTH_ARCHIVES: tuple[SourceArchive, ...] = (
 SYMUSIC_CORE_ITEMS: tuple[str, ...] = (
     "CMakeLists.txt",
     "LICENSE",
+    "bindings/python/python/symusic/__init__.py",
     "cmake",
     "include",
     "src",
@@ -82,6 +88,13 @@ SYMUSIC_CORE_ITEMS: tuple[str, ...] = (
 
 def _ignore_git(_directory: str, names: list[str]) -> set[str]:
     return {name for name in names if name in {".git", ".github", "__pycache__"}}
+
+
+def _remove_path(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
 
 
 def _sha256(path: Path) -> str:
@@ -100,32 +113,75 @@ def download_archive(archive: SourceArchive, cache_dir: Path) -> Path:
             return target
         target.unlink()
 
-    tmp = target.with_suffix(target.suffix + ".part")
     req = urllib.request.Request(archive.url, headers={"User-Agent": "symusic-ci"})
-    with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
-        shutil.copyfileobj(resp, out)
-    actual = _sha256(tmp)
-    if actual != archive.sha256:
-        tmp.unlink(missing_ok=True)
-        msg = (
-            f"SHA-256 mismatch for {archive.name}: "
-            f"expected {archive.sha256}, got {actual}"
+    last_exc: Exception | None = None
+    for attempt in range(1, DOWNLOAD_RETRIES + 1):
+        fd, tmp_name = tempfile.mkstemp(
+            dir=cache_dir, prefix=f".{archive.name}.", suffix=".part"
         )
-        raise RuntimeError(msg)
-    tmp.replace(target)
-    return target
+        tmp = Path(tmp_name)
+        try:
+            with (
+                urllib.request.urlopen(req, timeout=120) as resp,
+                os.fdopen(fd, "wb") as out,
+            ):
+                shutil.copyfileobj(resp, out)
+            actual = _sha256(tmp)
+            if actual != archive.sha256:
+                tmp.unlink(missing_ok=True)
+                msg = (
+                    f"SHA-256 mismatch for {archive.name}: "
+                    f"expected {archive.sha256}, got {actual}"
+                )
+                raise RuntimeError(msg)
+            tmp.replace(target)
+            return target
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            tmp.unlink(missing_ok=True)
+            last_exc = exc
+            if attempt < DOWNLOAD_RETRIES:
+                time.sleep(2**attempt)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
+
+    msg = f"Failed to download {archive.name} after {DOWNLOAD_RETRIES} attempts: {last_exc}"
+    raise RuntimeError(msg) from last_exc
+
+
+def _safe_extract(tf: tarfile.TarFile, dest: Path) -> None:
+    if hasattr(tarfile, "data_filter"):
+        tf.extractall(dest, filter="data")
+        return
+    resolved_dest = dest.resolve()
+    for member in tf.getmembers():
+        if member.isdev() or member.isfifo():
+            msg = f"Refusing special archive entry {member.name!r}"
+            raise RuntimeError(msg)
+        member_path = (resolved_dest / member.name).resolve()
+        if not member_path.is_relative_to(resolved_dest):
+            msg = f"Refusing path traversal entry {member.name!r}"
+            raise RuntimeError(msg)
+        if member.issym() or member.islnk():
+            link_target = Path(member.linkname)
+            if link_target.is_absolute():
+                msg = f"Refusing absolute link target in {member.name!r}"
+                raise RuntimeError(msg)
+            target_base = member_path.parent if member.issym() else resolved_dest
+            if not (target_base / link_target).resolve().is_relative_to(resolved_dest):
+                msg = f"Refusing escaping link target in {member.name!r}"
+                raise RuntimeError(msg)
+    tf.extractall(dest)
 
 
 def extract_strip_top(archive_path: Path, dest_dir: Path) -> None:
-    if dest_dir.exists():
-        shutil.rmtree(dest_dir)
+    _remove_path(dest_dir)
     staging = dest_dir.parent / f".extract-{dest_dir.name}"
-    if staging.exists():
-        shutil.rmtree(staging)
+    _remove_path(staging)
     staging.mkdir(parents=True, exist_ok=True)
     try:
         with tarfile.open(archive_path, "r:*") as tf:
-            tf.extractall(staging, filter="data")
+            _safe_extract(tf, staging)
         entries = list(staging.iterdir())
         if len(entries) != 1 or not entries[0].is_dir():
             msg = (
@@ -136,13 +192,11 @@ def extract_strip_top(archive_path: Path, dest_dir: Path) -> None:
         dest_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(entries[0]), str(dest_dir))
     finally:
-        if staging.exists():
-            shutil.rmtree(staging)
+        _remove_path(staging)
 
 
 def copy_tree_clean(src: Path, dst: Path) -> None:
-    if dst.exists():
-        shutil.rmtree(dst)
+    _remove_path(dst)
     if src.is_dir():
         shutil.copytree(src, dst, ignore=_ignore_git)
     else:
@@ -175,8 +229,7 @@ def prepare_fluidsynth(
 
     if stage_core:
         symusic_dst = stage / "symusic"
-        if symusic_dst.exists():
-            shutil.rmtree(symusic_dst)
+        _remove_path(symusic_dst)
         for rel in SYMUSIC_CORE_ITEMS:
             src = repo_root / rel
             if not src.exists():
@@ -202,8 +255,7 @@ def clean_staged(repo_root: Path = REPO_ROOT) -> None:
         repo_root / "packages" / "symusic-abc" / "third_party",
         repo_root / "packages" / "symusic-fluidsynth" / "_build_vendor",
     ):
-        if path.exists():
-            shutil.rmtree(path)
+        _remove_path(path)
 
 
 def main(argv: list[str] | None = None) -> int:

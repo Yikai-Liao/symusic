@@ -9,7 +9,7 @@ CI runs on GitHub Actions. Every pull request reports an aggregate check, `ci-ok
 | `ci.yml` | Pull requests, pushes to `main`, weekly, manual | Small daily checks; the compatibility matrix runs weekly or on request |
 | `pr-title.yml` | Pull requests | Checks the title against the [commit convention](../CONTRIBUTING.md#commits-and-pull-requests) |
 | `wheels.yml` | Manual, called by the other workflows | Builds and tests every wheel and the sdist with cibuildwheel |
-| `companion-wheels.yml` | Manual, called by companion releases | Builds and tests `symusic-abc` and bundled `symusic-fluidsynth` wheels and sdists |
+| `companion-wheels.yml` | Manual, called by companion releases | Builds and tests `symusic-abc` (wheels + sdist) and bundled `symusic-fluidsynth` wheels |
 | `release.yml` | GitHub release published (`v*` tags) | Runs the full wheel build and uploads `symusic` to PyPI |
 | `release-companions.yml` | GitHub release published (`symusic-abc-v*`, `symusic-fluidsynth-v*`) | Builds and publishes the matching companion package to its PyPI environment |
 | `bench.yml` | Manual | On-demand [A/B benchmark](../CONTRIBUTING.md#benchmarks) of two git refs on Linux; writes the table to the job summary |

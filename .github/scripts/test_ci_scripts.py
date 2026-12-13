@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 
 import check_action_pins
+import check_companion_version
 import check_pr_title
 import ci_changes
 import cross_wheels
@@ -30,7 +31,9 @@ import prepare_companion_sources
         (["assets/soundfonts.json"], {"python", "wheels"}),
         (["bindings/python/CMakeLists.txt"], {"python", "wheels"}),
         (["bindings/python/src/module.cpp"], {"python"}),
-        (["bindings/python/python/symusic/__init__.py"], {"python"}),
+        (["bindings/python/python/symusic/__init__.py"], {"python", "packages"}),
+        (["bindings/python/python/symusic/_abc.py"], {"python", "packages"}),
+        (["bindings/python/src/register_scores.cpp"], {"python", "packages"}),
         (["packages/symusic-fluidsynth/src/fluid_synth.cpp"], {"packages"}),
         (["packages/symusic-abc/csrc/memfs.c"], {"packages"}),
         (["tests/test_abc.py"], {"python", "packages"}),
@@ -268,3 +271,52 @@ def test_extract_strip_top_and_sha_check(tmp_path: Path) -> None:
     )
     cached = prepare_companion_sources.download_archive(archive, tmp_path)
     assert cached == tar_path
+
+
+def test_copy_tree_clean_overwrites_files_and_dirs(tmp_path: Path) -> None:
+    src_file = tmp_path / "src.sh"
+    src_file.write_text("#!/bin/sh\necho 1\n")
+    dst_file = tmp_path / "dst" / "src.sh"
+    prepare_companion_sources.copy_tree_clean(src_file, dst_file)
+    src_file.write_text("#!/bin/sh\necho 2\n")
+    prepare_companion_sources.copy_tree_clean(src_file, dst_file)
+    assert dst_file.read_text() == "#!/bin/sh\necho 2\n"
+    assert (
+        "bindings/python/python/symusic/__init__.py"
+        in prepare_companion_sources.SYMUSIC_CORE_ITEMS
+    )
+
+
+def test_check_companion_version_matches_repo_packages() -> None:
+    assert (
+        check_companion_version.verify("symusic-abc", "symusic-abc-v0.1.0") == "0.1.0"
+    )
+    assert (
+        check_companion_version.verify(
+            "symusic-fluidsynth", "symusic-fluidsynth-v0.1.0"
+        )
+        == "0.1.0"
+    )
+
+
+def test_check_companion_version_handles_prerelease_and_mismatches(
+    tmp_path: Path,
+) -> None:
+    pkg = tmp_path / "packages" / "symusic-abc"
+    (pkg / "src" / "symusic_abc").mkdir(parents=True)
+    (pkg / "pyproject.toml").write_text('name = "symusic-abc"\nversion = "0.1.0rc1"\n')
+    (pkg / "src" / "symusic_abc" / "__init__.py").write_text(
+        '__version__ = "0.1.0rc1"\n'
+    )
+    (pkg / "CMakeLists.txt").write_text(
+        "project(symusic_abc VERSION 0.1.0 LANGUAGES C)\n"
+    )
+
+    assert (
+        check_companion_version.verify("symusic-abc", "symusic-abc-v0.1.0rc1", tmp_path)
+        == "0.1.0rc1"
+    )
+    with pytest.raises(ValueError, match="must start with"):
+        check_companion_version.verify("symusic-abc", "v0.1.0rc1", tmp_path)
+    with pytest.raises(ValueError, match="Version mismatch"):
+        check_companion_version.verify("symusic-abc", "symusic-abc-v0.1.0", tmp_path)

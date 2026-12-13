@@ -72,8 +72,8 @@ file(WRITE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/SndFileConfigVersion.cmake"
 
 foreach(feature IN ITEMS
         alsa aufile coreaudio coremidi dart dbus dsound framework ipv6 jack kai ladspa
-        midishare native-dls network oboe openmp opensles oss pipewire portaudio pulseaudio
-        readline sdl3 signalsmith systemd wasapi waveout winmidi)
+        libinstpatch midishare native-dls network oboe openmp opensles oss pipewire
+        portaudio pulseaudio readline sdl3 signalsmith systemd wasapi waveout winmidi)
     set(enable-${feature} OFF)
 endforeach()
 # Keep multi-threaded voice rendering enabled so cpu_cores > 1 works in bundled builds.
@@ -97,18 +97,28 @@ if(UNIX)
 endif()
 
 if(APPLE)
-    set_target_properties(sndfile PROPERTIES INSTALL_NAME_DIR "@rpath")
+    set_target_properties(sndfile libfluidsynth PROPERTIES INSTALL_NAME_DIR "@rpath")
     set_target_properties(libfluidsynth PROPERTIES INSTALL_RPATH "@loader_path")
 elseif(UNIX)
     set_target_properties(libfluidsynth PROPERTIES INSTALL_RPATH "$ORIGIN")
+    # On musllinux, statically link libstdc++/libgcc so auditwheel does not graft
+    # them into a separate .libs dir and overwrite libfluidsynth's $ORIGIN RUNPATH.
+    if("$ENV{AUDITWHEEL_PLAT}" MATCHES "musllinux")
+        target_link_options(libfluidsynth PRIVATE -static-libstdc++ -static-libgcc)
+        target_link_options(sndfile PRIVATE -static-libgcc)
+    endif()
 endif()
 
 # Install only the runtime shared libraries and third-party notices into the companion wheel.
+# Exclude Windows import libraries (.lib) so they never leak into site-packages/lib/.
 set(destination symusic_fluidsynth/_vendor/fluidsynth)
 install(TARGETS libfluidsynth sndfile
     RUNTIME DESTINATION "${destination}"
     LIBRARY DESTINATION "${destination}" NAMELINK_SKIP
+    ARCHIVE COMPONENT symusic_fluidsynth_dev EXCLUDE_FROM_ALL
 )
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../THIRD_PARTY_NOTICES.txt"
+    DESTINATION "${destination}")
 install(FILES "${vendor}/fluidsynth/LICENSE"
     DESTINATION "${destination}" RENAME FluidSynth.txt)
 install(FILES "${vendor}/libsndfile/COPYING"

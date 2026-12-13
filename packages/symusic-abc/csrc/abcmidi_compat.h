@@ -15,10 +15,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _MSC_VER
 #if !defined(_WIN32)
 #include <strings.h>
+#endif
 
+#ifdef _MSC_VER
+#if !defined(_WIN32)
 static inline int abcmidi_overlay_stricmp(const char* lhs, const char* rhs) {
     return strcasecmp(lhs, rhs);
 }
