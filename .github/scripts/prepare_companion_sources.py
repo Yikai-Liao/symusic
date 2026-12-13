@@ -107,10 +107,11 @@ def download_archive(archive: SourceArchive, cache_dir: Path) -> Path:
     actual = _sha256(tmp)
     if actual != archive.sha256:
         tmp.unlink(missing_ok=True)
-        raise RuntimeError(
+        msg = (
             f"SHA-256 mismatch for {archive.name}: "
             f"expected {archive.sha256}, got {actual}"
         )
+        raise RuntimeError(msg)
     tmp.replace(target)
     return target
 
@@ -127,10 +128,11 @@ def extract_strip_top(archive_path: Path, dest_dir: Path) -> None:
             tf.extractall(staging, filter="data")
         entries = list(staging.iterdir())
         if len(entries) != 1 or not entries[0].is_dir():
-            raise RuntimeError(
+            msg = (
                 f"Expected single top-level directory in {archive_path.name}, "
                 f"found {[entry.name for entry in entries]}"
             )
+            raise RuntimeError(msg)
         dest_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(entries[0]), str(dest_dir))
     finally:
@@ -151,9 +153,8 @@ def copy_tree_clean(src: Path, dst: Path) -> None:
 def prepare_abc(repo_root: Path = REPO_ROOT) -> Path:
     src = repo_root / "3rdparty" / "abcmidi"
     if not (src / "parseabc.c").is_file():
-        raise FileNotFoundError(
-            f"Missing abcmidi sources at {src}. Initialize submodules first."
-        )
+        msg = f"Missing abcmidi sources at {src}. Initialize submodules first."
+        raise FileNotFoundError(msg)
     dest = repo_root / "packages" / "symusic-abc" / "third_party" / "abcmidi"
     copy_tree_clean(src, dest)
     return dest
@@ -179,14 +180,14 @@ def prepare_fluidsynth(
         for rel in SYMUSIC_CORE_ITEMS:
             src = repo_root / rel
             if not src.exists():
-                raise FileNotFoundError(f"Missing required symusic source path: {src}")
+                msg = f"Missing required symusic source path: {src}"
+                raise FileNotFoundError(msg)
             copy_tree_clean(src, symusic_dst / rel)
 
         nanobind_src = repo_root / "3rdparty" / "nanobind"
         if not (nanobind_src / "CMakeLists.txt").is_file():
-            raise FileNotFoundError(
-                f"Missing nanobind sources at {nanobind_src}. Initialize submodules first."
-            )
+            msg = f"Missing nanobind sources at {nanobind_src}. Initialize submodules first."
+            raise FileNotFoundError(msg)
         copy_tree_clean(nanobind_src, stage / "nanobind")
 
         ccache_installer = repo_root / ".github" / "scripts" / "install_ccache.sh"

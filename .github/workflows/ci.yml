@@ -276,8 +276,15 @@ jobs:
           python -m pytest packages/symusic-fluidsynth/tests/python
           python -m pytest tests/test_abc.py tests/test_synth.py
 
+  companion-wheels:
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
+    uses: ./.github/workflows/companion-wheels.yml
+    with:
+      smoke: true
+
   ci-ok:
-    needs: [changes, lint, python, cpp, sanitize, docs, wheels, packages]
+    needs: [changes, lint, python, cpp, sanitize, docs, wheels, packages, companion-wheels]
     if: always()
     runs-on: ubuntu-latest
     steps:
