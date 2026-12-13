@@ -41,7 +41,7 @@ write_wav("out.wav", audio, synth.sample_rate)
 |---|---|---|
 | `SYMUSIC_FLUIDSYNTH_BUILD_PYTHON` | `OFF` (`ON` via `pyproject.toml`) | Build the `symusic_fluidsynth._core` nanobind extension |
 | `SYMUSIC_FLUIDSYNTH_BUILD_TESTS` | `OFF` | Build Catch2 C++20 test suite |
-| `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` | `OFF` | Build bundled FluidSynth + Vorbis-only libsndfile (requires CMake 3.25+, `enable-threads ON`) from the sources in `SYMUSIC_FLUIDSYNTH_VENDOR_DIR`; the repository does not vendor them yet |
+| `SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED` | `OFF` | Build bundled FluidSynth 2.6.4 + Vorbis-only libsndfile 1.2.2 (requires CMake 3.25+, `enable-threads ON`) from the sources staged in `SYMUSIC_FLUIDSYNTH_VENDOR_DIR` (see `.github/scripts/prepare_companion_sources.py` and `THIRD_PARTY_NOTICES.txt`) |
 | `SYMUSIC_FLUIDSYNTH_INSTALL` | `${PROJECT_IS_TOP_LEVEL}` | Install C++20 library, headers, and `symusic_fluidsynthConfig.cmake` |
 | `SYMUSIC_SOURCE_DIR` | auto-detected | Optional path to `symusic` source tree when not using installed `find_package(symusic)` |
 

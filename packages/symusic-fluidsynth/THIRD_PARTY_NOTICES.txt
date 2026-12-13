@@ -1,0 +1,49 @@
+Third-Party Software Notices for symusic-fluidsynth
+===================================================
+
+Prebuilt symusic-fluidsynth wheels bundle the following third-party libraries
+and statically link the core components listed below. Full license texts are
+included alongside this notice in symusic_fluidsynth/_vendor/.
+
+1. Bundled runtime shared libraries (symusic_fluidsynth/_vendor/fluidsynth/)
+----------------------------------------------------------------------------
+- FluidSynth 2.6.4 (LGPL-2.1-or-later)
+  Upstream: https://github.com/FluidSynth/fluidsynth/archive/refs/tags/v2.6.4.tar.gz
+  License: FluidSynth.txt
+
+- GCEM 1.18.0 (Apache-2.0)
+  Upstream: https://github.com/kthohr/gcem/archive/refs/tags/v1.18.0.tar.gz
+  License: GCEM.txt
+
+- libsndfile 1.2.2 (LGPL-2.1-or-later, modified for Vorbis-only SF3 decoding)
+  Upstream: https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz
+  License: libsndfile.txt
+  Modification notice (LGPL-2.1 Section 2(b)):
+  Built from unmodified upstream 1.2.2 sources with CMake patch rules in
+  packages/symusic-fluidsynth/cmake/fluidsynth/VorbisOnly.cmake (2026) that
+  disable FLAC and Opus codecs in CMakeLists.txt, cmake/SndFileChecks.cmake,
+  src/flac.c, src/ogg_opus.c, and src/command.c so only Ogg/Vorbis SF3 support
+  is compiled into the bundled shared library.
+
+- libogg 1.3.6 (BSD-3-Clause)
+  Upstream: https://github.com/xiph/ogg/archive/refs/tags/v1.3.6.tar.gz
+  License: libogg.txt
+
+- libvorbis 1.3.7 (BSD-3-Clause)
+  Upstream: https://github.com/xiph/vorbis/archive/refs/tags/v1.3.7.tar.gz
+  License: libvorbis.txt
+
+2. Statically linked components (symusic_fluidsynth/_vendor/licenses/)
+----------------------------------------------------------------------
+- symusic core (MIT) — symusic.txt
+- fmt (MIT) — fmt.txt
+- minimidi (MIT) — minimidi.txt
+- nanobind (BSD-3-Clause) — nanobind.txt
+
+3. Corresponding Source (LGPL-2.1)
+----------------------------------
+The complete corresponding source code, pinned archive URLs, SHA-256 checksums,
+and Vorbis-only build scripts for reproducing the bundled LGPL libraries are
+published in the symusic repository at:
+  https://github.com/Yikai-Liao/symusic
+under packages/symusic-fluidsynth/ and .github/scripts/prepare_companion_sources.py.

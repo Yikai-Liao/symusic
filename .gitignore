@@ -22,3 +22,5 @@ docs/_build
 .serena
 .trae
 build*/
+packages/symusic-abc/third_party/
+packages/symusic-fluidsynth/_build_vendor/

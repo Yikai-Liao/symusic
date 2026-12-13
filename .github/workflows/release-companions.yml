@@ -1,0 +1,77 @@
+name: Release Companion Packages
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-abc:
+    if: startsWith(github.event.release.tag_name, 'symusic-abc-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify release tag matches symusic-abc version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python3 .github/scripts/check_companion_version.py symusic-abc "$RELEASE_TAG"
+
+  build-abc:
+    needs: verify-abc
+    if: startsWith(github.event.release.tag_name, 'symusic-abc-v')
+    uses: ./.github/workflows/companion-wheels.yml
+    with:
+      package: symusic-abc
+
+  publish-abc:
+    needs: build-abc
+    if: startsWith(github.event.release.tag_name, 'symusic-abc-v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi-abc
+      url: https://pypi.org/p/symusic-abc
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: symusic-abc-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+
+  verify-fluidsynth:
+    if: startsWith(github.event.release.tag_name, 'symusic-fluidsynth-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify release tag matches symusic-fluidsynth version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python3 .github/scripts/check_companion_version.py symusic-fluidsynth "$RELEASE_TAG"
+
+  build-fluidsynth:
+    needs: verify-fluidsynth
+    if: startsWith(github.event.release.tag_name, 'symusic-fluidsynth-v')
+    uses: ./.github/workflows/companion-wheels.yml
+    with:
+      package: symusic-fluidsynth
+
+  publish-fluidsynth:
+    needs: build-fluidsynth
+    if: startsWith(github.event.release.tag_name, 'symusic-fluidsynth-v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi-fluidsynth
+      url: https://pypi.org/p/symusic-fluidsynth
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: symusic-fluidsynth-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

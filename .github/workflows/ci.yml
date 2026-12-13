@@ -36,6 +36,7 @@ jobs:
       cpp: ${{ steps.select.outputs.cpp }}
       docs: ${{ steps.select.outputs.docs }}
       wheels: ${{ steps.select.outputs.wheels }}
+      packages: ${{ steps.select.outputs.packages }}
       python_matrix: ${{ steps.select.outputs.python_matrix }}
       cpp_matrix: ${{ steps.select.outputs.cpp_matrix }}
     steps:
@@ -223,8 +224,67 @@ jobs:
     with:
       smoke: true
 
+  packages:
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.12"
+          activate-environment: true
+          cache-dependency-glob: pyproject.toml
+      - name: Compiler cache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba  # v0.0.11
+      - name: Route compilers through sccache
+        run: |
+          {
+            echo SCCACHE_GHA_ENABLED=true
+            echo CMAKE_C_COMPILER_LAUNCHER=sccache
+            echo CMAKE_CXX_COMPILER_LAUNCHER=sccache
+          } >> "$GITHUB_ENV"
+      - name: Cache FluidSynth vendor archives
+        uses: actions/cache@v6
+        with:
+          path: .cache/fluidsynth-vendor
+          key: fluidsynth-vendor-${{ hashFiles('.github/scripts/prepare_companion_sources.py') }}
+      - name: Test symusic-abc C unit tests
+        run: |
+          cmake -S packages/symusic-abc -B "$RUNNER_TEMP/abc-build" -DSYMUSIC_ABC_BUILD_TESTS=ON
+          cmake --build "$RUNNER_TEMP/abc-build" --parallel
+          ctest --test-dir "$RUNNER_TEMP/abc-build" --output-on-failure
+      - name: Stage bundled FluidSynth vendor sources
+        run: python .github/scripts/prepare_companion_sources.py fluidsynth --vendor-only --cache-dir .cache/fluidsynth-vendor
+      - name: Test symusic-fluidsynth C++ unit tests (bundled FluidSynth)
+        run: |
+          cmake -S packages/symusic-fluidsynth -B "$RUNNER_TEMP/fs-build" -DCMAKE_BUILD_TYPE=Release \
+            -DSYMUSIC_FLUIDSYNTH_BUILD_BUNDLED=ON -DSYMUSIC_FLUIDSYNTH_BUILD_TESTS=ON -DSYMUSIC_FLUIDSYNTH_INSTALL=OFF
+          cmake --build "$RUNNER_TEMP/fs-build" --parallel
+          ctest --test-dir "$RUNNER_TEMP/fs-build" --output-on-failure
+      - name: Install root package and companion packages
+        run: |
+          uv pip install ".[test-core]" --config-settings-package symusic:cmake.define.CMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF
+          uv pip install "./packages/symusic-abc[test]"
+          uv pip install --no-deps "./packages/symusic-fluidsynth" \
+            --config-settings-package symusic-fluidsynth:cmake.define.SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED=ON
+      - name: Test companion suites and root integration
+        run: |
+          python -m pytest packages/symusic-abc/tests
+          python -m pytest packages/symusic-fluidsynth/tests/python
+          python -m pytest tests/test_abc.py tests/test_synth.py
+
+  companion-wheels:
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
+    uses: ./.github/workflows/companion-wheels.yml
+    with:
+      smoke: true
+
   ci-ok:
-    needs: [changes, lint, python, cpp, sanitize, docs, wheels]
+    needs: [changes, lint, python, cpp, sanitize, docs, wheels, packages, companion-wheels]
     if: always()
     runs-on: ubuntu-latest
     steps:

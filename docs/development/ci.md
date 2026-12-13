@@ -9,7 +9,9 @@ CI runs on GitHub Actions. Every pull request reports an aggregate check, `ci-ok
 | `ci.yml` | Pull requests, pushes to `main`, weekly, manual | Small daily checks; the compatibility matrix runs weekly or on request |
 | `pr-title.yml` | Pull requests | Checks the title against the [commit convention](../CONTRIBUTING.md#commits-and-pull-requests) |
 | `wheels.yml` | Manual, called by the other workflows | Builds and tests every wheel and the sdist with cibuildwheel |
-| `release.yml` | GitHub release published | Runs the full wheel build and uploads to PyPI |
+| `companion-wheels.yml` | Manual, called by companion releases | Builds and tests `symusic-abc` (wheels + sdist) and bundled `symusic-fluidsynth` wheels |
+| `release.yml` | GitHub release published (`v*` tags) | Runs the full wheel build and uploads `symusic` to PyPI |
+| `release-companions.yml` | GitHub release published (`symusic-abc-v*`, `symusic-fluidsynth-v*`) | Builds and publishes the matching companion package to its PyPI environment |
 | `bench.yml` | Manual | On-demand [A/B benchmark](../CONTRIBUTING.md#benchmarks) of two git refs on Linux; writes the table to the job summary |
 | `cross-validation.yml` | Manual Wheels run with `cross_validation` enabled | Experimental xclang builds on Linux, executed on native target runners |
 | `cross-wheels.yml` | Manual Wheels run with `cross_wheels` enabled | Experimental abi3 wheels built on Linux and installed on target runners |
@@ -27,6 +29,7 @@ The `changes` job runs `.github/scripts/ci_changes.py`, which maps each path cha
 | `cpp` | Core, `tests/cpp/`, `examples/`, build files | Catch2 tests through CTest on Linux, with C++ coverage; a separate `sanitize` job runs the same tests with ASan and UBSan |
 | `docs` | `docs/`, `skills/`, `CONTRIBUTING.md`, `ROADMAP.md` | Sphinx HTML with warnings as errors; the site does not import the package |
 | `wheels` | Build, packaging, dependency and CI configuration, `skills/` | One stable-ABI wheel (manylinux x86_64), tested on CPython 3.12 and 3.15 |
+| `packages` | Core C++, `packages/`, companion integration tests, build files | C/C++ unit tests and Python suites for `symusic-abc` and bundled `symusic-fluidsynth`, root `test_abc.py` / `test_synth.py`, and manylinux x86_64 companion wheel smoke builds |
 
 Changes to `.github/workflows/` or `.github/scripts/` select every lane. Root Markdown files included in the website select `docs`; other Markdown files outside `docs/` and `skills/` select only `lint`. Renames select both the old and new paths' lanes. When you add a top-level file or directory, add a rule to `ci_changes.py`; a test fails until every tracked file matches one.
 
