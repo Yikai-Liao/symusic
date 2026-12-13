@@ -65,14 +65,14 @@ musllinux-x86_64-image = "musllinux_1_2"
 musllinux-aarch64-image = "musllinux_1_2"
 musllinux-riscv64-image = "musllinux_1_2"
 test-extras = ["test"]
-test-command = "cd {project} && pytest tests -p no:cacheprovider"
+test-command = "cd {package} && pytest tests -p no:cacheprovider"
 
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "13.0"
 
 [tool.cibuildwheel.windows]
 environment = { CMAKE_GENERATOR = "Ninja" }
-test-command = "cd /d {project} && pytest tests -p no:cacheprovider"
+test-command = "cd /d {package} && pytest tests -p no:cacheprovider"
 repair-wheel-command = ""
 
 [tool.pytest.ini_options]

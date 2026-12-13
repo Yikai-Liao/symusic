@@ -174,7 +174,7 @@ jobs:
         env:
           CIBW_ARCHS: ${{ matrix.archs || 'native' }}
           CIBW_SKIP: ${{ matrix.skip }}
-          CIBW_BEFORE_ALL_LINUX: bash {project}/_build_vendor/install_ccache.sh /usr/local && (command -v cmake >/dev/null 2>&1 || ! command -v apk >/dev/null 2>&1 || apk add --no-cache cmake)
+          CIBW_BEFORE_ALL_LINUX: bash {package}/_build_vendor/install_ccache.sh /usr/local && (command -v cmake >/dev/null 2>&1 || ! command -v apk >/dev/null 2>&1 || apk add --no-cache cmake)
           CIBW_BEFORE_ALL_MACOS: brew install ccache
           CIBW_CONFIG_SETTINGS: ${{ runner.os != 'Windows' && 'cmake.define.SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED=ON cmake.define.CMAKE_C_COMPILER_LAUNCHER=ccache cmake.define.CMAKE_CXX_COMPILER_LAUNCHER=ccache' || 'cmake.define.SYMUSIC_FLUIDSYNTH_BUILD_BUNDLED=ON' }}
           # Bundled libfluidsynth and libsndfile live side-by-side in
