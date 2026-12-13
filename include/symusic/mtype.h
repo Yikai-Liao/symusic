@@ -73,7 +73,7 @@ struct ClipOptions {
  */
 struct PianorollOptions {
     vec<PianorollMode> modes           = {PianorollMode::Frame, PianorollMode::Onset};
-    std::pair<u8, u8>  pitch_range     = {0, 128};
+    std::pair<u8, u8>  pitch_range     = {u8{0}, u8{128}};
     bool               encode_velocity = false;
 };
 

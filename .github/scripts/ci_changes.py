@@ -56,7 +56,6 @@ RULES: tuple[tuple[str, frozenset[str]], ...] = (
     ("bindings/python/core_stubgen.pattern", frozenset({"python", "wheels"})),
     ("bindings/*", frozenset({"python"})),
     ("pyproject.toml", frozenset({"python", "wheels"})),
-    ("MANIFEST.in", frozenset({"wheels"})),
     ("scripts/update_submodules.py", frozenset()),
     ("scripts/*", frozenset({"python", "wheels"})),
     # Companion packages have no CI lane yet; the lint job still checks them.

@@ -110,7 +110,8 @@ jobs:
           activate-environment: true
       - name: Install wheel and verify stubs on Python 3.12
         run: |
-          uv pip install "$RUNNER_TEMP"/wheels/*.whl pytest-cov 'pytest-xdist[psutil]' mypy pretty_midi
+          wheel=("$RUNNER_TEMP"/wheels/*.whl)
+          uv pip install "${wheel[0]}[test]"
           python .github/scripts/cross_wheels.py check-stubs
           python -m pytest tests --ignore=tests/cmake -n auto -p no:cacheprovider
       - name: Test the same wheel on Python 3.15
@@ -118,5 +119,6 @@ jobs:
           uv venv -p 3.15 "$RUNNER_TEMP/python315"
           interpreter="$RUNNER_TEMP/python315/bin/python"
           if [ "$RUNNER_OS" = Windows ]; then interpreter="$RUNNER_TEMP/python315/Scripts/python.exe"; fi
-          uv pip install --python "$interpreter" "$RUNNER_TEMP"/wheels/*.whl pytest-cov 'pytest-xdist[psutil]' mypy pretty_midi
+          wheel=("$RUNNER_TEMP"/wheels/*.whl)
+          uv pip install --python "$interpreter" "${wheel[0]}[test]"
           "$interpreter" -m pytest tests --ignore=tests/cmake -n auto -p no:cacheprovider

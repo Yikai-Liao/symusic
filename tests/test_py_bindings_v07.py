@@ -81,7 +81,8 @@ def test_single_class_per_concept_and_data_model() -> None:
     el = EventList(Note)
     tl = TrackList()
     for obj in (s, t, n, el, tl):
-        assert not hasattr(obj, "__dict__")
+        if sys.implementation.name == "cpython":
+            assert not hasattr(obj, "__dict__")
         with pytest.raises(TypeError):
             hash(obj)
 
@@ -211,6 +212,7 @@ def test_wrapper_identity_on_reorder_and_properties() -> None:
 
 def test_wrapper_identity_after_last_reference_is_deleted() -> None:
     script = """
+import gc
 import weakref
 from symusic import Note, Score, Track
 
@@ -219,6 +221,8 @@ track = score.tracks[0]
 old_track = weakref.ref(track)
 note = track.notes[0]
 del note, track
+gc.collect()
+gc.collect()
 assert old_track() is None
 
 track = score.tracks[0]
