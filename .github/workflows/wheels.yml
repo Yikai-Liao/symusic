@@ -42,7 +42,7 @@ jobs:
           path: ${{ runner.temp }}/ccache
           key: ccache-smoke-linux-x86_64-manylinux_2_28-${{ github.run_id }}
           restore-keys: ccache-smoke-linux-x86_64-manylinux_2_28-
-      - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93  # v4.4.0
         env:
           # One stable-ABI build, tested on its oldest and newest CPython.
           CIBW_BUILD: cp312-manylinux_x86_64 cp315-manylinux_x86_64
@@ -87,7 +87,7 @@ jobs:
         uses: bus1/cabuild/action/msdevshell@e22aba57d6e74891d059d66501b6b5aed8123c4d  # v1
         with:
           architecture: ${{ matrix.msvc }}
-      - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93  # v4.4.0
         env:
           CIBW_ARCHS: ${{ matrix.archs || 'native' }}
           # Splits Linux by libc into parallel jobs; empty elsewhere.
